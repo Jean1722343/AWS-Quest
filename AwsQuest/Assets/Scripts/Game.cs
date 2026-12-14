@@ -1035,6 +1035,25 @@ public class Game : MonoBehaviour
 
     // ------------------------------------------------------------------ Cofres
 
+    /// <summary>Añade un arma al inventario; si es la primera, la equipa.</summary>
+    public void GiveWeapon(Weapons.WeaponDef w)
+    {
+        if (w == null || save.weapons.Contains(w.id)) return;
+        bool first = save.weapons.Count == 0;
+        save.weapons.Add(w.id);
+        if (first) EquipWeapon(w.id);
+        ui.Hint(14, "Armas de AWS", "¡Conseguiste un arma! Cada arma representa un servicio y tiene su propio efecto. Cámbiala en Menú > Equipo.");
+    }
+
+    public void EquipWeapon(string id)
+    {
+        if (id != "garras" && !save.weapons.Contains(id)) return;
+        save.weapon = id;
+        player.rig.SetWeapon(id);
+        AudioFx.Play("magic", 0.5f);
+        SaveNow();
+    }
+
     /// <summary>Despliega una arquitectura del Taller: gasta sus cartas y da su mejora permanente.</summary>
     public bool Craft(int recipe)
     {
@@ -1073,6 +1092,9 @@ public class Game : MonoBehaviour
         GiveXp(20 + tier * 5);
         string cards = Crafting.GiveCards(save, chest.index == 0 ? 2 : 1 + (rng.NextDouble() < 0.4 ? 1 : 0), rng);
         string loot = "+" + credits + " créditos   ·   +" + ammo + " Objetos S3" + (potions > 0 ? "   ·   +" + potions + " Snapshot EBS" : "") + "\nCartas: " + cards;
+        // Armas: el primer cofre da la Espada Lambda; después, de vez en cuando
+        Weapons.WeaponDef wd = chest.index == 0 && !save.weapons.Contains("lambda") ? Weapons.Get("lambda") : (rng.NextDouble() < 0.22 ? Weapons.Drop(save, rng, false) : null);
+        if (wd != null) { GiveWeapon(wd); loot += "\nArma: " + wd.name + " (" + wd.rarity + ")"; }
         ui.Hint(10, "Taller de Arquitectura", "¡Conseguiste cartas de servicio! En Menú > Taller combínalas en arquitecturas reales de AWS (S3 + CloudFront = sitio web global) para mejoras permanentes.");
         ui.BigText("¡Cofre abierto!", loot);
         if (Quest.kind == QuestKind.Chest) CompleteStage();
@@ -1254,7 +1276,10 @@ public class Game : MonoBehaviour
         save.bosses |= 1 << idx;
         boss = null;
         AudioFx.Victory();
-        ui.BigText("¡JEFE DERROTADO!", b.def.name + "\nCartas: " + Crafting.GiveCards(save, 3, new System.Random()));
+        var bossWeapon = Weapons.Drop(save, new System.Random(), true);
+        if (bossWeapon != null) GiveWeapon(bossWeapon);
+        ui.BigText("¡JEFE DERROTADO!", b.def.name + "\nCartas: " + Crafting.GiveCards(save, 3, new System.Random()) +
+                   (bossWeapon != null ? "\nArma: " + bossWeapon.name + " (" + bossWeapon.rarity + ")" : ""));
         if (Net.I != null) Net.I.SendEvent("¡" + LeaderboardUI.PlayerName + " ha derrotado a " + b.def.name + "!");
         ui.Dialogue(b.def.name, b.def.color + new Color(0.3f, 0.2f, 0.3f), b.def.defeat, () =>
         {

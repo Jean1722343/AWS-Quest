@@ -149,7 +149,7 @@ public class Player : MonoBehaviour
     {
         hp = MaxHp;
         cap = MaxCap;
-        if (rig != null) rig.SetArmor(S.armors);
+        if (rig != null) { rig.SetArmor(S.armors); rig.SetWeapon(S.weapon); }
     }
 
     public void Teleport(Vector3 pos)
@@ -349,6 +349,13 @@ public class Player : MonoBehaviour
         VFX.Number(transform.position + Vector3.up * 3.4f, name, new Color(1f, 0.85f, 0.3f), 0.16f);
     }
 
+    System.Collections.IEnumerator Echo(float dmg, float reach)
+    {
+        yield return new WaitForSeconds(0.35f);
+        VFX.Slash(transform.position + Vector3.up * 1.1f, transform.rotation, 3.8f, new Color(1f, 0.75f, 0.3f));
+        MeleeHit(reach + 0.5f, dmg, -1f, 4f);
+    }
+
     /// <summary>Patada: en el suelo se encadena con los golpes; en el aire es una patada voladora.</summary>
     public void Kick()
     {
@@ -384,15 +391,17 @@ public class Player : MonoBehaviour
     public void Attack()
     {
         if (!Alive || attackLock > 0f || dodgeTime > 0f || Game.I.Paused) return;
+        var wpn = Weapons.Get(S.weapon);
         comboStep = comboWindow > 0f ? (comboStep + 1) % 3 : 0;
         comboWindow = 0.8f;
-        attackLock = comboStep == 2 ? 0.42f : 0.26f;
+        attackLock = (comboStep == 2 ? 0.42f : 0.26f) / wpn.speed;
         FaceTarget(6f);
         rig.PlayAttack(comboStep);
         AudioFx.Play(comboStep == 2 ? "spin" : "swing", 0.7f);
 
-        float reach = comboStep == 2 ? 3.4f : 2.8f;
-        float dmg = (12f + S.level * 3f) * (comboStep == 2 ? 1.8f : comboStep == 1 ? 1.2f : 1f);
+        float reach = (comboStep == 2 ? 3.4f : 2.8f) + wpn.reach;
+        float dmg = (12f + S.level * 3f) * (comboStep == 2 ? 1.8f : comboStep == 1 ? 1.2f : 1f) * wpn.damage;
+        if (wpn.id == "autoscaling") dmg *= 1f + comboStep * 0.2f;
         bool any = false;
         foreach (var u in Unit.All.ToArray())
         {
@@ -403,8 +412,9 @@ public class Player : MonoBehaviour
             bool inFront = Vector3.Dot(d.normalized, transform.forward) > (comboStep == 2 ? -1f : 0.2f);
             if (dist < reach && (inFront || dist < 0.8f))
             {
-                bool crit = Random.value < 0.15f + Class.crit;
+                bool crit = Random.value < 0.15f + Class.crit + wpn.crit;
                 float melee = S.playerClass == "vibecoder" ? 1.2f : 1f;
+                if (wpn.id == "glacier") u.Freeze(0.6f);
                 u.Hit(dmg * melee * (crit ? 1.8f : 1f), transform.position, comboStep == 2 ? 7f : 3f, crit);
                 any = true;
             }
@@ -427,6 +437,14 @@ public class Player : MonoBehaviour
         }
         if (comboStep == 2) VFX.Ring(transform.position, new Color(1f, 0.9f, 0.6f, 0.8f), 3.4f, 0.3f);
         if (comboStep == 2 && any) ComboFinishers++;
+        // Efectos especiales de las armas
+        if (comboStep == 2 && wpn.id == "lambda")
+        {
+            var near = Unit.Nearest(transform.position, 12f);
+            if (near != null) { VFX.Lightning(transform.position + Vector3.up * 1.5f, near.Center, Story.LambdaColor, 0.5f); near.Hit(dmg * 0.6f, transform.position, 2f); }
+        }
+        if (comboStep == 2 && wpn.id == "ec2") { VFX.Ring(transform.position, Story.EC2Color, 4.5f, 0.4f); MeleeHit(4.5f, dmg * 0.5f, -1f, 6f); }
+        if (comboStep == 2 && wpn.id == "bedrock") StartCoroutine(Echo(dmg * 0.7f, reach));
         Remember('G');
     }
 

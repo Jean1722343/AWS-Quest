@@ -1373,7 +1373,7 @@ public class GameUI : MonoBehaviour
         raw.texture = CodyPreview();
         UIFactory.SetAnchors(raw.rectTransform, 0.02f, 0.14f, 0.98f, 0.98f);
         var pv = GameObject.Find("Cody vista previa");
-        if (pv != null) pv.GetComponent<Cody>().SetArmor(s.armors);
+        if (pv != null) { pv.GetComponent<Cody>().SetArmor(s.armors); pv.GetComponent<Cody>().SetWeapon(s.weapon); }
         var cl = Story.Class(s.playerClass);
         Txt(frame.transform, "Cody · Nv " + s.level, 28, TextAnchor.MiddleCenter, Color.white, 0f, 0.07f, 1f, 0.14f, true);
         Txt(frame.transform, cl.name, 22, TextAnchor.MiddleCenter, cl.color + new Color(0.25f, 0.25f, 0.25f), 0f, 0.01f, 1f, 0.07f);
@@ -1407,9 +1407,28 @@ public class GameUI : MonoBehaviour
                        "Velocidad  " + p.Speed.ToString("0.0") + "\nXP  " + s.xp + "/" + SaveData.XpToNext(s.level) + "\n\n" +
                        s.chests.Count + "/" + World.ChestSpots.Count + " cofres\n" + s.Count(s.bosses) + "/6 jefes\n" +
                        Mathf.RoundToInt(MapUI.ExploredPercent()) + " % del mapa\n" + Mathf.FloorToInt(s.playTime / 60f) + " min jugados";
-        var statBox = UIFactory.Area(body, "Estadísticas", new Color(1, 1, 1, 0.04f), 0.63f, 0f, 1f, 1f);
-        Txt(statBox.transform, "Estadísticas", 28, TextAnchor.MiddleLeft, Gold, 0.06f, 0.9f, 0.94f, 0.99f, true);
-        Txt(statBox.transform, stats, 26, TextAnchor.UpperLeft, Color.white, 0.06f, 0.02f, 0.94f, 0.88f);
+        var statBox = UIFactory.Area(body, "Estadísticas", new Color(1, 1, 1, 0.04f), 0.63f, 0.52f, 1f, 1f);
+        Txt(statBox.transform, "Estadísticas", 26, TextAnchor.MiddleLeft, Gold, 0.04f, 0.86f, 0.94f, 0.99f, true);
+        var st = Txt(statBox.transform, stats.Replace("\n\n", "\n"), 21, TextAnchor.UpperLeft, Color.white, 0.04f, 0.02f, 0.98f, 0.86f);
+        st.lineSpacing = 0.95f;
+
+        // Armas de AWS: toca una para equiparla
+        Txt(body, "Armas de AWS", 26, TextAnchor.MiddleLeft, Gold, 0.63f, 0.44f, 1f, 0.51f, true);
+        var owned = new List<Weapons.WeaponDef> { Weapons.Get("garras") };
+        foreach (var id in s.weapons) owned.Add(Weapons.Get(id));
+        var wrows = ScrollList(body, 0.63f, 0f, 1f, 0.44f, owned.Count, 104);
+        for (int i = 0; i < owned.Count; i++)
+        {
+            var w = owned[i];
+            bool eq = s.weapon == w.id;
+            var r = Row(wrows, i, 104, eq ? new Color(1f, 0.6f, 0.1f, 0.25f) : new Color(w.color.r, w.color.g, w.color.b, 0.1f));
+            Txt(r, w.name, 23, TextAnchor.MiddleLeft, Color.Lerp(w.color, Color.white, 0.3f), 0.03f, 0.62f, 0.72f, 0.98f, true);
+            Txt(r, w.rarity + "  ·  " + w.service, 17, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.7f), 0.03f, 0.42f, 0.72f, 0.64f);
+            var ef = Txt(r, w.effect, 16, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.03f, 0.02f, 0.72f, 0.44f);
+            ef.resizeTextForBestFit = true; ef.resizeTextMinSize = 11; ef.resizeTextMaxSize = 16;
+            string wid = w.id;
+            AddButton(r, eq ? "Equipada" : "Equipar", eq ? new Color(0.25f, 0.55f, 0.35f) : Story.AwsOrange, 0.74f, 0.2f, 0.98f, 0.8f, () => { game.EquipWeapon(wid); OpenMenu(2); }, 20);
+        }
     }
 
     void SpellsTab(RectTransform body)

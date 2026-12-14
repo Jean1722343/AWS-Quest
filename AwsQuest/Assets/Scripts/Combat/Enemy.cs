@@ -155,6 +155,7 @@ public class Enemy : Unit
     {
         UpdateFlash();
         if (ai == AI.Dead) return;
+        if (frozen > 0f) { frozen -= Time.deltaTime; return; }   // congelado por el Mandoble Glacier
         var player = Player.I;
         if (player == null) return;
         float dt = Time.deltaTime;

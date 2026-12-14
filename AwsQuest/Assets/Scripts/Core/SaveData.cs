@@ -11,7 +11,9 @@ public class SaveData
     public int[] cards = new int[12];   // cartas de servicio del Taller de Arquitectura
     public int crafted;
     public bool squidDone;
-    public int scrolls;                // máscara de fragmentos de código encontrados            // calamar del fondo del lago derrotado               // máscara de arquitecturas desplegadas      // 2: se añadió la misión de entrenamiento
+    public int scrolls;
+    public List<string> weapons = new List<string>();   // armas conseguidas
+    public string weapon = "garras";                       // arma equipada                // máscara de fragmentos de código encontrados            // calamar del fondo del lago derrotado               // máscara de arquitecturas desplegadas      // 2: se añadió la misión de entrenamiento
     public int level = 1, xp, credits = 30, ammo = 25, potions = 2;
     public int mainStage;
     public int spells;            // máscara de hechizos aprendidos
@@ -56,6 +58,8 @@ public class SaveData
             if (s.sideState == null || s.sideState.Length < 6) s.sideState = new int[6];
             if (s.sideProgress == null || s.sideProgress.Length < 6) s.sideProgress = new int[6];
             if (s.cards == null || s.cards.Length < 12) s.cards = new int[12];
+            if (s.weapons == null) s.weapons = new List<string>();
+            if (string.IsNullOrEmpty(s.weapon)) s.weapon = "garras";
             return s;
         }
         catch (ArgumentException)

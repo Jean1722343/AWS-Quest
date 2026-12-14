@@ -30,6 +30,14 @@ public abstract class Unit : MonoBehaviour
         block = new MaterialPropertyBlock();
     }
 
+    /// <summary>Congela al enemigo un instante (arma Mandoble Glacier).</summary>
+    public float frozen;
+    public void Freeze(float t)
+    {
+        frozen = Mathf.Max(frozen, t);
+        VFX.Burst(Center, new Color(0.7f, 0.9f, 1f), 10, 3f, 0.3f, 0.5f);
+    }
+
     /// <summary>Solo se le puede golpear buceando (enemigos del fondo del lago).</summary>
     public bool requiresDive;
     float diveHintT;

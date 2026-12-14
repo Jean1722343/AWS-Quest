@@ -295,6 +295,19 @@ public class Cody : MonoBehaviour
         renderers = GetComponentsInChildren<Renderer>(true);
     }
 
+    GameObject weaponModel;
+    string weaponId = "";
+
+    /// <summary>Muestra el arma equipada en la mano derecha.</summary>
+    public void SetWeapon(string id)
+    {
+        if (id == weaponId) return;
+        weaponId = id;
+        if (weaponModel != null) Destroy(weaponModel);
+        weaponModel = Weapons.BuildModel(armR, Weapons.Get(id));
+        renderers = GetComponentsInChildren<Renderer>(true);
+    }
+
     /// <summary>Cambia el color del pañuelo (clase del jugador).</summary>
     public void SetAccent(Color c)
     {
