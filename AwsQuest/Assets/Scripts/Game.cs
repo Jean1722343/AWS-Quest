@@ -27,7 +27,8 @@ public class Game : MonoBehaviour
 
     float hitStop, tick, saveTimer, downTimer = -1f;
     int lastRegion = -2;
-    bool titleOpen, introStarted, purposeShown;
+    bool titleOpen, introStarted, purposeShown, hasResume;
+    Vector3 resumePos;
     float titleWave = 1.2f;
     static bool titleGreeted;
     string lastTip = "";
@@ -83,7 +84,14 @@ public class Game : MonoBehaviour
         SetupAtmosphere();
         World.Build();
 
-        Vector3 start = save.hasPos ? World.Ground(save.px, save.pz) : World.Ground(Story.StartPos);
+        // En el menú de inicio Cody posa siempre en la plaza, despejada; al entrar vuelve adonde guardó
+        Vector3 start = World.Ground(Story.StartPos);
+        if (save.hasPos)
+        {
+            Vector3 saved = World.Ground(save.px, save.pz);
+            if (SkipTitle) start = saved;
+            else { resumePos = saved; hasResume = true; }
+        }
         player = Player.Create(start);
         player.transform.rotation = Quaternion.Euler(0, 180f, 0);
         if (!string.IsNullOrEmpty(save.playerClass)) player.rig.SetAccent(Story.Class(save.playerClass).color);
@@ -115,7 +123,17 @@ public class Game : MonoBehaviour
         else
         {
             titleOpen = true;
-            ui.ShowTitle(SaveData.Exists(), () => { titleOpen = false; BeginPlay(); }, NewGame);
+            ui.ShowTitle(SaveData.Exists(), () =>
+            {
+                titleOpen = false;
+                if (hasResume)
+                {
+                    hasResume = false;
+                    player.Teleport(resumePos);
+                    cam.SnapBehind();
+                }
+                BeginPlay();
+            }, NewGame);
         }
     }
 
@@ -1053,9 +1071,13 @@ public class Game : MonoBehaviour
     public void SaveNow()
     {
         save.fog = MapUI.Serialize();
-        save.px = player.transform.position.x;
-        save.pz = player.transform.position.z;
-        save.hasPos = true;
+        // En el menú de inicio Cody no está donde guardó: se conserva la posición de la partida
+        if (!hasResume)
+        {
+            save.px = player.transform.position.x;
+            save.pz = player.transform.position.z;
+            save.hasPos = true;
+        }
         save.Save();
     }
 
