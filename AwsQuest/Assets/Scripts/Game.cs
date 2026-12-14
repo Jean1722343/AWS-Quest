@@ -245,7 +245,8 @@ public class Game : MonoBehaviour
             new[] { new Vector3(-640, 270, -560), new Vector3(-480, 210, -600), new Vector3(0, -20, 0) },
             new[] { new Vector3(90, 80, -170), new Vector3(-90, 90, -140), new Vector3(0, 10, 10) },
             new[] { new Vector3(30, 16, -64), new Vector3(10, 9, -80), new Vector3(0, 3, -100) },
-            new[] { new Vector3(140, 10, 470), new Vector3(70, 40, 440), new Vector3(0, 40, 300) },
+            // De frente a Lord Downtime (mira hacia el reino), con la cámara flotando fuera del borde norte
+            new[] { new Vector3(190, 60, 215), new Vector3(125, 95, 232), new Vector3(0, 40, 300) },
             new[] { new Vector3(-40, 170, -170), new Vector3(30, 200, -120), new Vector3(0, 0, 80) },
             new[] { new Vector3(-170, 95, -40), new Vector3(170, 95, 20), new Vector3(0, 0, 60) },
             new[] { cody + f * 14f + side * 6f + Vector3.up * 8f, cody + f * 4.2f + side * 1.2f + Vector3.up * 2.2f, cody + Vector3.up * 1.3f },

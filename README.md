@@ -98,7 +98,7 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 | ![Diagrama de combinación](docs/capturas/diagram.png) | ![Salón de Gremios](docs/capturas/guild.png) |
 | ![Taller de Arquitectura](docs/capturas/taller.png) | ![Cinemática de origen](docs/capturas/cinematica.png) |
 | ![Mapa del reino](docs/capturas/mapa.png) | ![Fragmento de código](docs/capturas/codigo.png) |
-| ![Inventario y armas](docs/capturas/equipo.png) | |
+| ![Inventario y armas](docs/capturas/equipo.png) | ![Lord Downtime surge del abismo](docs/capturas/lord.png) |
 
 ## Controles
 
