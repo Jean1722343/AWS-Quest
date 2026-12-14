@@ -152,7 +152,9 @@ public static class World
         FoliageRoot.SetParent(Root, false);
 
         DefineLayout();
+        Houses.Clear();
         BuildTerrain();
+        BuildSkyIslands();
         BuildWater();
         BuildVillages();
         BuildTowers();
@@ -161,6 +163,7 @@ public static class World
         BuildDungeons();
         BuildNature();
         PlaceChests();
+        BuildServiceSigns();
 
         StaticBatchingUtility.Combine(StaticRoot.gameObject);
     }
@@ -282,6 +285,202 @@ public static class World
         go.layer = 0;
     }
 
+    // ------------------------------------------------------------------ Carteles holográficos de servicio
+
+    /// <summary>Sobre cada pueblo o región flota el icono de su servicio de AWS, con el color de su categoría.</summary>
+    static void BuildServiceSigns()
+    {
+        Sign(new Vector2(0, -100), 24f, "s3", "Amazon S3", new Color(0.48f, 0.63f, 0.09f));
+        Sign(new Vector2(-102, -42), 20f, "ec2", "Amazon EC2", new Color(0.93f, 0.44f, 0f));
+        Sign(new Vector2(-132, 2), 22f, "lambda", "AWS Lambda", new Color(0.93f, 0.44f, 0f));
+        Sign(new Vector2(54, -20), 20f, "dynamo", "Amazon DynamoDB", new Color(0.79f, 0.15f, 0.82f));
+        Sign(new Vector2(-80, 78), 20f, "cloudfront", "Amazon CloudFront", new Color(0.55f, 0.31f, 1f));
+        Sign(new Vector2(96, 102), 26f, "iam", "AWS IAM", new Color(0.87f, 0.2f, 0.3f));
+    }
+
+    static void Sign(Vector2 p, float height, string icon, string name, Color color)
+    {
+        var root = new GameObject("Cartel " + name).transform;
+        root.SetParent(Root, false);
+        root.position = Ground(p) + Vector3.up * height;
+        var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        Object.Destroy(quad.GetComponent<Collider>());
+        quad.name = "Holograma";
+        quad.transform.SetParent(root, false);
+        quad.transform.localScale = Vector3.one * 7f;
+        var r = quad.GetComponent<MeshRenderer>();
+        r.sharedMaterial = Mat.Hologram(Icons.Get(icon).texture, new Color(color.r, color.g, color.b, 0.88f), Color.Lerp(color, Color.white, 0.6f));
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        VFX.Glow(root, new Color(color.r, color.g, color.b, 0.35f), 14f);
+        var beam = Geo.Cyl(root, new Vector3(0, -height / 2f - 2f, 0), new Vector3(0.6f, height / 2f - 2.5f, 0.6f), Mat.FX(new Color(color.r, color.g, color.b, 0.35f)));
+        beam.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        var label = Geo.Label(root, name, new Vector3(0, -5f, 0), 0.12f, Color.Lerp(color, Color.white, 0.55f));
+        label.fontStyle = FontStyle.Bold;
+        root.gameObject.AddComponent<Spinner>().speed = new Vector3(0, 22f, 0);
+        var bob = root.gameObject.AddComponent<Bobber>();
+        bob.amplitude = 0.8f;
+        bob.frequency = 0.6f;
+    }
+
+    // ------------------------------------------------------------------ Reino flotante
+
+    /// <summary>
+    /// Nubaria flota en el cielo: bajo el terreno, una enorme raíz de roca invertida; alrededor, islotes que
+    /// se mecen con árboles; y debajo, un mar de nubes.
+    /// </summary>
+    static void BuildSkyIslands()
+    {
+        // Contorno del terreno (en sentido antihorario visto desde arriba)
+        var rim = new List<Vector3>();
+        int per = N - 1;
+        for (int k = 0; k < per; k++) rim.Add(V(N - 1, k));
+        for (int k = 0; k < per; k++) rim.Add(V(N - 1 - k, N - 1));
+        for (int k = 0; k < per; k++) rim.Add(V(0, N - 1 - k));
+        for (int k = 0; k < per; k++) rim.Add(V(k, 0));
+        int m = rim.Count;
+        const int rings = 9;
+        var verts = new List<Vector3>();
+        var cols = new List<Color>();
+        Color rockTop = new Color(0.55f, 0.47f, 0.4f), rockLow = new Color(0.3f, 0.27f, 0.32f), root = new Color(0.36f, 0.5f, 0.28f);
+        for (int r = 0; r <= rings; r++)
+        {
+            float f = r / (float)rings;
+            for (int i = 0; i < m; i++)
+            {
+                Vector3 p = rim[i];
+                if (r == 0) { verts.Add(p); cols.Add(rockTop); continue; }
+                float ang = Mathf.Atan2(p.z, p.x);
+                var circle = new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang)) * 205f;
+                var flat = new Vector3(p.x, 0, p.z);
+                float noise = Mathf.PerlinNoise(i * 0.05f, r * 0.7f);
+                float shrink = (1f - 0.9f * Mathf.Pow(f, 1.25f)) * (0.92f + noise * 0.16f);
+                Vector3 q = Vector3.Lerp(flat, circle, Mathf.Clamp01(f * 1.6f)) * shrink;
+                q.y = -4f - 210f * Mathf.Pow(f, 1.15f) - noise * 14f * f;
+                verts.Add(q);
+                cols.Add(Color.Lerp(Color.Lerp(rockTop, rockLow, f), root, r == 1 ? 0.5f : 0f) * (0.85f + noise * 0.3f));
+            }
+        }
+        verts.Add(new Vector3(0, -260f, 0));
+        cols.Add(rockLow * 0.8f);
+        var tris = new List<int>();
+        for (int r = 0; r < rings; r++)
+            for (int i = 0; i < m; i++)
+            {
+                int a = r * m + i, b = r * m + (i + 1) % m, c = (r + 1) * m + i, d = (r + 1) * m + (i + 1) % m;
+                tris.Add(a); tris.Add(b); tris.Add(d);
+                tris.Add(a); tris.Add(d); tris.Add(c);
+            }
+        int tip = verts.Count - 1;
+        for (int i = 0; i < m; i++) { tris.Add(tip); tris.Add(rings * m + i); tris.Add(rings * m + (i + 1) % m); }
+        var mesh = new Mesh();
+        mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        mesh.SetVertices(verts);
+        mesh.SetColors(cols);
+        mesh.SetTriangles(tris, 0);
+        var uv = new Vector2[verts.Count];
+        for (int k = 0; k < uv.Length; k++) uv[k] = new Vector2(verts[k].x + verts[k].z, verts[k].y) * 0.08f;
+        mesh.uv = uv;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        var under = new GameObject("Raiz de la isla");
+        under.transform.SetParent(Root, false);
+        under.AddComponent<MeshFilter>().sharedMesh = mesh;
+        under.AddComponent<MeshRenderer>().sharedMaterial = Mat.Terrain();
+
+        // Islotes flotantes con árboles
+        var rng = new System.Random(77);
+        string[] trees = { "tree_oak", "tree_default", "tree_detailed", "tree_fat", "tree_cone" };
+        for (int k = 0; k < 11; k++)
+        {
+            float a = (k / 11f) * Mathf.PI * 2f + (float)rng.NextDouble() * 0.3f;
+            float dist = 255f + (float)rng.NextDouble() * 90f;
+            float radius = 10f + (float)rng.NextDouble() * 16f;
+            var islet = new GameObject("Islote").transform;
+            islet.SetParent(Root, false);
+            islet.position = new Vector3(Mathf.Cos(a) * dist, -10f + (float)rng.NextDouble() * 60f, Mathf.Sin(a) * dist);
+            var im = IsletMesh(radius, rng.Next());
+            var go = new GameObject("Roca");
+            go.transform.SetParent(islet, false);
+            go.AddComponent<MeshFilter>().sharedMesh = im;
+            go.AddComponent<MeshRenderer>().sharedMaterial = Mat.Terrain();
+            int count = 1 + (int)(radius / 8f);
+            for (int t = 0; t < count; t++)
+            {
+                var o = Random.insideUnitCircle * radius * 0.5f;
+                Props.Spawn("Nature/" + trees[rng.Next(trees.Length)], islet, islet.position + new Vector3(o.x, 1.2f, o.y), (float)rng.NextDouble() * 360f, 5f + (float)rng.NextDouble() * 3f);
+            }
+            var bob = islet.gameObject.AddComponent<Bobber>();
+            bob.amplitude = 1.6f;
+            bob.frequency = 0.25f + (float)rng.NextDouble() * 0.2f;
+        }
+
+        // Mar de nubes bajo el reino
+        Material cloud = Mat.Toon(new Color(0.9f, 0.93f, 1f), 0, new Color(0.12f, 0.14f, 0.2f));
+        var clouds = new GameObject("Nubes").transform;
+        clouds.SetParent(Root, false);
+        for (int k = 0; k < 34; k++)
+        {
+            float a = (k / 34f) * Mathf.PI * 2f;
+            float dist = 150f + (float)rng.NextDouble() * 230f;
+            Vector3 c = new Vector3(Mathf.Cos(a) * dist, -70f - (float)rng.NextDouble() * 60f, Mathf.Sin(a) * dist);
+            for (int b = 0; b < 3; b++)
+            {
+                var puff = Geo.Ball(clouds, c + new Vector3((float)rng.NextDouble() * 50f - 25f, (float)rng.NextDouble() * 10f, (float)rng.NextDouble() * 50f - 25f),
+                                    new Vector3(60f, 22f, 50f) * (0.7f + (float)rng.NextDouble() * 0.6f), cloud);
+                puff.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+        var sea = Geo.Cyl(clouds, new Vector3(0, -150f, 0), new Vector3(2600f, 1f, 2600f), Mat.Toon(new Color(0.62f, 0.74f, 0.92f), 0, new Color(0.1f, 0.14f, 0.22f)));
+        sea.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    static Vector3 V(int i, int j) { return new Vector3(-Size / 2f + i * Cell, heights[i + j * N], -Size / 2f + j * Cell); }
+
+    /// <summary>Islote: cima de hierba ligeramente abombada y roca colgante en forma de cono irregular.</summary>
+    static Mesh IsletMesh(float radius, int seed)
+    {
+        const int seg = 18, rings = 6;
+        var verts = new List<Vector3>();
+        var cols = new List<Color>();
+        verts.Add(new Vector3(0, 1.5f, 0));
+        cols.Add(new Color(0.45f, 0.78f, 0.32f));
+        for (int r = 1; r <= rings; r++)
+        {
+            float f = r / (float)rings;
+            for (int i = 0; i < seg; i++)
+            {
+                float a = i / (float)seg * Mathf.PI * 2f;
+                float n = Mathf.PerlinNoise(seed * 0.01f + i * 0.4f, r * 0.5f);
+                float rr, y;
+                if (r <= 2) { rr = radius * (r == 1 ? 0.6f : 1f) * (0.9f + n * 0.2f); y = r == 1 ? 1.2f : 0.2f; }
+                else { float g = (r - 2) / (float)(rings - 2); rr = radius * (1f - g * 0.92f) * (0.85f + n * 0.3f); y = -radius * 1.9f * Mathf.Pow(g, 1.1f); }
+                verts.Add(new Vector3(Mathf.Cos(a) * rr, y, Mathf.Sin(a) * rr));
+                cols.Add(r <= 2 ? new Color(0.45f, 0.78f, 0.32f) * (0.9f + n * 0.2f) : Color.Lerp(new Color(0.58f, 0.48f, 0.4f), new Color(0.32f, 0.28f, 0.34f), (r - 2) / (float)(rings - 2)));
+            }
+        }
+        verts.Add(new Vector3(0, -radius * 2.1f, 0));
+        cols.Add(new Color(0.3f, 0.26f, 0.3f));
+        var tris = new List<int>();
+        for (int i = 0; i < seg; i++) { tris.Add(0); tris.Add(1 + (i + 1) % seg); tris.Add(1 + i); }
+        for (int r = 1; r < rings; r++)
+            for (int i = 0; i < seg; i++)
+            {
+                int a = 1 + (r - 1) * seg + i, b = 1 + (r - 1) * seg + (i + 1) % seg, c = 1 + r * seg + i, d = 1 + r * seg + (i + 1) % seg;
+                tris.Add(a); tris.Add(b); tris.Add(d);
+                tris.Add(a); tris.Add(d); tris.Add(c);
+            }
+        int tipIdx = verts.Count - 1;
+        for (int i = 0; i < seg; i++) { tris.Add(tipIdx); tris.Add(1 + (rings - 1) * seg + i); tris.Add(1 + (rings - 1) * seg + (i + 1) % seg); }
+        var mesh = new Mesh();
+        mesh.SetVertices(verts);
+        mesh.SetColors(cols);
+        mesh.SetTriangles(tris, 0);
+        mesh.uv = new Vector2[verts.Count];
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
     static void BuildWater()
     {
         // Malla subdividida para que las olas se vean suaves.
@@ -324,8 +523,50 @@ public static class World
         go.AddComponent<BoxCollider>();
     }
 
+    public struct HouseInfo { public Vector3 door; public float yaw; public int seed; public Color roof; }
+    /// <summary>Casas a las que se puede entrar (puerta en el mundo).</summary>
+    public static readonly List<HouseInfo> Houses = new List<HouseInfo>();
+    static readonly string[] HouseModels = { "House_1", "House_2", "Inn", "Blacksmith" };
+    static readonly string[] Clutter = { "Barrel", "Crate", "Hay", "Bags", "Package_1", "Barrel" };
+
+    static GameObject Village(string model, Vector3 pos, float yaw, float height)
+    {
+        var go = Props.Spawn("Quaternius/Village/" + model, StaticRoot, pos, yaw, 1f);
+        if (go == null) return null;
+        var b = Props.WorldBounds(go);
+        go.transform.localScale *= height / Mathf.Max(0.01f, b.size.y);
+        Props.Settle(go, pos);
+        Props.Solid(go, 0.9f);
+        return go;
+    }
+
     public static void House(Vector2 p, float rot, Color roof, float scale = 1f)
     {
+        // Casas medievales de Quaternius (CC0) con el tejado teñido del color de la región
+        int seed = Mathf.Abs(Mathf.RoundToInt(p.x * 7.3f + p.y * 13.1f));
+        Vector3 g = Ground(p);
+        Props.Recolor = (n, c) => n.StartsWith("RoofTiles") ? Color.Lerp(c, roof, 0.55f) : c;
+        var house = Props.Spawn("Quaternius/Village/" + HouseModels[seed % HouseModels.Length], StaticRoot, g, 0f, 1f);
+        Props.Recolor = null;
+        if (house != null)
+        {
+            var b = Props.WorldBounds(house);
+            house.transform.localScale *= 9.5f * scale / Mathf.Max(b.size.x, b.size.z);
+            Props.Settle(house, g - Vector3.up * 0.25f);
+            b = Props.WorldBounds(house);
+            Props.Solid(house, 0.92f);
+            Quaternion r = Quaternion.Euler(0, rot, 0);
+            house.transform.RotateAround(g, Vector3.up, rot);
+            // La puerta de los modelos mira hacia +Z
+            Vector3 door = g + r * new Vector3(b.center.x - g.x, 0, b.max.z - g.z + 1.4f);
+            Houses.Add(new HouseInfo { door = Ground(door.x, door.z), yaw = rot, seed = seed, roof = roof });
+            for (int k = 0; k < 2; k++)
+            {
+                Vector3 wp = g + r * new Vector3((k == 0 ? -1f : 1f) * b.extents.x * 0.8f, 0, b.max.z - g.z + 0.7f);
+                Village(Clutter[(seed + k * 3) % Clutter.Length], Ground(wp.x, wp.z), rot + k * 35f, k == 0 ? 1.1f : 0.9f);
+            }
+            return;
+        }
         bool wood = roof == Story.EC2Color || roof == Story.CloudFrontColor || roof == Story.DynamoColor;
         if (Props.Has("Town/wall"))
         {
@@ -352,8 +593,17 @@ public static class World
 
     static void Banner(Vector2 p, Color c)
     {
-        string kind = c == Story.S3Color || c == Story.DynamoColor ? "Town/stall-green" : "Town/stall-red";
         float yaw = Mathf.Atan2(-p.x, -p.y) * Mathf.Rad2Deg;
+        var market = Props.Spawn("Quaternius/Village/MarketStand_" + (c == Story.S3Color || c == Story.DynamoColor ? "1" : "2"), StaticRoot, Ground(p), yaw, 1f);
+        if (market != null)
+        {
+            var b = Props.WorldBounds(market);
+            market.transform.localScale *= 4.4f / Mathf.Max(b.size.x, b.size.z);
+            Props.Settle(market, Ground(p));
+            Props.Solid(market, 0.85f);
+            return;
+        }
+        string kind = c == Story.S3Color || c == Story.DynamoColor ? "Town/stall-green" : "Town/stall-red";
         var stall = Props.Spawn(kind, StaticRoot, Ground(p), yaw, 2.6f);
         if (stall != null) Props.Solid(stall);
         var stool = Props.Spawn("Town/stall-stool", StaticRoot, Ground(p + new Vector2(1.8f, 1.2f)), 0, 2.6f);
@@ -404,6 +654,9 @@ public static class World
             float a = i * 60f * Mathf.Deg2Rad;
             Lantern(center + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 12f);
         }
+        Village("Well", Ground(center + new Vector2(-7, -15)), 30f, 2.8f);
+        Village("Cart", Ground(center + new Vector2(16, -12)), 120f, 1.8f);
+        Village("Bench_1", Ground(center + new Vector2(8, -15)), 200f, 0.9f);
         Banner(center + new Vector2(-6, 10), s3);
         Banner(center + new Vector2(6, 10), s3);
         // Puesto de Don Billing

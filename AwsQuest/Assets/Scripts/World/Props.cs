@@ -17,7 +17,7 @@ public static class Props
         GameObject g;
         if (!prefabs.TryGetValue(path, out g))
         {
-            g = Resources.Load<GameObject>(path.StartsWith("Monsters/") ? path : "Kenney/" + path);
+            g = Resources.Load<GameObject>(path.StartsWith("Monsters/") || path.StartsWith("Quaternius/") ? path : "Kenney/" + path);
             prefabs[path] = g;
         }
         return g;
@@ -32,25 +32,45 @@ public static class Props
         go.name = path;
         if (parent != null) go.transform.SetParent(parent, false);
         go.transform.position = worldPos;
-        go.transform.rotation = Quaternion.Euler(0, yaw, 0);
-        go.transform.localScale = Vector3.one * scale;
+        // Conservar la rotación y escala de la raíz del modelo (los FBX de Blender vienen girados -90° en X)
+        go.transform.rotation = Quaternion.Euler(0, yaw, 0) * prefab.transform.rotation;
+        go.transform.localScale = prefab.transform.localScale * scale;
         foreach (var anim in go.GetComponentsInChildren<Animator>()) Object.Destroy(anim);
+        linear = path.StartsWith("Quaternius/") || path.StartsWith("Monsters/");
         foreach (var r in go.GetComponentsInChildren<Renderer>())
         {
             var mats = r.sharedMaterials;
             for (int i = 0; i < mats.Length; i++) mats[i] = Convert(mats[i], outline);
             r.sharedMaterials = mats;
         }
+        linear = false;
         return go;
     }
+
+    static bool linear;
+    /// <summary>Si se asigna, permite recolorear materiales por nombre (p. ej. el tejado de cada región).</summary>
+    public static System.Func<string, Color, Color> Recolor;
+    static readonly Dictionary<string, Material> recolored = new Dictionary<string, Material>();
 
     static Material Convert(Material src, bool outline)
     {
         if (src == null) return Mat.Toon(Color.white);
         Material m;
-        if (!outline && converted.TryGetValue(src, out m)) return m;
+        if (!outline && Recolor == null && converted.TryGetValue(src, out m)) return m;
         Color c = src.HasProperty("_Color") ? src.color : Color.white;
+        // Los modelos de Quaternius guardan el color en espacio lineal: pasarlo a gamma para que no se vean oscuros.
+        if (linear) c = new Color(Mathf.LinearToGammaSpace(c.r), Mathf.LinearToGammaSpace(c.g), Mathf.LinearToGammaSpace(c.b)) * 1.08f;
         c.a = 1f;
+        string recolorKey = null;
+        if (Recolor != null)
+        {
+            Color before = c;
+            c = Recolor(src.name, c);
+            c.a = 1f;
+            if (c == before && converted.TryGetValue(src, out m) && !outline) return m;
+            recolorKey = src.name + "_" + src.GetHashCode() + "_" + ColorUtility.ToHtmlStringRGB(c);
+            if (!outline && recolored.TryGetValue(recolorKey, out m)) return m;
+        }
         // Paleta más natural (verdes cálidos en vez de turquesa) para un aspecto de mundo de fantasía
         switch (src.name)
         {
@@ -73,7 +93,8 @@ public static class Props
             m.mainTexture = tex;
             m.enableInstancing = true;
         }
-        if (!outline) converted[src] = m;
+        if (!outline && recolorKey != null) recolored[recolorKey] = m;
+        else if (!outline) converted[src] = m;
         return m;
     }
 
@@ -95,9 +116,20 @@ public static class Props
     public class Rig
     {
         public Transform root, legL, legR, armL, armR, head, torso;
+        public Animation anim;
+        public string idleClip, walkClip, waveClip;
+
+        void PlayClip(string clip, float speed = 1f)
+        {
+            if (clip == null) return;
+            var st = anim[clip];
+            if (st != null) st.speed = speed;
+            if (!anim.IsPlaying(clip)) anim.CrossFade(clip, 0.25f);
+        }
 
         public void Walk(float phase, float amount)
         {
+            if (anim != null) { PlayClip(amount > 0.05f ? walkClip : idleClip); return; }
             float s = Mathf.Sin(phase) * 35f * amount;
             if (legL != null) legL.localRotation = Quaternion.Euler(s, 0, 0);
             if (legR != null) legR.localRotation = Quaternion.Euler(-s, 0, 0);
@@ -107,6 +139,7 @@ public static class Props
 
         public void Idle(float t)
         {
+            if (anim != null) { PlayClip(idleClip); return; }
             if (head != null) head.localRotation = Quaternion.Euler(Mathf.Sin(t * 0.9f) * 4f, Mathf.Sin(t * 0.5f) * 15f, 0);
             if (armL != null) armL.localRotation = Quaternion.Euler(Mathf.Sin(t * 1.3f) * 4f, 0, 0);
             if (armR != null) armR.localRotation = Quaternion.Euler(-Mathf.Sin(t * 1.3f) * 4f, 0, 0);
@@ -116,8 +149,59 @@ public static class Props
 
         public void Wave(float t)
         {
+            if (anim != null) { PlayClip(waveClip != null ? waveClip : idleClip); return; }
             if (armR != null) armR.localRotation = Quaternion.Euler(0, 0, 150f + Mathf.Sin(t * 8f) * 20f);
         }
+    }
+
+    // ------------------------------------------------------------------ Personajes animados (Quaternius, CC0)
+
+    public static readonly string[] Villagers =
+    {
+        "Casual_Male", "Casual_Female", "Casual2_Male", "Casual2_Female", "Casual3_Male", "Casual3_Female",
+        "Worker_Male", "Worker_Female", "OldClassy_Male", "OldClassy_Female", "Chef_Female", "Cowboy_Female",
+        "Doctor_Male_Old", "Kimono_Female", "Wizard", "Witch", "Elf", "Knight_Golden_Female"
+    };
+
+    public static bool IsFemale(string model) { return model.Contains("Female") || model == "Witch" || model == "Elf"; }
+
+    /// <summary>Personaje animado de Quaternius, escalado a la altura indicada, con piel y ropa recoloreadas.</summary>
+    public static Rig Character(Transform parent, string model, float height, Color skin, Color? clothes)
+    {
+        var go = Spawn("Quaternius/People/" + model, parent, parent.position, parent.eulerAngles.y, 1f, true);
+        if (go == null) return null;
+        var b = WorldBounds(go);
+        if (b.size.y > 0.01f) go.transform.localScale *= height / b.size.y;
+        Settle(go, parent.position);
+        foreach (var r in go.GetComponentsInChildren<Renderer>())
+        {
+            var mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                string n = mats[i].name.ToLowerInvariant();
+                if (n.StartsWith("skin")) mats[i] = Mat.Character(skin, 0.012f);
+                else if (clothes.HasValue && (n.StartsWith("shirt") || n.StartsWith("clothes")))
+                    mats[i] = Mat.Character(Color.Lerp(mats[i].color, clothes.Value, 0.7f), 0.012f);
+            }
+            r.sharedMaterials = mats;
+            var smr = r as SkinnedMeshRenderer;
+            if (smr != null) smr.updateWhenOffscreen = false;
+        }
+        var rig = new Rig { root = go.transform, anim = go.GetComponentInChildren<Animation>() };
+        if (rig.anim != null)
+        {
+            rig.anim.cullingType = AnimationCullingType.BasedOnRenderers;
+            foreach (AnimationState s in rig.anim)
+            {
+                string n = s.name.ToLowerInvariant();
+                if (n.EndsWith("|idle")) rig.idleClip = s.name;
+                else if (n.EndsWith("|walk")) rig.walkClip = s.name;
+                else if (n.EndsWith("|victory")) rig.waveClip = s.name;
+            }
+            if (rig.waveClip != null) rig.anim[rig.waveClip].wrapMode = WrapMode.Loop;
+            if (rig.idleClip != null) { rig.anim.Play(rig.idleClip); rig.anim[rig.idleClip].time = Random.value * 2f; }
+        }
+        return rig;
     }
 
     public static readonly string[] People = { "a", "b", "c", "d", "e", "f", "g", "h", "i", "k", "l", "m", "n", "o", "p", "q", "r" };

@@ -64,7 +64,18 @@ public class Boss : Unit
                     Geo.Label(model, "root", new Vector3(0, 7.5f, 0), 0.14f, new Color(0.75f, 0.35f, 1f)).fontStyle = FontStyle.Bold;
                 }
                 radius = 1.8f; speed = 4.5f; break;
-            default: BuildLord(); radius = 2.4f; speed = 3.8f; break;
+            default:
+                // Caballero oscuro animado (Quaternius) con aura roja; si no está, el modelo propio
+                monster = MonsterModel.Spawn("Quaternius/Bosses/Knight_Golden_Male", model, 7f, new Color(0.32f, 0.03f, 0.1f));
+                if (monster == null) BuildLord();
+                else
+                {
+                    aura = VFX.Glow(model, new Color(1f, 0.1f, 0.2f, 0.35f), 10f, new Vector3(0, 3.5f, 0));
+                    Geo.Label(model, "503", new Vector3(0, 8.2f, 0), 0.16f, new Color(1f, 0.3f, 0.3f)).fontStyle = FontStyle.Bold;
+                    for (int s = -1; s <= 1; s += 2)
+                        Geo.ConeObj(model, new Vector3(s * 0.55f, 7.2f, 0), new Vector3(0.3f, 1.3f, 0.3f), M(new Color(0.95f, 0.75f, 0.25f)), new Vector3(0, 0, s * -30));
+                }
+                radius = 2.4f; speed = 3.8f; break;
         }
         var shadow = Geo.Mesh(Geo.FlatQuad, transform, "Sombra", new Vector3(0, 0.1f, 0), Vector3.one * radius * 3f,
                               Mat.DecalInstance(new Color(0, 0, 0, 0.4f), Mat.SoftDot));

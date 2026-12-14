@@ -35,6 +35,14 @@ public static class Icons
             case "burst": Poly(a, Star()); break;
             case "arrow": Poly(a, new[] { new Vector2(64, 120), new Vector2(110, 62), new Vector2(80, 62), new Vector2(80, 10), new Vector2(48, 10), new Vector2(48, 62), new Vector2(18, 62) }); break;
             case "diamond": Diamond(a); break;
+            case "user": Disc(a, 64, 88, 20); Plot(a, (x, y) => { float dx = (x - 64) / 40f, dy = (y - 22) / 38f; return y > 60 ? 1f : (Mathf.Sqrt(dx * dx + dy * dy) - 1f) * 30f; }); break;
+            case "api": Line(a, 44, 24, 24, 64, 9); Line(a, 24, 64, 44, 104, 9); Line(a, 84, 24, 104, 64, 9); Line(a, 104, 64, 84, 104, 9); Line(a, 72, 100, 56, 28, 8); break;
+            case "lb": Ring(a, 64, 64, 46, 8); Line(a, 34, 64, 94, 64, 8); Line(a, 64, 64, 90, 90, 8); Line(a, 64, 64, 90, 38, 8); Disc(a, 34, 64, 10); break;
+            case "logs": Box(a, 30, 14, 98, 114); Erase(a, (x, y) => Mathf.Max(Mathf.Max(38 - x, x - 90), Mathf.Max(22 - y, y - 106))); for (int k = 0; k < 4; k++) Box(a, 46, 34 + k * 18, 82, 42 + k * 18); break;
+            case "shield": Poly(a, new[] { new Vector2(64, 118), new Vector2(108, 100), new Vector2(102, 46), new Vector2(64, 10), new Vector2(26, 46), new Vector2(20, 100) }); Erase(a, (x, y) => { float d = Mathf.Abs(x - 64) + Mathf.Abs(y - 68) - 26; return d; }); break;
+            case "stream": for (int k = 0; k < 3; k++) Plot(a, (x, y) => Mathf.Abs(y - (36 + k * 28) - Mathf.Sin(x * 0.09f) * 9f) - 5f); break;
+            case "disk": Ellipse(a, 64, 98, 40, 13, 8); Ellipse(a, 64, 30, 40, 13, 8); Line(a, 24, 30, 24, 98, 8); Line(a, 104, 30, 104, 98, 8); break;
+            case "cloud": Disc(a, 46, 58, 24); Disc(a, 72, 70, 30); Disc(a, 94, 56, 20); Box(a, 26, 36, 108, 60); break;
             default: Disc(a, 64, 64, 40); break;
         }
         s = ToSprite(a);

@@ -59,7 +59,9 @@ public class Projectile : MonoBehaviour
                 if (Vector3.Distance(p, u.Center) < u.radius + hitRadius)
                 {
                     bool crit = Random.value < 0.15f;
+                    Unit.ProjectileHit = true;
                     u.Hit(damage * (crit ? 1.8f : 1f), p - direction, 3f, crit);
+                    Unit.ProjectileHit = false;
                     Impact(p);
                     return;
                 }

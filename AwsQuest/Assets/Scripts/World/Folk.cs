@@ -55,6 +55,11 @@ public static class Folk
         Color pants = Pants[rng.Next(Pants.Length)];
         bool longHair = rng.NextDouble() < 0.45;
 
+        // Personaje animado descargado (Quaternius) si está disponible; si no, el modelo SDF propio.
+        var model = Props.Villagers[Mathf.Abs(seed) % Props.Villagers.Length];
+        var animated = Props.Character(parent, model, height, skin, shirt);
+        if (animated != null) return animated;
+
         var root = new GameObject("Habitante").transform;
         root.SetParent(parent, false);
         root.localScale = Vector3.one * (height / 2.3f);

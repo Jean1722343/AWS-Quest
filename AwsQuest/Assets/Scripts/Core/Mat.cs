@@ -82,6 +82,18 @@ public static class Mat
         return m;
     }
 
+    /// <summary>Holograma de cartel de servicio (icono + cuadro del color de la categoría).</summary>
+    public static Material Hologram(Texture icon, Color tile, Color glow)
+    {
+        var sh = Shader.Find("AWSQuest/Hologram");
+        if (sh == null) return Toon(tile);
+        var m = new Material(sh);
+        m.mainTexture = icon;
+        m.SetColor("_Color", tile);
+        m.SetColor("_Glow", glow);
+        return m;
+    }
+
     public static Material FX(Color c)
     {
         string k = Key("fx", c);

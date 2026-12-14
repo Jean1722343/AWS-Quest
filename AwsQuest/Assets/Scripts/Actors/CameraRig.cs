@@ -12,8 +12,12 @@ public class CameraRig : MonoBehaviour
     public Transform focus;       // jefe activo (encuadre)
     public bool titleMode;        // pantalla de título: la cámara presenta a Cody
     public bool cinematic;        // la mueve la cinemática de introducción
-    float autoTimer, currentDist;
+    float autoTimer, currentDist, yawGoal, pitchGoal = 22f;
+    bool goalInit;
     Vector3 smoothTarget;
+
+    /// <summary>Dirección "adelante" estable (sin temblores ni suavizado) para mover al jugador.</summary>
+    public Vector3 Forward { get { return Quaternion.Euler(0, goalInit ? yawGoal : yaw, 0) * Vector3.forward; } }
 
     public static CameraRig Create()
     {
@@ -34,7 +38,8 @@ public class CameraRig : MonoBehaviour
     public void SnapBehind()
     {
         if (target == null) return;
-        yaw = target.eulerAngles.y;
+        yaw = yawGoal = target.eulerAngles.y;
+        goalInit = true;
         smoothTarget = target.position;
     }
 
@@ -55,39 +60,36 @@ public class CameraRig : MonoBehaviour
             return;
         }
 
+        if (!goalInit) { yawGoal = yaw; pitchGoal = pitch; goalInit = true; }
         if (dragInput.sqrMagnitude > 0.0001f)
         {
-            yaw += Mathf.Clamp(dragInput.x, -25f, 25f);
-            pitch = Mathf.Clamp(pitch - Mathf.Clamp(dragInput.y, -15f, 15f), 5f, 65f);
+            yawGoal += Mathf.Clamp(dragInput.x, -12f, 12f);
+            pitchGoal = Mathf.Clamp(pitchGoal - Mathf.Clamp(dragInput.y, -8f, 8f), 5f, 60f);
             autoTimer = 2.5f;
             dragInput = Vector2.zero;
         }
 #if ENABLE_LEGACY_INPUT_MANAGER
         if (Input.GetMouseButton(1))
         {
-            yaw += Input.GetAxis("Mouse X") * 4f;
-            pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * 3f, 5f, 65f);
+            yawGoal += Input.GetAxis("Mouse X") * 4f;
+            pitchGoal = Mathf.Clamp(pitchGoal - Input.GetAxis("Mouse Y") * 3f, 5f, 60f);
             autoTimer = 2.5f;
         }
         distance = Mathf.Clamp(distance - Input.mouseScrollDelta.y, 6f, 16f);
 #endif
         autoTimer -= dt;
 
-        // Con un jefe activo, la cámara encuadra a ambos.
+        // Con un jefe activo, la cámara lo encuadra poco a poco. Fuera de combate NO gira sola:
+        // el jugador controla la cámara (así nunca da bandazos al cambiar de dirección).
         if (focus != null && autoTimer <= 0f)
         {
             Vector3 d = focus.position - target.position;
             d.y = 0;
-            if (d.sqrMagnitude > 1f) yaw = Mathf.LerpAngle(yaw, Quaternion.LookRotation(d).eulerAngles.y, dt * 2f);
+            if (d.sqrMagnitude > 1f) yawGoal = Mathf.MoveTowardsAngle(yawGoal, Quaternion.LookRotation(d).eulerAngles.y, dt * 40f);
         }
-        else if (autoTimer <= 0f && Player.I != null)
-        {
-            // Solo se recoloca detrás de Cody cuando avanza recto hacia delante (nunca al ir de lado),
-            // así la cámara no da bandazos al cambiar de dirección.
-            Vector2 mi = Player.I.moveInput;
-            if (mi.y > 0.7f && Mathf.Abs(mi.x) < 0.25f)
-                yaw = Mathf.LerpAngle(yaw, target.eulerAngles.y, dt * 0.35f);
-        }
+        float k = 1f - Mathf.Exp(-dt * 14f);
+        yaw = Mathf.LerpAngle(yaw, yawGoal, k);
+        pitch = Mathf.Lerp(pitch, pitchGoal, k);
 
         smoothTarget = Vector3.Lerp(smoothTarget, target.position, 1f - Mathf.Exp(-dt * 10f));
         float dist = distance * (focus != null ? 1.35f : 1f);
@@ -99,10 +101,12 @@ public class CameraRig : MonoBehaviour
         RaycastHit hit;
         Vector3 dir = pos - pivot;
         float wanted = dir.magnitude;
-        if (Physics.SphereCast(pivot, 0.35f, dir.normalized, out hit, dir.magnitude, ~0, QueryTriggerInteraction.Collide)
-            && hit.collider.GetComponentInParent<Player>() == null)
+        // Solo paredes y terreno: ni triggers, ni personajes, ni enemigos (evita acercamientos bruscos).
+        if (Physics.SphereCast(pivot, 0.3f, dir.normalized, out hit, dir.magnitude, ~0, QueryTriggerInteraction.Ignore)
+            && hit.collider.GetComponentInParent<Player>() == null && hit.collider.GetComponentInParent<Unit>() == null
+            && hit.collider.attachedRigidbody == null)
             wanted = Mathf.Max(2.5f, hit.distance - 0.2f);
-        float speed = wanted < currentDist ? 8f : 2.5f;
+        float speed = wanted < currentDist ? 6f : 2f;
         currentDist = Mathf.Lerp(currentDist <= 0f ? wanted : currentDist, wanted, 1f - Mathf.Exp(-dt * speed));
         pos = pivot + dir.normalized * currentDist;
         float ground = World.Height(pos.x, pos.z) + 1f;

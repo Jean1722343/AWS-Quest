@@ -9,6 +9,7 @@ public class Player : MonoBehaviour
     public Cody rig;
     public Vector2 moveInput;
     public float hp, cap;
+    public int ComboFinishers, Dodges, PotionsUsed;
 
     CharacterController cc;
     float verticalSpeed;
@@ -39,11 +40,12 @@ public class Player : MonoBehaviour
             foreach (var id in S.armors) { var a = Story.Armor(id); if (a != null) h += a.hp; }
             if (S.guild == "devops") h += 30f;
             h += Story.Class(S.playerClass).hp;
+            h += Crafting.BonusHp(S);
             return Mathf.Max(60f, h);
         }
     }
 
-    public float MaxCap { get { return 60f + (S.level - 1) * 4f + S.capacityBonus + Story.Class(S.playerClass).cap; } }
+    public float MaxCap { get { return 60f + (S.level - 1) * 4f + S.capacityBonus + Story.Class(S.playerClass).cap + Crafting.BonusCap(S); } }
     public Story.ClassDef Class { get { return Story.Class(S.playerClass); } }
 
     public float Defense
@@ -54,6 +56,7 @@ public class Player : MonoBehaviour
             foreach (var id in S.armors) { var a = Story.Armor(id); if (a != null) d += a.defense; }
             if (S.guild == "seguridad") d += 0.1f;
             d += Class.defense;
+            d += Crafting.BonusDefense(S);
             return Mathf.Min(d, 0.65f);
         }
     }
@@ -74,7 +77,7 @@ public class Player : MonoBehaviour
         {
             float p = 1f + (S.level - 1) * 0.12f;
             if (S.guild == "arquitectos") p *= 1.12f;
-            return p * (1f + Class.power);
+            return p * (1f + Class.power) * (1f + Crafting.BonusPower(S));
         }
     }
 
@@ -184,8 +187,7 @@ public class Player : MonoBehaviour
         else if (canMove && attackLock <= 0f)
         {
             Vector2 input = Vector2.ClampMagnitude(moveInput, 1f);
-            var cam = CameraRig.Cam;
-            Vector3 fwd = cam != null ? Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized : Vector3.forward;
+            Vector3 fwd = Game.I != null && Game.I.cam != null ? Game.I.cam.Forward : Vector3.forward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             move = (fwd * input.y + right * input.x) * Speed;
             if (move.sqrMagnitude > 0.01f)
@@ -273,6 +275,7 @@ public class Player : MonoBehaviour
             Game.I.HitStop(comboStep == 2 ? 0.07f : 0.04f);
         }
         if (comboStep == 2) VFX.Ring(transform.position, new Color(1f, 0.9f, 0.6f, 0.8f), 3.4f, 0.3f);
+        if (comboStep == 2 && any) ComboFinishers++;
     }
 
     public void Dodge()
@@ -285,6 +288,7 @@ public class Player : MonoBehaviour
         dodgeDir = input.sqrMagnitude > 0.05f ? (fwd * input.y + right * input.x).normalized : -transform.forward;
         if (input.sqrMagnitude > 0.05f) transform.rotation = Quaternion.LookRotation(dodgeDir);
         dodgeTime = 0.32f;
+        Dodges++;
         invuln = 0.45f;
         attackLock = 0f;
         rig.PlayDodge();
@@ -296,6 +300,7 @@ public class Player : MonoBehaviour
     {
         if (!Alive || S.potions <= 0 || hp >= MaxHp) return;
         S.potions--;
+        PotionsUsed++;
         hp = Mathf.Min(MaxHp, hp + 60f + S.level * 4f);
         VFX.Pillar(transform.position, new Color(0.4f, 1f, 0.6f), 5f);
         AudioFx.Play("heal", 0.8f);

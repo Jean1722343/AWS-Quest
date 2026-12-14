@@ -44,7 +44,7 @@ public class BossDef
     public string[] intro, defeat;
 }
 
-public enum QuestKind { Talk, Chest, Kills, Learn, Boss, Visit, Gate, Done }
+public enum QuestKind { Talk, Tutorial, Chest, Kills, Learn, Boss, Visit, Gate, Done }
 
 public class QuestDef
 {
@@ -139,6 +139,18 @@ public static class Story
     };
 
     public static readonly Vector2 TutorialChest = new Vector2(14, -96);
+    public static readonly Vector2 TrainingGround = new Vector2(6, -64);
+
+    /// <summary>Pasos del entrenamiento interactivo (cada uno enseña un control y un concepto de AWS).</summary>
+    public static readonly string[,] TutorialSteps =
+    {
+        { "Camina hasta el círculo dorado", "Usa el joystick de la izquierda.", "joystick" },
+        { "Gira la cámara", "Arrastra el dedo por la mitad derecha de la pantalla.", "" },
+        { "Haz un combo de 3 golpes al bug de prácticas", "Toca Atacar tres veces seguidas: el tercer golpe es un giro de cola.", "attack" },
+        { "Rueda para esquivar", "Con el botón azul eres invulnerable un instante. Úsalo cuando un enemigo brille.", "dodge" },
+        { "Sube 3 Objetos S3 al Bucket de prácticas", "En Amazon S3 cada archivo es un objeto que se guarda en un bucket con una petición PUT. Usa el botón S3.", "spell0" },
+        { "Restaura un Snapshot EBS", "El bug te quitó vida. Un Snapshot EBS es una copia de seguridad de un disco: úsalo para restaurarte.", "potion" },
+    };
 
     // ------------------------------------------------------------------ Personajes
     public static readonly NpcDef[] Npcs =
@@ -428,11 +440,13 @@ public static class Story
     // ------------------------------------------------------------------ Historia principal
     public static readonly string[] Prologue =
     {
-        "Hace mucho tiempo, en el reino flotante de Nubaria, todos los servicios trabajaban en armonía.",
-        "S3 guardaba los recuerdos del mundo. EC2 y Lambda hacían latir su corazón. DynamoDB recordaba cada detalle.",
-        "CloudFront llevaba la luz a cada rincón, e IAM protegía sus puertas.",
-        "Hasta que llegó LORD DOWNTIME, el Señor de la Gran Caída...",
-        "Una a una, las regiones se apagaron. Y en la Villa Bucket, un joven cocodrilo despertó con un brillo naranja en la mirada...",
+        "Muy por encima de las nubes flota Nubaria, un reino suspendido en el cielo y sostenido por cinco Núcleos de Servicio.",
+        "S3 guardaba los recuerdos del mundo. EC2 y Lambda hacían latir su corazón. DynamoDB recordaba cada detalle, y CloudFront llevaba la luz a cada rincón.",
+        "Su gente vivía en paz, porque todo estaba disponible: siempre, y en todas partes.",
+        "Hasta que, desde el abismo bajo las islas, surgió LORD DOWNTIME, el Señor de la Gran Caída, nacido de cada servidor olvidado y de cada copia de seguridad que nunca se hizo.",
+        "Con un solo rugido apagó los Núcleos. Las islas comenzaron a caer, y la disponibilidad del reino se desplomó hasta el 12 %.",
+        "Sus generales tomaron cada región: el Gólem de Datos Huérfanos, la Hidra Sobrecargada, el Leviatán de la Consulta Lenta, el Dragón DDoS y la Sombra Raíz.",
+        "Pero en la Villa Bucket, un pequeño cocodrilo despertó con una chispa en la mano: el poder de canalizar la nube. Su nombre... era Cody.",
     };
 
     /// <summary>Objetivo que se le explica al jugador tras la cinemática.</summary>
@@ -456,6 +470,12 @@ public static class Story
                              "Toma este Lanzador de Objetos. Dispara Objetos S3: cuídalos, son tu munición.",
                              "Junto a mi casa hay un cofre. Ábrelo: los cofres de Nubaria guardan créditos, munición y armaduras." },
             credits = 50, xp = 20 },
+        new QuestDef { title = "Entrenamiento con la Maestra Ada", description = "Completa los pasos del entrenamiento en el campo al norte de la plaza.",
+            kind = QuestKind.Tutorial, target = TrainingGround,
+            start = new[] { "Antes del cofre, ¡a entrenar! Ve al campo de entrenamiento al norte de la plaza: allí te espera un bug de prácticas." },
+            finish = new[] { "¡Excelente! Ya sabes moverte, combatir, esquivar, subir objetos a S3 y restaurar un Snapshot EBS.",
+                             "Ahora sí: abre el cofre junto a mi casa. Y recuerda: puedes entrar en las casas del pueblo y hablar con todo el mundo." },
+            credits = 60, xp = 60 },
         new QuestDef { title = "Tu primer cofre", description = "Abre el cofre que está junto a la casa de Ada.",
             kind = QuestKind.Chest, target = TutorialChest,
             finish = new[] { "¡Créditos AWS y Snapshots EBS! Los Snapshots restauran tu vida: úsalos con el botón de la poción." },

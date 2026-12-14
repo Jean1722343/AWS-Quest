@@ -65,6 +65,12 @@ public class Game : MonoBehaviour
         Interactable.All.Clear();
 
         save = SaveData.Load();
+        // Partidas anteriores: se insertó la misión de entrenamiento después de la primera
+        if (save.storyVersion < 2)
+        {
+            if (save.mainStage >= 1) save.mainStage++;
+            save.storyVersion = 2;
+        }
         MapUI.ResetFog();
         gameObject.AddComponent<AudioFx>();
         SetupAtmosphere();
@@ -138,6 +144,13 @@ public class Game : MonoBehaviour
             var n = Npc.Create(def);
             npcs[def.id] = n;
         }
+        for (int i = 0; i < World.Houses.Count; i++)
+        {
+            var door = new GameObject("Puerta " + i).AddComponent<HouseDoor>();
+            door.transform.position = World.Houses[i].door;
+            door.index = i;
+            door.range = 2.6f;
+        }
         for (int i = 0; i < World.ChestSpots.Count; i++)
             chests.Add(Chest.Create(i, World.ChestSpots[i], save.chests.Contains(i)));
         for (int i = 0; i < World.Towers.Length; i++)
@@ -170,63 +183,121 @@ public class Game : MonoBehaviour
 
     public bool CinematicActive { get; private set; }
 
-    /// <summary>Cinemática de introducción: vuelo de cámara por Nubaria con la narración.</summary>
+    /// <summary>
+    /// Historia de origen: el reino flotante visto desde lejos, los Núcleos de Servicio, la paz del pueblo,
+    /// Lord Downtime surgiendo del abismo, el rugido que apaga los Núcleos, sus generales y el despertar de Cody.
+    /// </summary>
     System.Collections.IEnumerator Intro(Action done)
     {
         CinematicActive = true;
         cam.cinematic = true;
         ui.ShowHud(false);
+        var lines = Story.Prologue;
+        bool voice = AudioFx.Voice("prologo_0");
+        float total = voice ? AudioFx.VoiceLength : 0f;
+        int chars = 0;
+        foreach (var l in lines) chars += l.Length;
+        var dur = new float[lines.Length];
+        for (int i = 0; i < lines.Length; i++) dur[i] = voice ? total * lines[i].Length / chars : 2.5f + lines[i].Length * 0.06f;
+        bool skipped = false;
+        ui.Cinematic(lines, dur, () => skipped = true);
+        AudioFx.Music("explore");
+
+        // Vista lejana: más plano de corte y menos niebla durante la cinemática
+        var camera = CameraRig.Cam;
+        float far0 = camera.farClipPlane, fogS0 = RenderSettings.fogStartDistance, fogE0 = RenderSettings.fogEndDistance;
+        camera.farClipPlane = 2600f;
+        RenderSettings.fogStartDistance = 400f;
+        RenderSettings.fogEndDistance = 2200f;
+
+        // Lord Downtime gigante en el abismo, al norte del reino
+        var lordRoot = new GameObject("Lord (cinemática)").transform;
+        lordRoot.position = new Vector3(0, -230f, 300f);
+        lordRoot.rotation = Quaternion.Euler(0, 180f, 0);
+        var lord = MonsterModel.Spawn("Quaternius/Bosses/Knight_Golden_Male", lordRoot, 120f, new Color(0.3f, 0.02f, 0.08f));
+        VFX.Glow(lordRoot, new Color(1f, 0.1f, 0.2f, 0.4f), 160f, new Vector3(0, 70f, 0));
+        lordRoot.gameObject.SetActive(false);
+        Vector3 lordHead = new Vector3(0, 95f, 300f);
+
+        Vector3 cody = player.transform.position, f = player.transform.forward, side = Vector3.Cross(Vector3.up, f);
         var shots = new[]
         {
-            new[] { new Vector3(40, 30, -40), new Vector3(85, 26, -30), new Vector3(112, 0, 18) },
-            new[] { new Vector3(-40, 60, 40), new Vector3(-70, 50, 70), new Vector3(-108, 28, 118) },
-            new[] { new Vector3(60, 35, 60), new Vector3(80, 30, 75), new Vector3(100, 6, 112) },
-            new[] { new Vector3(-55, 42, 88), new Vector3(45, 36, 92), new Vector3(0, 12, 158) },
-            new[] { new Vector3(20, 30, -50), new Vector3(3, 4.5f, -82), new Vector3(0, 1.6f, -88) },
+            new[] { new Vector3(-620, 110, -560), new Vector3(-470, 50, -600), new Vector3(0, -40, 0) },
+            new[] { new Vector3(90, 80, -170), new Vector3(-90, 90, -140), new Vector3(0, 10, 10) },
+            new[] { new Vector3(30, 16, -64), new Vector3(10, 9, -80), new Vector3(0, 3, -100) },
+            new[] { new Vector3(140, 10, 470), new Vector3(70, 40, 440), new Vector3(0, 40, 300) },
+            new[] { new Vector3(-40, 170, -170), new Vector3(30, 200, -120), new Vector3(0, 0, 80) },
+            new[] { new Vector3(-170, 95, -40), new Vector3(170, 95, 20), new Vector3(0, 0, 60) },
+            new[] { cody + f * 14f + side * 6f + Vector3.up * 8f, cody + f * 4.2f + side * 1.2f + Vector3.up * 2.2f, cody + Vector3.up * 1.3f },
         };
-        float per = 6.6f;
-        bool skipped = false;
-        ui.Cinematic(Story.Prologue, per, () => skipped = true);
-        AudioFx.Voice("prologo_0");
-        AudioFx.Music("explore");
         Color[] svc = { Story.S3Color, Story.EC2Color, Story.LambdaColor, Story.DynamoColor, Story.CloudFrontColor, Story.IAMColor };
         for (int s = 0; s < shots.Length && !skipped; s++)
         {
             Vector3 from = shots[s][0], to = shots[s][1], look = shots[s][2];
-            float t = 0f, fx = 0f;
-            if (s == 0)
-                for (int k = 0; k < 6; k++) VFX.Pillar(World.Ground(Story.Regions[k].center), svc[k], 40f);
-            if (s == 3) { AudioFx.Play("roar", 1f); CameraRig.Shake(0.6f); }
+            float t = 0f, fx = 0f, len = Mathf.Max(2f, dur[Mathf.Min(s, dur.Length - 1)]);
+            int strike = 0;
+            if (s == 1) for (int k = 0; k < 6; k++) VFX.Pillar(World.Ground(Story.Regions[k].center), svc[k], 60f);
+            if (s == 3) { lordRoot.gameObject.SetActive(true); AudioFx.Music("final"); }
+            if (s == 6) { lordRoot.gameObject.SetActive(false); AudioFx.Music("village"); }
             while (t < 1f && !skipped)
             {
-                t += Time.unscaledDeltaTime / per;
+                t += Time.unscaledDeltaTime / len;
                 float e = t * t * (3f - 2f * t);
                 Vector3 pos = Vector3.Lerp(from, to, e);
                 fx -= Time.unscaledDeltaTime;
+                if (s == 3)
+                {
+                    // Surge del abismo y ruge
+                    lordRoot.position = new Vector3(0, Mathf.Lerp(-230f, -40f, Mathf.Clamp01(t * 1.4f)), 300f);
+                    if (t > 0.55f && strike == 0) { strike = 1; AudioFx.Play("roar", 1f); CameraRig.Shake(1f); if (lord != null) lord.Attack(); }
+                    look = Vector3.Lerp(look, lordRoot.position + Vector3.up * 110f, 0.5f);
+                }
                 if (fx <= 0f)
                 {
-                    fx = s == 3 ? 0.25f : 0.9f;
-                    if (s == 3 || s == 2)
+                    if (s == 4)
                     {
-                        // Lord Downtime ataca: rayos rojos sobre las regiones
-                        var o = UnityEngine.Random.insideUnitCircle * 30f;
-                        Vector3 hit = World.Ground(look.x + o.x, look.z + o.y);
-                        VFX.Lightning(hit + Vector3.up * 70f, hit, new Color(1f, 0.15f, 0.2f), 1.2f);
-                        VFX.Burst(hit, new Color(1f, 0.3f, 0.2f), 20, 10f, 1f, 0.8f);
-                        if (s == 3) AudioFx.Play("zap", 0.5f);
+                        // Rayos desde Lord Downtime a cada Núcleo de Servicio
+                        fx = 0.55f;
+                        var region = Story.Regions[strike % Story.Regions.Length];
+                        Vector3 hit = World.Ground(region.center);
+                        VFX.Lightning(lordHead, hit + Vector3.up * 5f, new Color(1f, 0.15f, 0.2f), 4f);
+                        VFX.Burst(hit, new Color(1f, 0.3f, 0.2f), 30, 18f, 2f, 1f);
+                        VFX.Pillar(hit, new Color(0.2f, 0.05f, 0.08f), 50f);
+                        AudioFx.Play("zap", 0.6f);
+                        CameraRig.Shake(0.4f);
+                        strike++;
                     }
-                    else if (s == 4) VFX.Pillar(World.Ground(Story.StartPos), Story.AwsOrange, 12f);
+                    else if (s == 5)
+                    {
+                        // Los generales caen sobre sus regiones
+                        fx = 0.8f;
+                        var boss = Story.Bosses[strike % (Story.Bosses.Length - 1)];
+                        Vector3 hit = World.Ground(boss.arena);
+                        VFX.Lightning(hit + Vector3.up * 90f, hit, boss.color + new Color(0.3f, 0.1f, 0.1f), 2.5f);
+                        VFX.Burst(hit, boss.color, 26, 14f, 1.5f, 1f);
+                        VFX.Ring(hit, boss.color, 20f, 0.8f);
+                        AudioFx.Play("slam", 0.5f);
+                        strike++;
+                    }
+                    else if (s == 6) { fx = 99f; VFX.Pillar(cody, Story.AwsOrange, 12f); AudioFx.Play("idea", 0.8f); }
+                    else fx = 1f;
                 }
                 cam.transform.position = pos;
-                cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, Quaternion.LookRotation(look - pos), s == 0 && t < 0.05f ? 1f : Time.unscaledDeltaTime * 3f);
+                cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, Quaternion.LookRotation(look - pos),
+                                                          t < 0.04f ? 1f : Time.unscaledDeltaTime * 3f);
                 yield return null;
             }
         }
         AudioFx.StopVoice();
+        Destroy(lordRoot.gameObject);
+        camera.farClipPlane = far0;
+        RenderSettings.fogStartDistance = fogS0;
+        RenderSettings.fogEndDistance = fogE0;
         ui.EndCinematic();
         cam.cinematic = false;
         cam.SnapBehind();
         CinematicActive = false;
+        AudioFx.Music("village");
         done();
     }
 
@@ -300,6 +371,7 @@ public class Game : MonoBehaviour
 
         if (titleOpen) return;
         save.playTime += Time.deltaTime;
+        UpdateTutorial();
         ReadKeyboard();
 
         if (downTimer >= 0f)
@@ -319,6 +391,7 @@ public class Game : MonoBehaviour
         foreach (var it in Interactable.All)
         {
             if (it == null || !it.Available) continue;
+            if (Mathf.Abs(it.transform.position.y - pp.y) > 8f) continue;
             float d = Vector3.Distance(new Vector3(pp.x, 0, pp.z), new Vector3(it.transform.position.x, 0, it.transform.position.z));
             if (d < it.range && d < bestD) { bestD = d; best = it; }
         }
@@ -405,6 +478,109 @@ public class Game : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.E) && ui.CurrentInteract != null) ui.CurrentInteract.Use();
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Tab)) ui.OpenMenu(0);
 #endif
+    }
+
+    // ------------------------------------------------------------------ Entrenamiento interactivo
+
+    int tutStep = -1, tutBase;
+    float tutTimer, tutYaw;
+    PracticeDummy tutDummy;
+    PracticeBucket tutBucket;
+    GameObject tutMarker;
+    public bool TutorialActive { get { return tutStep >= 0; } }
+
+    void StartTutorial()
+    {
+        Vector3 c = World.Ground(Story.TrainingGround);
+        if (tutDummy == null) tutDummy = PracticeDummy.Create(c + new Vector3(-4f, 0, 7f));
+        if (tutBucket == null) tutBucket = PracticeBucket.Create(c + new Vector3(5f, 0, 8f));
+        tutBucket.gameObject.SetActive(false);
+        save.ammo = Mathf.Max(save.ammo, 12);
+        save.potions = Mathf.Max(save.potions, 1);
+        save.spells |= 1;
+        save.tutorial |= (1 << 0) | (1 << 2) | (1 << 3) | (1 << 6);
+        TutorialStep(0);
+    }
+
+    void TutorialStep(int s)
+    {
+        int total = Story.TutorialSteps.GetLength(0);
+        tutStep = s;
+        tutTimer = 0f;
+        if (tutMarker != null) Destroy(tutMarker);
+        if (s >= total)
+        {
+            tutStep = -1;
+            ui.TutorialPanel(null, null, null, 0, 0);
+            if (tutDummy != null) Destroy(tutDummy.gameObject);
+            if (tutBucket != null) Destroy(tutBucket.gameObject);
+            CompleteStage();
+            return;
+        }
+        ui.TutorialPanel(Story.TutorialSteps[s, 0], Story.TutorialSteps[s, 1], Story.TutorialSteps[s, 2], s, total);
+        if (!AudioFx.Voice("tuto" + s + "_0")) AudioFx.Play("idea", 0.5f);
+        Vector3 c = World.Ground(Story.TrainingGround);
+        switch (s)
+        {
+            case 0:
+                tutMarker = new GameObject("Marca");
+                tutMarker.transform.position = c;
+                VFX.Glow(tutMarker.transform, new Color(1f, 0.8f, 0.25f, 0.5f), 5f, Vector3.up * 0.3f);
+                VFX.Pillar(c, new Color(1f, 0.8f, 0.25f), 10f);
+                break;
+            case 1: tutYaw = cam.yaw; break;
+            case 2: tutBase = player.ComboFinishers; break;
+            case 3: tutBase = player.Dodges; break;
+            case 4:
+                tutDummy.gameObject.SetActive(false);
+                tutBucket.gameObject.SetActive(true);
+                tutBucket.objects = 0;
+                save.ammo = Mathf.Max(save.ammo, 6);
+                VFX.Pillar(tutBucket.transform.position, Story.S3Color, 8f);
+                break;
+            case 5:
+                tutBucket.gameObject.SetActive(false);
+                tutDummy.gameObject.SetActive(true);
+                tutBase = player.PotionsUsed;
+                save.potions = Mathf.Max(save.potions, 1);
+                player.hp = player.MaxHp * 0.4f;
+                VFX.Burst(player.transform.position + Vector3.up, new Color(1f, 0.3f, 0.2f), 16, 5f, 0.4f, 0.6f);
+                AudioFx.Play("hurt");
+                CameraRig.Shake(0.3f);
+                break;
+        }
+    }
+
+    void UpdateTutorial()
+    {
+        if (tutStep < 0 || Paused) return;
+        tutTimer += Time.deltaTime;
+        bool done = false;
+        Vector3 pp = player.transform.position;
+        switch (tutStep)
+        {
+            case 0: done = Vector2.Distance(new Vector2(pp.x, pp.z), Story.TrainingGround) < 4f; break;
+            case 1: done = Mathf.Abs(Mathf.DeltaAngle(cam.yaw, tutYaw)) > 60f; break;
+            case 2: done = player.ComboFinishers > tutBase; break;
+            case 3: done = player.Dodges > tutBase; break;
+            case 4: done = tutBucket != null && tutBucket.objects >= 3; break;
+            case 5: done = player.PotionsUsed > tutBase; break;
+        }
+        if (done && tutTimer > 0.8f)
+        {
+            AudioFx.Correct();
+            VFX.Burst(pp + Vector3.up, new Color(1f, 0.85f, 0.3f), 24, 6f, 0.4f, 0.7f);
+            Toast("¡Bien hecho! Paso completado");
+            GiveXp(5);
+            TutorialStep(tutStep + 1);
+        }
+    }
+
+    /// <summary>Para las pruebas automáticas: completa el entrenamiento.</summary>
+    public void SkipTutorial()
+    {
+        if (tutStep < 0) return;
+        TutorialStep(Story.TutorialSteps.GetLength(0));
     }
 
     void SlowUpdate()
@@ -566,6 +742,14 @@ public class Game : MonoBehaviour
                 ui.Notice("¡Has terminado la historia!", "Gracias por jugar AWS Quest: Las Crónicas de Cody.\n\nSigue explorando: misiones secundarias, mazmorras, contratos de gremio y combinaciones por descubrir.", null), "epilogo");
             return;
         }
+        if (q.kind == QuestKind.Tutorial)
+        {
+            if (q.start != null && q.start.Length > 0) ui.Dialogue("Maestra Ada", Story.Npc("ada").color, q.start, null);
+            StartTutorial();
+            ui.QuestUpdated(q.title);
+            SaveNow();
+            return;
+        }
         if (q.start != null && q.start.Length > 0) ui.Dialogue("Cody", Cody.Skin, q.start, null);
         ui.QuestUpdated(q.title);
         SaveNow();
@@ -580,6 +764,7 @@ public class Game : MonoBehaviour
         Reward(q.credits, q.xp);
         string speaker = (q.kind == QuestKind.Talk || q.kind == QuestKind.Learn) && Story.Npc(q.arg) != null ? Story.Npc(q.arg).name : "Cody";
         Color color = Story.Npc(q.arg) != null ? Story.Npc(q.arg).color : Cody.Skin;
+        if (q.kind == QuestKind.Tutorial) { speaker = "Maestra Ada"; color = Story.Npc("ada").color; }
         if (q.finish != null && q.finish.Length > 0)
             ui.Dialogue(speaker, color, q.finish, StartStage, "mision" + (save.mainStage - 1));
         else StartStage();
@@ -807,6 +992,25 @@ public class Game : MonoBehaviour
 
     // ------------------------------------------------------------------ Cofres
 
+    /// <summary>Despliega una arquitectura del Taller: gasta sus cartas y da su mejora permanente.</summary>
+    public bool Craft(int recipe)
+    {
+        if (!Crafting.CanCraft(save, recipe)) return false;
+        var r = Crafting.Recipes[recipe];
+        foreach (var c in r.cards) save.cards[Crafting.CardIndex(c)]--;
+        save.crafted |= 1 << recipe;
+        save.potions += r.potions;
+        save.ammo += r.ammo;
+        player.ResetStats();
+        AudioFx.Play("magic");
+        VFX.Pillar(player.transform.position, Story.AwsOrange, 14f);
+        VFX.Ring(player.transform.position, Story.AwsOrange, 8f, 0.8f);
+        GiveXp(60);
+        SaveNow();
+        ui.ShowDiagram(r.diagram, () => ui.BigText("¡Arquitectura desplegada!", r.name + "  ·  " + r.reward));
+        return true;
+    }
+
     public void OpenChest(Chest chest)
     {
         if (save.chests.Contains(chest.index)) return;
@@ -824,7 +1028,9 @@ public class Game : MonoBehaviour
         save.potions += potions;
         GiveCredits(credits);
         GiveXp(20 + tier * 5);
-        string loot = "+" + credits + " créditos   ·   +" + ammo + " Objetos S3" + (potions > 0 ? "   ·   +" + potions + " Snapshot EBS" : "");
+        string cards = Crafting.GiveCards(save, chest.index == 0 ? 2 : 1 + (rng.NextDouble() < 0.4 ? 1 : 0), rng);
+        string loot = "+" + credits + " créditos   ·   +" + ammo + " Objetos S3" + (potions > 0 ? "   ·   +" + potions + " Snapshot EBS" : "") + "\nCartas: " + cards;
+        ui.Hint(10, "Taller de Arquitectura", "¡Conseguiste cartas de servicio! En Menú > Taller combínalas en arquitecturas reales de AWS (S3 + CloudFront = sitio web global) para mejoras permanentes.");
         ui.BigText("¡Cofre abierto!", loot);
         if (Quest.kind == QuestKind.Chest) CompleteStage();
         if (save.contractKind == 1) ContractProgress(1);
@@ -888,6 +1094,11 @@ public class Game : MonoBehaviour
         GiveCredits(credits);
         VFX.Number(e.Center + Vector3.up * 1.5f, "+" + credits + "¢", new Color(1f, 0.75f, 0.2f), 0.09f);
         if (UnityEngine.Random.value < 0.35f) { save.ammo += 3; VFX.Number(e.Center + Vector3.up * 2.2f, "+3 S3", Story.S3Color, 0.08f); }
+        if (UnityEngine.Random.value < 0.12f)
+        {
+            string card = Crafting.GiveCards(save, 1, new System.Random());
+            VFX.Number(e.Center + Vector3.up * 2.9f, "Carta: " + card, new Color(1f, 0.8f, 0.3f), 0.08f);
+        }
         if (UnityEngine.Random.value < 0.06f) { save.potions++; Toast("¡Snapshot EBS encontrado!"); }
 
         if (Quest.kind == QuestKind.Kills)
@@ -953,7 +1164,7 @@ public class Game : MonoBehaviour
         save.bosses |= 1 << idx;
         boss = null;
         AudioFx.Victory();
-        ui.BigText("¡JEFE DERROTADO!", b.def.name);
+        ui.BigText("¡JEFE DERROTADO!", b.def.name + "\nCartas: " + Crafting.GiveCards(save, 3, new System.Random()));
         if (Net.I != null) Net.I.SendEvent("¡" + LeaderboardUI.PlayerName + " ha derrotado a " + b.def.name + "!");
         ui.Dialogue(b.def.name, b.def.color + new Color(0.3f, 0.2f, 0.3f), b.def.defeat, () =>
         {

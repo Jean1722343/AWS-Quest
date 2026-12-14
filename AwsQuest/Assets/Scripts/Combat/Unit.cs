@@ -5,6 +5,8 @@ using UnityEngine;
 public abstract class Unit : MonoBehaviour
 {
     public static readonly List<Unit> All = new List<Unit>();
+    /// <summary>Verdadero mientras un proyectil del jugador aplica su golpe (para el Bucket de prácticas).</summary>
+    public static bool ProjectileHit;
 
     public string displayName;
     public int level = 1;

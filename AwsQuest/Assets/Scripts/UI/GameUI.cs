@@ -470,6 +470,7 @@ public class GameUI : MonoBehaviour
 
         if (DialogueActive) UpdateDialogue();
         if (hintPanel.activeSelf && Time.unscaledTime > hintUntil) hintPanel.SetActive(false);
+        UpdateTutorialHighlight();
         controls.SetActive((!game.Paused || ControlLayout.Editing) && !game.PadActive);
         padHint.gameObject.SetActive(game.PadActive && !game.Paused);
         SelectForGamepad();
@@ -549,7 +550,7 @@ public class GameUI : MonoBehaviour
     // ------------------------------------------------------------------ Cinemática de introducción
     GameObject cinematicRoot;
 
-    public void Cinematic(string[] lines, float perLine, Action onSkip)
+    public void Cinematic(string[] lines, float[] durations, Action onSkip)
     {
         cinematicRoot = UIFactory.Rect(overlay.transform, "Cinematica").gameObject;
         UIFactory.Stretch((RectTransform)cinematicRoot.transform);
@@ -560,17 +561,19 @@ public class GameUI : MonoBehaviour
         var title = Txt(cinematicRoot.transform, "NUBARIA", 30, TextAnchor.MiddleLeft, new Color(1f, 0.8f, 0.4f), 0.04f, 0.895f, 0.5f, 0.985f, true);
         title.gameObject.AddComponent<Shadow>();
         var skip = AddButton((RectTransform)cinematicRoot.transform, "Saltar  >>", new Color(1f, 1f, 1f, 0.18f), 0.84f, 0.9f, 0.98f, 0.975f, () => onSkip(), 26);
-        StartCoroutine(Subtitles(sub, lines, perLine));
+        StartCoroutine(Subtitles(sub, lines, durations));
     }
 
-    System.Collections.IEnumerator Subtitles(Text sub, string[] lines, float perLine)
+    System.Collections.IEnumerator Subtitles(Text sub, string[] lines, float[] durations)
     {
-        foreach (var l in lines)
+        for (int i = 0; i < lines.Length; i++)
         {
             if (sub == null) yield break;
-            sub.text = l;
+            sub.text = lines[i];
+            float perLine = durations[i];
             float t = 0f;
-            var cg = sub.GetComponent<CanvasGroup>() ?? sub.gameObject.AddComponent<CanvasGroup>();
+            var cg = sub.GetComponent<CanvasGroup>();
+            if (cg == null) cg = sub.gameObject.AddComponent<CanvasGroup>();
             while (t < perLine && sub != null)
             {
                 t += Time.unscaledDeltaTime;
@@ -665,6 +668,65 @@ public class GameUI : MonoBehaviour
         hintPanel.SetActive(true);
         hintUntil = Time.unscaledTime + 9f;
         AudioFx.Play("idea", 0.4f);
+    }
+
+    // ------------------------------------------------------------------ Entrenamiento interactivo
+
+    GameObject tutPanel;
+    Text tutTitle, tutText, tutCount;
+    RectTransform tutHighlight;
+    string tutButton;
+
+    /// <summary>Panel del paso actual del entrenamiento y aro pulsante sobre el botón que hay que usar.</summary>
+    public void TutorialPanel(string title, string text, string button, int step, int total)
+    {
+        if (title == null)
+        {
+            if (tutPanel != null) tutPanel.SetActive(false);
+            if (tutHighlight != null) tutHighlight.gameObject.SetActive(false);
+            tutButton = null;
+            return;
+        }
+        if (tutPanel == null)
+        {
+            var bg = UIFactory.Box(hud.transform, "Entrenamiento", new Color(0.04f, 0.06f, 0.12f, 0.82f));
+            bg.sprite = Icons.Rounded;
+            bg.type = Image.Type.Sliced;
+            UIFactory.Place(bg.rectTransform, new Vector2(0.5f, 1f), new Vector2(0, -24), new Vector2(980, 170));
+            bg.rectTransform.pivot = new Vector2(0.5f, 1f);
+            bg.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.75f, 0.3f, 0.7f);
+            bg.raycastTarget = false;
+            tutCount = Txt(bg.transform, "", 22, TextAnchor.UpperLeft, new Color(1f, 0.75f, 0.3f), 0.03f, 0.68f, 0.6f, 0.94f, true);
+            tutTitle = Txt(bg.transform, "", 34, TextAnchor.MiddleLeft, Color.white, 0.03f, 0.4f, 0.97f, 0.72f, true);
+            tutText = Txt(bg.transform, "", 24, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.03f, 0.04f, 0.97f, 0.42f);
+            tutPanel = bg.gameObject;
+            var ring = UIFactory.Box(overlay.transform, "Resaltado", new Color(1f, 0.8f, 0.25f, 0.95f));
+            ring.sprite = Icons.Get("ring");
+            ring.raycastTarget = false;
+            tutHighlight = ring.rectTransform;
+        }
+        tutPanel.SetActive(true);
+        tutCount.text = "ENTRENAMIENTO  ·  PASO " + (step + 1) + " DE " + total;
+        tutTitle.text = title;
+        tutText.text = text;
+        tutButton = string.IsNullOrEmpty(button) ? null : button;
+        tutHighlight.gameObject.SetActive(tutButton != null);
+        var f = tutPanel.GetComponent<Fader>();
+        tutPanel.transform.localScale = Vector3.one * 1.08f;
+    }
+
+    void UpdateTutorialHighlight()
+    {
+        if (tutPanel != null && tutPanel.activeSelf)
+            tutPanel.transform.localScale = Vector3.Lerp(tutPanel.transform.localScale, Vector3.one, Time.unscaledDeltaTime * 8f);
+        if (tutButton == null || tutHighlight == null) return;
+        var target = ControlLayout.Find(tutButton);
+        if (target == null || !target.gameObject.activeInHierarchy) { tutHighlight.gameObject.SetActive(false); return; }
+        tutHighlight.gameObject.SetActive(true);
+        tutHighlight.position = target.position;
+        float size = Mathf.Max(target.rect.width, target.rect.height) * target.lossyScale.x / tutHighlight.parent.lossyScale.x;
+        float pulse = 1.15f + Mathf.Sin(Time.unscaledTime * 6f) * 0.12f;
+        tutHighlight.sizeDelta = Vector2.one * size * pulse;
     }
 
     public void ShowBoss(Boss b) { trackedBoss = b; bossPanel.SetActive(true); }
@@ -835,7 +897,19 @@ public class GameUI : MonoBehaviour
         }
         else if (lineIndex == 0) voiced = false;
         if (voiced && lineIndex > 0 && AudioFx.VoicePlaying && Mathf.Abs(AudioFx.VoiceTime - lineStarts[lineIndex]) > 0.6f) AudioFx.VoiceTime = lineStarts[lineIndex];
-        if (!voiced) AudioFx.Play("click", 0.25f);
+        babblePitch = BabblePitch(who);
+    }
+
+    float babblePitch = 1f;
+    int babbleChars;
+
+    static float BabblePitch(string who)
+    {
+        if (who.StartsWith("Lord")) return 0.55f;
+        if (who == "Cody") return 1.35f;
+        int h = 0;
+        foreach (char ch in who) h = h * 31 + ch;
+        return 0.8f + (Mathf.Abs(h) % 50) / 100f;
     }
 
     string currentLine = "";
@@ -853,7 +927,12 @@ public class GameUI : MonoBehaviour
         if (dialogText.text.Length >= currentLine.Length) return;
         typeT += Time.unscaledDeltaTime * 55f;
         int n = Mathf.Min(currentLine.Length, Mathf.FloorToInt(typeT));
+        int prev = dialogText.text.Length;
         dialogText.text = currentLine.Substring(0, n);
+        // Sin voz grabada: balbuceo al ritmo del texto
+        if (!voiced)
+            for (int k = prev; k < n; k++)
+                if (char.IsLetter(currentLine[k]) && ++babbleChars % 3 == 0) AudioFx.Babble(babblePitch);
     }
 
     void NextLine()
@@ -1136,9 +1215,9 @@ public class GameUI : MonoBehaviour
 
     // ------------------------------------------------------------------ Menú principal
 
-    static readonly string[] Tabs = { "Misiones", "Mapa", "Equipo", "Hechizos", "Códex", "Ranking", "Ajustes" };
+    static readonly string[] Tabs = { "Misiones", "Mapa", "Equipo", "Hechizos", "Códex", "Ranking", "Ajustes", "Taller" };
 
-    static readonly string[] TabIcons = { "diamond", "map", "attack", "lambda", "dynamo", "ranking", "ec2" };
+    static readonly string[] TabIcons = { "diamond", "map", "attack", "lambda", "dynamo", "ranking", "ec2", "api" };
 
     /// <summary>Menú principal a pantalla completa: barra lateral con iconos y contenido en tarjetas.</summary>
     public void OpenMenu(int tab)
@@ -1158,7 +1237,7 @@ public class GameUI : MonoBehaviour
         {
             int idx = i;
             bool on = i == tab;
-            float y = 0.9f - i * 0.125f;
+            float y = 0.92f - i * 0.115f;
             var holder = UIFactory.Rect(side.transform, "Pestaña");
             UIFactory.SetAnchors(holder, 0.08f, y - 0.1f, 0.92f, y + 0.01f);
             var circle = IconButton(holder, TabIcons[i], new Vector2(0.5f, 0.62f), new Vector2(0, 0), 78,
@@ -1189,6 +1268,7 @@ public class GameUI : MonoBehaviour
             case 3: SpellsTab(body); break;
             case 4: CodexTab(body); break;
             case 5: LeaderboardUI.Build(body, this); break;
+            case 7: WorkshopTab(body); break;
             default: SettingsTab(body); break;
         }
     }
@@ -1317,6 +1397,83 @@ public class GameUI : MonoBehaviour
             var r = Row(rows, i, 110, new Color(1, 1, 1, 0.06f));
             Txt(r, labels[i], 30, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.1f, 0.7f, 0.9f, true);
             AddButton(r, "Ver diagrama", new Color(0.25f, 0.45f, 0.85f), 0.72f, 0.12f, 0.98f, 0.88f, () => ShowDiagram(d, () => OpenMenu(4)));
+        }
+    }
+
+    // ------------------------------------------------------------------ Taller de Arquitectura (crafteo)
+
+    /// <summary>Carta de servicio: cuadro del color de su categoría con el icono, nombre y cantidad.</summary>
+    void Card(Transform parent, Crafting.CardDef c, int count, Vector2 anchorMin, Vector2 anchorMax, bool dim)
+    {
+        var card = UIFactory.Box(parent, "Carta", new Color(0.97f, 0.97f, 0.99f, dim ? 0.35f : 1f));
+        card.sprite = Icons.Rounded;
+        card.type = Image.Type.Sliced;
+        card.rectTransform.anchorMin = anchorMin;
+        card.rectTransform.anchorMax = anchorMax;
+        card.rectTransform.offsetMin = card.rectTransform.offsetMax = Vector2.zero;
+        var tile = UIFactory.Box(card.transform, "Icono", new Color(c.color.r, c.color.g, c.color.b, dim ? 0.4f : 1f));
+        tile.sprite = Icons.RoundedSmall;
+        tile.type = Image.Type.Sliced;
+        UIFactory.SetAnchors(tile.rectTransform, 0.14f, 0.38f, 0.86f, 0.92f);
+        tile.preserveAspect = true;
+        var icon = UIFactory.Box(tile.transform, "Simbolo", Color.white);
+        icon.sprite = Icons.Get(c.icon);
+        icon.preserveAspect = true;
+        UIFactory.SetAnchors(icon.rectTransform, 0.15f, 0.15f, 0.85f, 0.85f);
+        var name = Txt(card.transform, c.name, 18, TextAnchor.MiddleCenter, new Color(0.14f, 0.18f, 0.24f, dim ? 0.5f : 1f), 0.04f, 0.12f, 0.96f, 0.36f, true);
+        name.resizeTextForBestFit = true;
+        name.resizeTextMinSize = 10;
+        name.resizeTextMaxSize = 18;
+        if (count >= 0)
+        {
+            var badge = UIFactory.Box(card.transform, "Cantidad", count > 0 ? Story.AwsOrange : new Color(0.5f, 0.5f, 0.55f));
+            badge.sprite = Icons.Get("orb");
+            UIFactory.SetAnchors(badge.rectTransform, 0.68f, 0.78f, 0.98f, 1.02f);
+            badge.preserveAspect = true;
+            Txt(badge.transform, "x" + count, 18, TextAnchor.MiddleCenter, Color.white, 0f, 0f, 1f, 1f, true);
+        }
+    }
+
+    void WorkshopTab(RectTransform body)
+    {
+        var s = game.save;
+        Txt(body, "Tus cartas de servicio", 26, TextAnchor.MiddleLeft, Gold, 0f, 0.93f, 0.5f, 1f, true);
+        Txt(body, "Consíguelas en cofres, enemigos y jefes. Combínalas en arquitecturas reales para mejoras permanentes.", 20, TextAnchor.MiddleLeft,
+            new Color(1, 1, 1, 0.7f), 0.3f, 0.93f, 1f, 1f);
+        for (int i = 0; i < Crafting.Cards.Length; i++)
+        {
+            float x0 = (i % 12) / 12f;
+            Card(body, Crafting.Cards[i], s.cards[i], new Vector2(x0 + 0.004f, 0.66f), new Vector2(x0 + 1f / 12f - 0.004f, 0.92f), s.cards[i] == 0);
+        }
+        Txt(body, "Arquitecturas", 26, TextAnchor.MiddleLeft, Gold, 0f, 0.58f, 0.5f, 0.65f, true);
+        var rows = ScrollList(body, 0, 0, 1, 0.58f, Crafting.Recipes.Length, 150);
+        for (int i = 0; i < Crafting.Recipes.Length; i++)
+        {
+            int idx = i;
+            var r = Crafting.Recipes[i];
+            bool done = Crafting.Crafted(s, i), can = Crafting.CanCraft(s, i);
+            var row = Row(rows, i, 150, done ? new Color(0.3f, 0.8f, 0.4f, 0.16f) : can ? new Color(1f, 0.6f, 0.1f, 0.18f) : new Color(1, 1, 1, 0.05f));
+            // Ingredientes: carta + carta (+ carta)
+            float x = 0.01f;
+            for (int k = 0; k < r.cards.Length; k++)
+            {
+                int ci = Crafting.CardIndex(r.cards[k]);
+                Card(row, Crafting.Cards[ci], -1, new Vector2(x, 0.08f), new Vector2(x + 0.075f, 0.92f), !done && s.cards[ci] == 0);
+                x += 0.075f;
+                if (k < r.cards.Length - 1) { Txt(row, "+", 36, TextAnchor.MiddleCenter, Gold, x, 0.2f, x + 0.025f, 0.8f, true); x += 0.025f; }
+            }
+            Txt(row, "=", 40, TextAnchor.MiddleCenter, Gold, 0.3f, 0.2f, 0.33f, 0.8f, true);
+            Txt(row, r.name, 28, TextAnchor.MiddleLeft, Color.white, 0.34f, 0.55f, 0.78f, 0.95f, true);
+            Txt(row, r.description + "\n<color=#FFC75A>" + r.reward + "</color>", 20, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.34f, 0.04f, 0.8f, 0.58f).supportRichText = true;
+            if (done)
+                AddButton(row, "Desplegada · Ver diagrama", new Color(0.25f, 0.55f, 0.35f), 0.81f, 0.2f, 0.99f, 0.8f, () => ShowDiagram(r.diagram, () => OpenMenu(7)), 22);
+            else
+                AddButton(row, can ? "Desplegar" : "Faltan cartas", can ? Story.AwsOrange : new Color(0.3f, 0.3f, 0.35f), 0.81f, 0.2f, 0.99f, 0.8f, () =>
+                {
+                    if (!can) { AudioFx.Play("error", 0.5f); return; }
+                    CloseModal();
+                    game.Craft(idx);
+                }, 24);
         }
     }
 

@@ -138,30 +138,67 @@ public class Ambience : MonoBehaviour
     }
 }
 
-/// <summary>Aldeano decorativo que camina entre puntos de su pueblo.</summary>
-public class Villager : MonoBehaviour
+/// <summary>Aldeano que pasea por su pueblo y conversa con Cody (frases sobre AWS con voz).</summary>
+public class Villager : Interactable
 {
+    static readonly string[] MaleNames = { "Tomás", "Bruno", "Elías", "Ramiro", "Joaquín", "Fermín", "Iván" };
+    static readonly string[] FemaleNames = { "Lucía", "Marta", "Inés", "Carmela", "Sofía", "Paloma", "Elena" };
+    static readonly string[] Lines =
+    {
+        "¡Ey, Cody! Dicen que si guardas tus archivos en S3, ni un dragón los puede perder. ¡Once nueves de durabilidad!",
+        "Mi abuelo tenía un servidor debajo de la cama. Hoy usa EC2... ¡y por fin duerme tranquilo!",
+        "¿Lambda? Ah, sí: el hechicero que solo cobra cuando trabaja. ¡Ya quisiera yo un trato así!",
+        "Desde que Lord Downtime apagó la región, mi panadería no recibe ni un pedido. ¡Ayúdanos, cocodrilo!",
+        "Nunca, nunca compartas tus llaves de acceso. Eso me lo enseñó IAM... a la mala.",
+        "¡Hola, Cody! Si te pierdes, abre el mapa: se va dibujando solito mientras exploras.",
+        "CloudFront lleva mis cartas a todo el reino en milisegundos. ¡Es como magia de borde!",
+        "DynamoDB nunca olvida un pedido. Ni uno. ¡Es más memorioso que mi suegra!",
+        "Dicen que en el gremio dan contratos con muy buenas recompensas. ¡Pásate por ahí, cocodrilo!",
+        "Cuida tus Objetos S3, Cody: son tu munición, y no crecen en los árboles.",
+    };
+
     Vector2 home;
     Vector3 target;
-    float wait, phase;
+    float wait, phase, talking;
     Transform body;
     Props.Rig person;
     System.Random rng;
+    string villagerName;
+    int line;
+    Color shirt;
+
+    public override string Label { get { return "Hablar con " + villagerName; } }
+
+    public override void Use()
+    {
+        talking = 999f;
+        Vector3 d = Player.I.transform.position - transform.position;
+        d.y = 0;
+        if (d.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(d);
+        if (person != null) person.Wave(Time.time);
+        Game.I.ui.Dialogue(villagerName, shirt, new[] { Lines[line] }, () => { talking = 1.5f; }, "aldeano" + line);
+    }
 
     public static Villager Create(Vector2 home, Color shirt, int seed)
     {
         var go = new GameObject("Aldeano");
         var v = go.AddComponent<Villager>();
+        v.range = 3.2f;
         v.home = home;
+        v.shirt = shirt;
         v.rng = new System.Random(seed);
         go.transform.position = World.Ground(home + new Vector2((float)v.rng.NextDouble() * 12f - 6f, (float)v.rng.NextDouble() * 12f - 6f));
         v.body = Geo.Pivot(go.transform, "Body", Vector3.zero);
         v.person = Folk.Build(v.body, seed, shirt, 2.1f + (float)v.rng.NextDouble() * 0.3f, v.rng.NextDouble() < 0.3 ? 0 : -1);
+        bool female = v.person != null && v.person.root != null && Props.IsFemale(v.person.root.name);
         if (v.person == null)
         {
             Geo.Caps(v.body, new Vector3(0, 1f, 0), new Vector3(0.7f, 0.55f, 0.6f), Mat.Character(shirt, 0.02f));
             Geo.Ball(v.body, new Vector3(0, 1.8f, 0), Vector3.one * 0.6f, Mat.Character(new Color(1f, 0.86f, 0.72f), 0.02f));
         }
+        var names = female ? FemaleNames : MaleNames;
+        v.villagerName = names[Mathf.Abs(seed) % names.Length];
+        v.line = (female ? 5 : 0) + Mathf.Abs(seed / 3) % 5;
         v.target = go.transform.position;
         return v;
     }
@@ -169,6 +206,13 @@ public class Villager : MonoBehaviour
     void Update()
     {
         float dt = Time.deltaTime;
+        if (talking > 0f)
+        {
+            talking -= dt;
+            if (talking > 900f && !Game.I.ui.DialogueActive) talking = 1.5f;
+            if (person != null && talking < 900f) person.Idle(Time.time + phase);
+            return;
+        }
         Vector3 d = target - transform.position;
         d.y = 0;
         if (d.magnitude < 0.4f)
@@ -185,13 +229,14 @@ public class Villager : MonoBehaviour
             body.localPosition = Vector3.zero;
             return;
         }
-        Vector3 step = d.normalized * 2.2f * dt;
+        Vector3 step = d.normalized * 1.8f * dt;
         Vector3 np = transform.position + step;
+        if (World.Blocked(np + Vector3.up, 0.5f)) { target = transform.position; return; }
         np.y = World.Height(np.x, np.z);
         transform.position = np;
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(d), dt * 6f);
         phase += dt * 9f;
         if (person != null) person.Walk(phase, 1f);
-        body.localPosition = new Vector3(0, Mathf.Abs(Mathf.Sin(phase)) * 0.06f, 0);
+        body.localPosition = person != null && person.anim != null ? Vector3.zero : new Vector3(0, Mathf.Abs(Mathf.Sin(phase)) * 0.06f, 0);
     }
 }

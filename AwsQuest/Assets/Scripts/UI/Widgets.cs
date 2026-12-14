@@ -40,7 +40,7 @@ public class CameraDrag : MonoBehaviour, IDragHandler
     {
         if (Game.I == null || Game.I.cam == null) return;
         float scale = 1080f / Mathf.Max(1, Screen.height);
-        Game.I.cam.dragInput += new Vector2(e.delta.x * 0.18f * scale, e.delta.y * 0.12f * scale);
+        Game.I.cam.dragInput += new Vector2(e.delta.x * 0.11f * scale, e.delta.y * 0.07f * scale);
     }
 }
 
@@ -92,65 +92,238 @@ public class Fader : MonoBehaviour
 /// <summary>Dibuja diagramas de arquitectura: cajas de servicios unidas con flechas.</summary>
 public static class DiagramUI
 {
+    // Colores de las categorías de los iconos oficiales de arquitectura de AWS
+    static readonly Color Storage = new Color(0.48f, 0.63f, 0.09f), Compute = new Color(0.93f, 0.44f, 0f);
+    static readonly Color Database = new Color(0.79f, 0.15f, 0.82f), Network = new Color(0.55f, 0.31f, 1f);
+    static readonly Color Security = new Color(0.87f, 0.2f, 0.3f), Integration = new Color(0.91f, 0.08f, 0.48f);
+    static readonly Color Ink = new Color(0.14f, 0.18f, 0.24f), Line = new Color(0.33f, 0.38f, 0.45f);
+
+    /// <summary>Icono y color de categoría para un nodo según su nombre (como en los diagramas de AWS).</summary>
+    static void Classify(string n, out string icon, out Color color, out bool external)
+    {
+        string s = n.ToLowerInvariant();
+        external = false;
+        if (s.Contains("usuario") || s.Contains("jugador") || s == "app" || s.Contains("celular") || s.Contains("navegador")) { icon = "user"; color = new Color(0.45f, 0.5f, 0.58f); external = true; return; }
+        if (s.Contains("api gateway")) { icon = "api"; color = Integration; return; }
+        if (s.Contains("load balancer") || s.Contains("balanceador")) { icon = "lb"; color = Network; return; }
+        if (s.Contains("cloudwatch") || s.Contains("logs")) { icon = "logs"; color = Integration; return; }
+        if (s.Contains("waf") || s.Contains("grupo de seguridad")) { icon = "shield"; color = Security; return; }
+        if (s.Contains("stream")) { icon = "stream"; color = Database; return; }
+        if (s.Contains("ebs") || s.Contains("volumen")) { icon = "disk"; color = Storage; return; }
+        if (s.Contains("cloudfront") || s.Contains("borde")) { icon = "cloudfront"; color = Network; return; }
+        if (s.Contains("iam") || s.Contains("rol") || s.Contains("política") || s.Contains("credenciales") || s.Contains("allow")) { icon = "iam"; color = Security; return; }
+        if (s.Contains("lambda")) { icon = "lambda"; color = Compute; return; }
+        if (s.Contains("ec2") || s.Contains("instancia") || s.Contains("ami")) { icon = "ec2"; color = Compute; return; }
+        if (s.Contains("dynamo") || s.Contains("tabla") || s.Contains("partición") || s.Contains("índice")) { icon = "dynamo"; color = Database; return; }
+        if (s.Contains("s3") || s.Contains("bucket") || s.Contains("versiones") || s.Contains("glacier") || s.Contains("recurso")) { icon = "s3"; color = Storage; return; }
+        icon = "cloud"; color = new Color(0.25f, 0.3f, 0.4f);
+    }
+
+    static Image Rect(RectTransform parent, string name, Color c, Vector2 pos, Vector2 size, Sprite sprite = null)
+    {
+        var img = UIFactory.Box(parent, name, c);
+        var rt = img.rectTransform;
+        rt.anchorMin = rt.anchorMax = Vector2.zero;
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+        if (sprite != null) { img.sprite = sprite; img.type = sprite == Icons.Rounded || sprite == Icons.RoundedSmall ? Image.Type.Sliced : Image.Type.Simple; }
+        img.raycastTarget = false;
+        return img;
+    }
+
+    static void Dashed(RectTransform parent, Vector2 min, Vector2 max, Color c, float w)
+    {
+        const float dash = 16f, gap = 10f;
+        for (float x = min.x; x < max.x; x += dash + gap)
+        {
+            float l = Mathf.Min(dash, max.x - x);
+            Rect(parent, "Guion", c, new Vector2(x + l / 2f, min.y), new Vector2(l, w));
+            Rect(parent, "Guion", c, new Vector2(x + l / 2f, max.y), new Vector2(l, w));
+        }
+        for (float y = min.y; y < max.y; y += dash + gap)
+        {
+            float l = Mathf.Min(dash, max.y - y);
+            Rect(parent, "Guion", c, new Vector2(min.x, y + l / 2f), new Vector2(w, l));
+            Rect(parent, "Guion", c, new Vector2(max.x, y + l / 2f), new Vector2(w, l));
+        }
+    }
+
+    static void Frame(RectTransform parent, Vector2 min, Vector2 max, Color c, float w)
+    {
+        Rect(parent, "Borde", c, new Vector2((min.x + max.x) / 2f, min.y), new Vector2(max.x - min.x, w));
+        Rect(parent, "Borde", c, new Vector2((min.x + max.x) / 2f, max.y), new Vector2(max.x - min.x, w));
+        Rect(parent, "Borde", c, new Vector2(min.x, (min.y + max.y) / 2f), new Vector2(w, max.y - min.y));
+        Rect(parent, "Borde", c, new Vector2(max.x, (min.y + max.y) / 2f), new Vector2(w, max.y - min.y));
+    }
+
+    static Text Label(RectTransform parent, string text, int size, Color c, Vector2 pos, Vector2 box, FontStyle style = FontStyle.Normal, TextAnchor anchor = TextAnchor.MiddleCenter)
+    {
+        var r = UIFactory.Rect(parent, "Texto");
+        r.anchorMin = r.anchorMax = Vector2.zero;
+        r.anchoredPosition = pos;
+        r.sizeDelta = box;
+        var t = UIFactory.Label(r, text, size, anchor, c);
+        t.fontStyle = style;
+        t.resizeTextForBestFit = true;
+        t.resizeTextMinSize = 12;
+        t.resizeTextMaxSize = size;
+        t.raycastTarget = false;
+        return t;
+    }
+
+    /// <summary>Diagrama de arquitectura al estilo de los de AWS: grupos, iconos por categoría, flechas numeradas y datos en movimiento.</summary>
     public static void Draw(RectTransform area, DiagramDef def, float width, float height)
     {
-        // Flechas primero (debajo de las cajas)
+        var bg = area.GetComponent<Image>();
+        if (bg != null) { bg.color = new Color(0.97f, 0.975f, 0.985f, 1f); bg.sprite = Icons.Rounded; bg.type = Image.Type.Sliced; }
+        int n = def.nodes.Length;
+        var pos = new Vector2[n];
+        var icons = new string[n];
+        var cols = new Color[n];
+        var ext = new bool[n];
+        for (int i = 0; i < n; i++)
+        {
+            pos[i] = Scale(def.positions[i], width, height);
+            Classify(def.nodes[i], out icons[i], out cols[i], out ext[i]);
+        }
+
+        // Grupos: AWS Cloud (todo lo que no es externo) y, dentro, la región
+        Vector2 min = new Vector2(float.MaxValue, float.MaxValue), max = new Vector2(float.MinValue, float.MinValue);
+        bool any = false;
+        for (int i = 0; i < n; i++)
+        {
+            if (ext[i]) continue;
+            any = true;
+            min = Vector2.Min(min, pos[i]);
+            max = Vector2.Max(max, pos[i]);
+        }
+        if (any)
+        {
+            Vector2 cMin = min - new Vector2(105f, 95f), cMax = max + new Vector2(105f, 70f);
+            cMin = Vector2.Max(cMin, new Vector2(8f, 8f));
+            cMax = Vector2.Min(cMax, new Vector2(width - 8f, height - 8f));
+            Rect(area, "Nube", new Color(1f, 1f, 1f, 1f), (cMin + cMax) / 2f, cMax - cMin);
+            Frame(area, cMin, cMax, Ink, 3f);
+            var tag = Rect(area, "Etiqueta AWS", Ink, new Vector2(cMin.x + 26f, cMax.y - 22f), new Vector2(46f, 40f));
+            var cloudIcon = Rect(area, "Icono nube", Color.white, new Vector2(cMin.x + 26f, cMax.y - 22f), new Vector2(34f, 34f), Icons.Get("cloud"));
+            Label(area, "AWS Cloud", 22, Ink, new Vector2(cMin.x + 120f, cMax.y - 22f), new Vector2(140f, 34f), FontStyle.Bold, TextAnchor.MiddleLeft);
+            Vector2 rMin = cMin + new Vector2(22f, 18f), rMax = cMax - new Vector2(22f, 52f);
+            Dashed(area, rMin, rMax, new Color(0f, 0.6f, 0.65f), 3f);
+            Label(area, "Región us-east-1", 19, new Color(0f, 0.5f, 0.55f), new Vector2(rMin.x + 100f, rMax.y - 18f), new Vector2(190f, 28f), FontStyle.Bold, TextAnchor.MiddleLeft);
+        }
+
+        // Flechas con su punta, etiqueta en píldora y número de paso
+        var flow = area.gameObject.AddComponent<DiagramFlow>();
+        int step = 0;
         for (int e = 0; e + 1 < def.edges.Length; e += 2)
         {
-            Vector2 a = Scale(def.positions[def.edges[e]], width, height);
-            Vector2 b = Scale(def.positions[def.edges[e + 1]], width, height);
+            Vector2 a = pos[def.edges[e]], b = pos[def.edges[e + 1]];
             Vector2 dir = (b - a).normalized;
-            Vector2 start = a + dir * 95f, end = b - dir * 105f;
+            Vector2 start = a + dir * 62f, end = b - dir * 66f;
             float len = Vector2.Distance(start, end);
             if (len < 5f) continue;
-            var line = UIFactory.Box(area, "Arrow", new Color(1f, 1f, 1f, 0.85f));
-            var rt = line.rectTransform;
-            rt.anchorMin = rt.anchorMax = Vector2.zero;
-            rt.pivot = new Vector2(0f, 0.5f);
-            rt.anchoredPosition = start;
-            rt.sizeDelta = new Vector2(len, 6f);
-            rt.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
-            var head = UIFactory.Box(area, "Head", new Color(1f, 1f, 1f, 0.95f));
-            var hr = head.rectTransform;
-            hr.anchorMin = hr.anchorMax = Vector2.zero;
-            hr.anchoredPosition = end;
-            hr.sizeDelta = new Vector2(22f, 22f);
-            hr.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg + 45f);
-            int labelIndex = e / 2;
-            if (def.edgeLabels != null && labelIndex < def.edgeLabels.Length && def.edgeLabels[labelIndex].Length > 0)
+            var line = Rect(area, "Flecha", Line, (start + end) / 2f, new Vector2(len, 4f));
+            line.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
+            var head = Rect(area, "Punta", Line, end, new Vector2(26f, 26f), Icons.Get("arrow"));
+            head.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f);
+            flow.Add(start, end, cols[def.edges[e + 1]]);
+            step++;
+            Vector2 mid = (start + end) / 2f;
+            Vector2 normal = new Vector2(-dir.y, dir.x);
+            if (normal.y < 0) normal = -normal;
+            int li = e / 2;
+            string label = def.edgeLabels != null && li < def.edgeLabels.Length ? def.edgeLabels[li] : "";
+            var badge = Rect(area, "Paso", new Color(0.93f, 0.44f, 0f), mid + normal * 2f - dir * 0f, new Vector2(34f, 34f), Icons.Get("orb"));
+            Label(area, step.ToString(), 20, Color.white, badge.rectTransform.anchoredPosition, new Vector2(34f, 34f), FontStyle.Bold);
+            if (label.Length > 0)
             {
-                var lbl = UIFactory.Rect(area, "Label");
-                lbl.anchorMin = lbl.anchorMax = Vector2.zero;
-                lbl.anchoredPosition = (start + end) / 2f + new Vector2(0, 26f);
-                lbl.sizeDelta = new Vector2(240f, 40f);
-                var t = UIFactory.Label(lbl, def.edgeLabels[labelIndex], 24, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.5f));
-                t.fontStyle = FontStyle.Italic;
+                Vector2 lp = mid + normal * 36f;
+                var pill = Rect(area, "Pildora", Color.white, lp, new Vector2(Mathf.Max(80f, label.Length * 13f + 26f), 34f), Icons.RoundedSmall);
+                pill.gameObject.AddComponent<Outline>().effectColor = new Color(0.33f, 0.38f, 0.45f, 0.5f);
+                Label(area, label, 20, Ink, lp, new Vector2(Mathf.Max(80f, label.Length * 13f + 20f), 30f), FontStyle.Italic);
             }
         }
-        for (int i = 0; i < def.nodes.Length; i++)
+
+        // Nodos: icono blanco sobre un cuadro del color de su categoría y el nombre debajo
+        for (int i = 0; i < n; i++)
         {
-            Vector2 p = Scale(def.positions[i], width, height);
-            var box = UIFactory.Box(area, "Node", new Color(0.12f, 0.15f, 0.22f, 0.98f));
-            var rt = box.rectTransform;
-            rt.anchorMin = rt.anchorMax = Vector2.zero;
-            rt.anchoredPosition = p;
-            rt.sizeDelta = new Vector2(190f, 96f);
-            var stripe = UIFactory.Box(box.transform, "Stripe", def.colors[i]);
-            UIFactory.SetAnchors(stripe.rectTransform, 0f, 0.82f, 1f, 1f);
-            var border = box.gameObject.AddComponent<Outline>();
-            border.effectColor = def.colors[i];
-            border.effectDistance = new Vector2(3, -3);
-            var t = UIFactory.Label(box.transform, def.nodes[i], 26, TextAnchor.MiddleCenter, Color.white, 8f);
-            t.resizeTextForBestFit = true;
-            t.resizeTextMinSize = 16;
-            t.resizeTextMaxSize = 26;
-            t.fontStyle = FontStyle.Bold;
+            Vector2 p = pos[i];
+            if (ext[i])
+            {
+                Rect(area, "Actor", cols[i], p + new Vector2(0, 12f), new Vector2(78f, 78f), Icons.Get("user"));
+            }
+            else
+            {
+                var shadow = Rect(area, "Sombra", new Color(0, 0, 0, 0.12f), p + new Vector2(4f, 8f), new Vector2(92f, 92f), Icons.RoundedSmall);
+                var tile = Rect(area, "Servicio", cols[i], p + new Vector2(0, 12f), new Vector2(92f, 92f), Icons.RoundedSmall);
+                Rect(tile.rectTransform, "Brillo", new Color(1f, 1f, 1f, 0.16f), new Vector2(46f, 70f), new Vector2(86f, 40f), Icons.RoundedSmall);
+                Rect(tile.rectTransform, "Icono", Color.white, new Vector2(46f, 46f), new Vector2(64f, 64f), Icons.Get(icons[i]));
+                tile.gameObject.AddComponent<DiagramPop>().delay = 0.08f * i;
+            }
+            Label(area, def.nodes[i].Replace("\n", " "), 22, Ink, p + new Vector2(0, -56f), new Vector2(210f, 50f), FontStyle.Bold);
         }
     }
 
     static Vector2 Scale(Vector2 p, float w, float h)
     {
-        return new Vector2(Mathf.Lerp(110f, w - 110f, p.x), Mathf.Lerp(60f, h - 60f, p.y));
+        return new Vector2(Mathf.Lerp(150f, w - 150f, p.x), Mathf.Lerp(110f, h - 130f, p.y));
+    }
+}
+
+/// <summary>Paquetes de datos que recorren las flechas del diagrama, paso a paso.</summary>
+public class DiagramFlow : MonoBehaviour
+{
+    readonly System.Collections.Generic.List<Vector2> a = new System.Collections.Generic.List<Vector2>(), b = new System.Collections.Generic.List<Vector2>();
+    readonly System.Collections.Generic.List<RectTransform> dots = new System.Collections.Generic.List<RectTransform>();
+    float t;
+
+    public void Add(Vector2 from, Vector2 to, Color c)
+    {
+        a.Add(from);
+        b.Add(to);
+        var img = UIFactory.Box(transform, "Dato", c);
+        img.sprite = Icons.Get("orb");
+        img.raycastTarget = false;
+        var rt = img.rectTransform;
+        rt.anchorMin = rt.anchorMax = Vector2.zero;
+        rt.sizeDelta = new Vector2(18f, 18f);
+        img.gameObject.AddComponent<Outline>().effectColor = Color.white;
+        dots.Add(rt);
+    }
+
+    void Update()
+    {
+        if (dots.Count == 0) return;
+        t += Time.unscaledDeltaTime * 0.9f;
+        float cycle = dots.Count + 0.6f;
+        float k = t % cycle;
+        for (int i = 0; i < dots.Count; i++)
+        {
+            float u = k - i;
+            bool on = u >= 0f && u <= 1f;
+            dots[i].gameObject.SetActive(on);
+            if (on)
+            {
+                dots[i].anchoredPosition = Vector2.Lerp(a[i], b[i], u * u * (3f - 2f * u));
+                dots[i].SetAsLastSibling();
+            }
+        }
+    }
+}
+
+/// <summary>Pequeña animación de aparición de los iconos del diagrama.</summary>
+public class DiagramPop : MonoBehaviour
+{
+    public float delay;
+    float t;
+    void Start() { transform.localScale = Vector3.zero; }
+    void Update()
+    {
+        t += Time.unscaledDeltaTime;
+        float u = Mathf.Clamp01((t - delay) / 0.35f);
+        float s = u < 1f ? Mathf.Sin(u * Mathf.PI * 0.5f) * (1f + 0.15f * Mathf.Sin(u * Mathf.PI)) : 1f;
+        transform.localScale = Vector3.one * s;
+        if (u >= 1f) enabled = false;
     }
 }
 
@@ -163,6 +336,12 @@ public class ControlLayout : MonoBehaviour, IPointerDownHandler, IDragHandler
     public static bool Editing;
     static ControlLayout selected;
     static readonly System.Collections.Generic.List<ControlLayout> all = new System.Collections.Generic.List<ControlLayout>();
+
+    public static RectTransform Find(string id)
+    {
+        foreach (var c in all) if (c != null && c.id == id) return c.rt;
+        return null;
+    }
 
     string id;
     Vector2 defaultPos;

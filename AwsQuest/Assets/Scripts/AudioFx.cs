@@ -71,6 +71,34 @@ public class AudioFx : MonoBehaviour
         return true;
     }
 
+    AudioSource babble;
+
+    /// <summary>"Voz" sintetizada tipo balbuceo para los diálogos sin grabación (cada personaje con su tono).</summary>
+    public static void Babble(float pitch)
+    {
+        if (I == null || !SoundOn) return;
+        if (I.babble == null) { I.babble = I.gameObject.AddComponent<AudioSource>(); I.babble.playOnAwake = false; }
+        AudioClip c;
+        if (!I.clips.TryGetValue("babble", out c))
+        {
+            int n = (int)(Rate * 0.075f);
+            var data = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / Rate;
+                float env = Mathf.Sin(Mathf.PI * i / n);
+                float f = 190f;
+                data[i] = env * (Mathf.Sin(2 * Mathf.PI * f * t) * 0.55f + Mathf.Sin(2 * Mathf.PI * f * 2.6f * t) * 0.3f
+                                 + Mathf.Sin(2 * Mathf.PI * f * 4.1f * t) * 0.12f) * 0.6f;
+            }
+            c = AudioClip.Create("babble", n, 1, Rate, false);
+            c.SetData(data, 0);
+            I.clips["babble"] = c;
+        }
+        I.babble.pitch = pitch * Random.Range(0.9f, 1.12f);
+        I.babble.PlayOneShot(c, 0.55f);
+    }
+
     public static void StopVoice() { if (I != null) { I.voice.Stop(); voicePaused = false; } }
     public static bool VoicePlaying { get { return I != null && (I.voice.isPlaying || voicePaused); } }
     static bool voicePaused;
