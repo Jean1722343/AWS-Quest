@@ -201,13 +201,16 @@ public class Game : MonoBehaviour
         }
         foreach (var def in Story.Spawns)
         {
-            var rng = new System.Random(def.name.GetHashCode() ^ (int)def.center.x);
+            // Semilla igual en todos los dispositivos (el hash de cadenas de .NET cambia entre plataformas), para que
+            // los jugadores de una sala tengan los enemigos en los mismos sitios
+            var rng = new System.Random(StableHash(def.name) ^ (int)def.center.x);
             for (int k = 0; k < def.count; k++)
             {
                 Vector2 off = new Vector2((float)rng.NextDouble() * 2f - 1f, (float)rng.NextDouble() * 2f - 1f) * def.radius;
                 slots.Add(new Slot { def = def, pos = World.Ground(def.center + off) });
             }
         }
+        if (EnemySync.I == null) Debug.LogWarning("Sin sincronización de enemigos");
         for (int s = 0; s < Story.Sides.Length; s++) if (save.sideState[s] == 1) SpawnCollectibles(s);
         if (Story.Main[save.mainStage].kind == QuestKind.Boss) SpawnBossFor(Story.Main[save.mainStage].arg);
     }
@@ -842,10 +845,11 @@ public class Game : MonoBehaviour
     }
 
     float padEastDown;
+    public static Vector2 TestMove;   // solo para las pruebas automáticas: simula la palanca de movimiento
 
     void ReadKeyboard()
     {
-        Vector2 move = ui.JoystickValue + ReadGamepad();
+        Vector2 move = ui.JoystickValue + ReadGamepad() + TestMove;
 #if ENABLE_LEGACY_INPUT_MANAGER
         move += new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
 #endif
@@ -1024,6 +1028,7 @@ public class Game : MonoBehaviour
                 if (s.timer <= 0f && d < 95f && d > 22f && !DungeonActive)
                 {
                     s.enemy = Enemy.Create(s.def, s.pos);
+                    s.enemy.slot = slots.IndexOf(s);
                     s.timer = 40f;
                 }
             }
@@ -1610,6 +1615,39 @@ public class Game : MonoBehaviour
         ui.Hint(11, "Bucear", "Buceando tienes 10 segundos de aire (las burbujas). En el fondo del lago vive el Calamar del Cold Start: solo puedes golpearlo buceando. Toca Saltar otra vez para subir a respirar.");
     }
 
+    static int StableHash(string s)
+    {
+        unchecked
+        {
+            int h = 23;
+            for (int i = 0; i < s.Length; i++) h = h * 31 + s[i];
+            return h;
+        }
+    }
+
+    // ------------------------------------------------------------------ Enemigos compartidos (EnemySync)
+    public int SlotCount { get { return slots.Count; } }
+    public Enemy SlotEnemy(int i) { return slots[i].enemy; }
+
+    /// <summary>Crea aquí el enemigo de un hueco porque otro jugador lo tiene vivo en su pantalla.</summary>
+    public Enemy SlotSpawn(int i, Vector3 pos)
+    {
+        var s = slots[i];
+        if (s.enemy != null) return s.enemy;
+        if (DungeonActive) return null;
+        s.enemy = Enemy.Create(s.def, pos);
+        s.enemy.home = s.pos;
+        s.enemy.slot = i;
+        s.timer = 40f;
+        return s.enemy;
+    }
+
+    /// <summary>Otro jugador mató al enemigo de ese hueco: aquí tampoco reaparece hasta que pase su tiempo.</summary>
+    public void SlotKilled(int i)
+    {
+        if (slots[i].enemy == null) slots[i].timer = Mathf.Max(slots[i].timer, 40f);
+    }
+
     public void OnEnemyKilled(Enemy e)
     {
         if (e == squid)
@@ -1622,7 +1660,7 @@ public class Game : MonoBehaviour
         save.kills++;
         player.ChargeUltimate(e == dungeonElite ? 30f : 8f);
         lastContribution = Time.unscaledTime;
-        if (Net.I != null) Net.I.SendKill();
+        if (Net.I != null && !e.NetKilled) Net.I.SendKill();   // al incidente global lo suma solo quien lo simulaba
         int xp = 10 + e.level * 6;
         if (!string.IsNullOrEmpty(Teammate))
         {
@@ -1843,6 +1881,7 @@ public class Game : MonoBehaviour
         if (player == null || titleOpen) return;
         string who = from != null ? from.PlayerName : "Un arquitecto";
         if (code >= Duel.Challenge && code <= Duel.TimeUp) { if (Duel.I != null) Duel.I.OnEvent(from, code, msg); return; }
+        if (code == EnemySync.States || code == EnemySync.Damage) { if (EnemySync.I != null) EnemySync.I.OnEvent(from, code, msg); return; }
         if (code >= 1 && code <= ChatLines.Length)
         {
             string line = ChatLines[code - 1];

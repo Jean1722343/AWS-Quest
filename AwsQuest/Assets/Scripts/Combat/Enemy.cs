@@ -11,6 +11,17 @@ public class Enemy : Unit
     public bool fromDungeon;
     public SpawnDef spawn;
 
+    // Enemigos compartidos en multijugador (ver EnemySync): hueco del mundo al que pertenece, y si aquí es una
+    // marioneta que sigue lo que envía su dueño.
+    public int slot = -1, Owner, AttackCount;
+    public float LastNet;
+    public bool NetKilled;
+    bool remote, reward = true;
+    Vector3 netPos;
+    float lunge;
+    public bool Puppet { get { return remote; } }
+    public int NetAI { get { return ai == AI.Dead ? 0 : (int)ai; } }
+
     AI ai = AI.Wander;
     float timer, speed = 4f, aggroRange = 14f, attackRange = 2.2f;
     Vector3 wanderTarget, lungeDir;
@@ -176,9 +187,24 @@ public class Enemy : Unit
         if (player == null) return;
         float dt = Time.deltaTime;
         Vector3 pos = transform.position;
-        Vector3 toPlayer = player.transform.position - pos;
+        if (remote) { PuppetUpdate(player, dt); Animate(dt); return; }
+        // Objetivo: el jugador más cercano, sea el de esta pantalla u otro de la sala
+        bool alive = player.Alive, see = alive && !Game.I.Paused;
+        Vector3 targetPos = player.transform.position;
+        Vector3 toPlayer = targetPos - pos;
         toPlayer.y = 0f;
-        float dist = toPlayer.magnitude;
+        float dist = toPlayer.magnitude, localDist = dist;
+        if (slot >= 0 && Net.I != null && Net.I.InCompany)
+        {
+            foreach (var rp in Net.I.Players)
+            {
+                if (rp == null) continue;
+                Vector3 d = rp.transform.position - pos;
+                d.y = 0f;
+                float m = d.magnitude;
+                if (!see || m < dist - 1.5f) { alive = see = true; dist = m; toPlayer = d; targetPos = rp.transform.position; }
+            }
+        }
         float fromHome = Vector3.Distance(new Vector3(pos.x, 0, pos.z), new Vector3(home.x, 0, home.z));
 
         if (hitStun > 0f)
@@ -191,7 +217,7 @@ public class Enemy : Unit
         }
 
         timer -= dt;
-        bool canSee = player.Alive && !Game.I.Paused && dist < aggroRange;
+        bool canSee = see && dist < aggroRange;
         switch (ai)
         {
             case AI.Wander:
@@ -206,7 +232,7 @@ public class Enemy : Unit
                 break;
 
             case AI.Chase:
-                if (!player.Alive || fromHome > leash || dist > aggroRange * 1.8f)
+                if (!alive || fromHome > leash || dist > aggroRange * 1.8f)
                 {
                     ai = AI.Wander;
                     hp = Mathf.Min(maxHp, hp + maxHp * 0.5f);
@@ -214,7 +240,7 @@ public class Enemy : Unit
                     break;
                 }
                 Face(toPlayer);
-                if (dist > attackRange * 0.85f) MoveTowards(player.transform.position, speed);
+                if (dist > attackRange * 0.85f) MoveTowards(targetPos, speed);
                 else if (timer <= 0f)
                 {
                     ai = AI.Windup;
@@ -232,11 +258,12 @@ public class Enemy : Unit
                     model.localScale = Vector3.one;
                     if (monster != null) monster.Attack();
                     ai = AI.Attack;
+                    AttackCount++;
                     timer = ranged ? 0.2f : 0.3f;
                     if (ranged)
                     {
                         Vector3 origin = transform.position + Vector3.up * 1.8f + lungeDir * 0.8f;
-                        Vector3 aim = (player.transform.position + Vector3.up - origin).normalized;
+                        Vector3 aim = (targetPos + Vector3.up - origin).normalized;
                         Projectile.Spawn(origin, aim, 14f, damage, false, Color.Lerp(color, Color.red, 0.5f), 0.45f);
                         AudioFx.Play("shoot_enemy", 0.5f);
                     }
@@ -247,7 +274,7 @@ public class Enemy : Unit
                 if (!ranged)
                 {
                     Move(lungeDir * speed * 3.2f * dt);
-                    if (dist < 2.2f + radius * 0.3f)
+                    if (localDist < 2.2f + radius * 0.3f)
                     {
                         player.Hurt(damage, transform.position);
                         timer = 0f;
@@ -266,6 +293,110 @@ public class Enemy : Unit
                 break;
         }
         Animate(dt);
+    }
+
+    // ------------------------------------------------------------------ Marioneta (lo simula otro jugador)
+
+    /// <summary>Estado que envía el dueño: dónde está, cuánta vida le queda, qué hace y cuántas veces ha atacado.</summary>
+    public void NetState(int owner, Vector3 pos, float frac, int state, int attack)
+    {
+        if (ai == AI.Dead) return;
+        bool first = !remote;
+        remote = true;
+        Owner = owner;
+        LastNet = Time.unscaledTime;
+        netPos = pos;
+        hp = Mathf.Max(1f, maxHp * Mathf.Clamp01(frac));
+        ai = (AI)Mathf.Clamp(state, 0, 4);
+        if (first) { AttackCount = attack; hitStun = 0f; model.localScale = Vector3.one; }
+        else if (attack != AttackCount) { AttackCount = attack; PuppetAttack(); }
+    }
+
+    /// <summary>Su dueño se fue: a partir de ahora se simula en esta pantalla.</summary>
+    public void Release()
+    {
+        if (!remote) return;
+        remote = false;
+        lunge = 0f;
+        if (ai == AI.Dead) return;
+        ai = AI.Wander;
+        timer = 0f;
+        wanderTarget = home;
+        model.localScale = Vector3.one;
+    }
+
+    /// <summary>Murió en la pantalla de su dueño: muere aquí también (con botín si estabas cerca).</summary>
+    public void NetKill(bool withReward)
+    {
+        if (ai == AI.Dead) return;
+        NetKilled = true;
+        reward = withReward;
+        hp = 0f;
+        Die();
+    }
+
+    Vector3 NearestPlayerPos(Vector3 pos, Player player)
+    {
+        Vector3 best = player.transform.position;
+        float bestD = player.Alive ? (best - pos).sqrMagnitude : float.MaxValue;
+        if (Net.I != null)
+            foreach (var rp in Net.I.Players)
+            {
+                if (rp == null) continue;
+                float m = (rp.transform.position - pos).sqrMagnitude;
+                if (m < bestD) { bestD = m; best = rp.transform.position; }
+            }
+        return best;
+    }
+
+    void PuppetUpdate(Player player, float dt)
+    {
+        hitStun = 0f;
+        Vector3 pos = transform.position;
+        Vector3 to = netPos - pos;
+        to.y = 0f;
+        float d = to.magnitude;
+        if (d > 12f) pos = netPos;
+        else if (d > 0.03f)
+        {
+            pos += to / d * Mathf.Min(d, Mathf.Max(speed * 1.2f, d * 7f) * dt);
+            anim += dt * speed * 2.5f;
+        }
+        pos.y = World.Height(pos.x, pos.z);
+        transform.position = pos;
+        // Mira hacia donde va; en combate, hacia el jugador más cercano
+        if (ai != AI.Wander)
+        {
+            Vector3 look = NearestPlayerPos(pos, player) - pos;
+            look.y = 0f;
+            Face(look);
+        }
+        else if (d > 0.3f) Face(to);
+        if (ai == AI.Windup) flash = Mathf.Max(flash, 0.35f);
+        if (lunge > 0f)
+        {
+            // Embestida: si te alcanza en esta pantalla, te hace daño aquí
+            lunge -= dt;
+            Vector3 lp = player.transform.position - pos;
+            lp.y = 0f;
+            if (player.Alive && lp.magnitude < 2.7f + radius * 0.3f) { player.Hurt(damage, pos); lunge = 0f; }
+        }
+    }
+
+    void PuppetAttack()
+    {
+        if (monster != null) monster.Attack();
+        var player = Player.I;
+        if (player == null || Game.I.Paused) return;   // con un menú abierto no te pegan (igual que tus propios enemigos)
+        if (ranged)
+        {
+            Vector3 target = NearestPlayerPos(transform.position, player);
+            if ((target - transform.position).sqrMagnitude > attackRange * attackRange * 4f) return;
+            Vector3 origin = transform.position + Vector3.up * 1.8f + transform.forward * 0.8f;
+            Projectile.Spawn(origin, (target + Vector3.up - origin).normalized, 14f, damage, false, Color.Lerp(color, Color.red, 0.5f), 0.45f);
+            AudioFx.Play("shoot_enemy", 0.5f);
+        }
+        else lunge = 0.45f;
     }
 
     void Face(Vector3 dir)
@@ -352,6 +483,13 @@ public class Enemy : Unit
     protected override void OnHit(float amount)
     {
         AudioFx.Play("hit", 0.6f);
+        if (remote)
+        {
+            // Lo simula otro jugador: el golpe viaja a su dueño, que es quien decide cuándo muere
+            if (EnemySync.I != null) EnemySync.I.Hurt(slot, amount / maxHp);
+            if (hp <= 0f) hp = 1f;
+            return;
+        }
         if (ai == AI.Wander) ai = AI.Chase;
     }
 
@@ -362,7 +500,8 @@ public class Enemy : Unit
         VFX.Burst(Center, new Color(1f, 0.85f, 0.3f), 12, 5f, 0.4f, 0.8f, -0.3f);
         VFX.Ring(transform.position, new Color(1f, 0.9f, 0.6f, 0.8f), 3f);
         AudioFx.Play("kill", 0.7f);
-        Game.I.OnEnemyKilled(this);
+        if (slot >= 0 && !NetKilled && EnemySync.I != null) EnemySync.I.Died(slot);   // que muera en todas las pantallas
+        if (reward) Game.I.OnEnemyKilled(this);
         Destroy(gameObject);
     }
 }
