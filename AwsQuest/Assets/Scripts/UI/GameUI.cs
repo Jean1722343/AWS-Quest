@@ -657,6 +657,22 @@ public class GameUI : MonoBehaviour
         return previewRT;
     }
 
+    /// <summary>Icono de cada objeto del equipo e inventario.</summary>
+    static string SlotIcon(string label)
+    {
+        string l = label.ToLowerInvariant();
+        if (l.Contains("vpc")) return "cloud";
+        if (l.Contains("iam")) return "iam";
+        if (l.Contains("waf")) return "shield";
+        if (l.Contains("cloudfront")) return "cloudfront";
+        if (l.Contains("auto scaling")) return "ec2";
+        if (l.Contains("multi-az")) return "diamond";
+        if (l.Contains("s3")) return "s3";
+        if (l.Contains("ebs")) return "disk";
+        if (l.Contains("crédito")) return "ranking";
+        return "ring";
+    }
+
     void Slot(RectTransform parent, float x0, float y0, float x1, float y1, string label, string count, Color color, bool owned)
     {
         var bg = UIFactory.Area(parent, "Casilla", new Color(0.16f, 0.17f, 0.22f, 0.95f), x0, y0, x1, y1);
@@ -668,7 +684,11 @@ public class GameUI : MonoBehaviour
             item.sprite = Icons.Rounded;
             item.type = Image.Type.Sliced;
             item.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.6f);
-            Txt(item.transform, label.Substring(0, Mathf.Min(3, label.Length)).ToUpperInvariant(), 26, TextAnchor.MiddleCenter, Color.white, 0, 0, 1, 1, true);
+            var sym = UIFactory.Box(item.transform, "Simbolo", Color.white);
+            sym.sprite = Icons.Get(SlotIcon(label));
+            sym.preserveAspect = true;
+            sym.raycastTarget = false;
+            UIFactory.SetAnchors(sym.rectTransform, 0.16f, 0.16f, 0.84f, 0.84f);
         }
         Txt(bg.transform, label, 17, TextAnchor.LowerCenter, owned ? Color.white : new Color(1, 1, 1, 0.35f), 0.03f, 0.02f, 0.97f, 0.3f);
         if (!string.IsNullOrEmpty(count))
@@ -990,6 +1010,7 @@ public class GameUI : MonoBehaviour
 
     void SkipDialogue()
     {
+        if (!DialogueActive || lines == null) return;
         lineIndex = lines.Length;
         EndDialogue();
     }
@@ -1359,33 +1380,112 @@ public class GameUI : MonoBehaviour
         }
     }
 
+    // ------------------------------------------------------------------ Piezas comunes del menú
+
+    /// <summary>Cuadro redondeado del color indicado con un icono blanco (como los iconos de servicio de AWS).</summary>
+    Image IconTile(Transform parent, string icon, Color color, float x0, float y0, float x1, float y1)
+    {
+        // El contenedor ocupa la zona indicada; dentro, el cuadro se ajusta a un cuadrado centrado
+        var holder = UIFactory.Rect(parent, "Icono");
+        UIFactory.SetAnchors(holder, x0, y0, x1, y1);
+        var tile = UIFactory.Box(holder, "Cuadro", color);
+        tile.sprite = Icons.RoundedSmall;
+        tile.type = Image.Type.Sliced;
+        tile.raycastTarget = false;
+        var fit = tile.gameObject.AddComponent<AspectRatioFitter>();
+        fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+        fit.aspectRatio = 1f;
+        tile.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.45f);
+        var ic = UIFactory.Box(tile.transform, "Simbolo", Color.white);
+        ic.sprite = Icons.Get(icon);
+        ic.preserveAspect = true;
+        ic.raycastTarget = false;
+        UIFactory.SetAnchors(ic.rectTransform, 0.16f, 0.16f, 0.84f, 0.84f);
+        return tile;
+    }
+
+    /// <summary>Etiqueta en píldora (estado de una misión, coste de un hechizo...).</summary>
+    void Chip(Transform parent, string text, Color color, float x0, float y0, float x1, float y1)
+    {
+        var bg = UIFactory.Area(parent, "Chip", color, x0, y0, x1, y1);
+        bg.sprite = Icons.RoundedSmall;
+        bg.type = Image.Type.Sliced;
+        bg.raycastTarget = false;
+        var t = Txt(bg.transform, text, 20, TextAnchor.MiddleCenter, Color.white, 0.04f, 0f, 0.96f, 1f, true);
+        t.resizeTextForBestFit = true; t.resizeTextMinSize = 12; t.resizeTextMaxSize = 20;
+    }
+
+    /// <summary>Barra de progreso redondeada.</summary>
+    void Bar(Transform parent, float value, Color color, float x0, float y0, float x1, float y1)
+    {
+        var track = UIFactory.Area(parent, "Barra", new Color(0, 0, 0, 0.45f), x0, y0, x1, y1);
+        track.sprite = Icons.RoundedSmall;
+        track.type = Image.Type.Sliced;
+        var fill = UIFactory.Area(track.transform, "Valor", color, 0f, 0f, Mathf.Clamp(value, 0.02f, 1f), 1f);
+        fill.sprite = Icons.RoundedSmall;
+        fill.type = Image.Type.Sliced;
+    }
+
+    static string SpellIcon(string id) { return id == "dynamo" ? "dynamo" : id; }
+
     void QuestsTab(RectTransform body)
     {
         var s = game.save;
         var q = game.Quest;
-        var rows = ScrollList(body, 0, 0, 1, 1, 4 + Story.Sides.Length, 150);
-        var team = Row(rows, 2 + Story.Sides.Length, 150, new Color(0.3f, 1f, 0.6f, 0.1f));
-        Txt(team, "Misión en equipo · Incidente global (toda la comunidad)", 30, TextAnchor.MiddleLeft, new Color(0.6f, 1f, 0.75f), 0.02f, 0.5f, 0.98f, 0.95f, true);
-        Txt(team, "Todos los jugadores conectados suman derrotas: " + game.WorldKills + "/" + (game.WorldGoal > 0 ? game.WorldGoal : 150) +
-            ". Al llegar a la meta, quien haya ayudado recibe 250 créditos. (Multijugador: " + (Net.I != null ? Net.I.Status : "desactivado") + ")", 24, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.05f, 0.98f, 0.5f);
-        var duo = Row(rows, 3 + Story.Sides.Length, 150, new Color(0.3f, 1f, 0.6f, 0.06f));
-        Txt(duo, "Misión en equipo · Trabajo en equipo" + (s.teamDone ? "   ·   Completada" : ""), 30, TextAnchor.MiddleLeft, new Color(0.6f, 1f, 0.75f), 0.02f, 0.5f, 0.98f, 0.95f, true);
-        Txt(duo, "Derrota 10 enemigos con otro jugador a menos de 30 m (" + Mathf.Min(s.teamKills, 10) + "/10). Jugar en equipo da +25 % de XP.", 24, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.05f, 0.98f, 0.5f);
-        var main = Row(rows, 0, 150, new Color(1f, 0.6f, 0.1f, 0.15f));
-        Txt(main, "Historia: " + q.title, 32, TextAnchor.MiddleLeft, Gold, 0.02f, 0.5f, 0.98f, 0.95f, true);
-        Txt(main, q.description + "   (Capítulo " + (s.mainStage + 1) + "/" + Story.Main.Length + ")", 26, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.05f, 0.98f, 0.5f);
-        var guild = Row(rows, 1, 150, new Color(0.3f, 0.4f, 1f, 0.12f));
-        Txt(guild, s.guild.Length > 0 ? "Gremio · " + Story.GuildRanks[s.GuildRank] : "Gremio: habla con la Maestra Certa en la Villa Bucket", 30, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.5f, 0.98f, 0.95f, true);
-        Txt(guild, s.guild.Length > 0 ? "Contrato: " + game.ContractText() : "Únete a un gremio para conseguir contratos y bonos.", 26, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f), 0.02f, 0.05f, 0.98f, 0.5f);
-        string[] states = { "Disponible", "En curso", "¡Lista para entregar!", "Completada" };
+        // Tarjeta destacada de la historia principal
+        var hero = UIFactory.Area(body, "Historia", new Color(0.16f, 0.1f, 0.03f, 0.92f), 0f, 0.7f, 1f, 1f);
+        hero.sprite = Icons.Rounded;
+        hero.type = Image.Type.Sliced;
+        hero.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.75f, 0.3f, 0.8f);
+        IconTile(hero.transform, "diamond", Story.AwsOrange, 0.015f, 0.18f, 0.1f, 0.86f);
+        Txt(hero.transform, "HISTORIA PRINCIPAL  ·  CAPÍTULO " + (s.mainStage + 1) + " DE " + Story.Main.Length, 20, TextAnchor.MiddleLeft, Gold, 0.115f, 0.76f, 0.75f, 0.96f, true);
+        Txt(hero.transform, q.title, 40, TextAnchor.MiddleLeft, Color.white, 0.115f, 0.46f, 0.78f, 0.8f, true);
+        Txt(hero.transform, q.description, 24, TextAnchor.UpperLeft, new Color(1f, 0.95f, 0.85f), 0.115f, 0.16f, 0.78f, 0.48f);
+        Bar(hero.transform, s.mainStage / (float)(Story.Main.Length - 1), Story.AwsOrange, 0.115f, 0.06f, 0.78f, 0.13f);
+        Txt(hero.transform, "Disponibilidad de Nubaria", 20, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.7f), 0.8f, 0.7f, 0.99f, 0.92f);
+        Txt(hero.transform, s.Availability.ToString("0.##") + " %", 44, TextAnchor.MiddleCenter, new Color(0.5f, 1f, 0.7f), 0.8f, 0.36f, 0.99f, 0.74f, true);
+        if (q.credits > 0 || q.xp > 0) Chip(hero.transform, "+" + q.credits + " ¢  ·  +" + q.xp + " XP", new Color(0.75f, 0.45f, 0.1f), 0.82f, 0.1f, 0.97f, 0.3f);
+
+        string[] states = { "Disponible", "En curso", "¡Entrégala!", "Completada" };
+        Color[] stateColors = { new Color(0.25f, 0.5f, 0.9f), new Color(0.9f, 0.55f, 0.1f), new Color(0.2f, 0.7f, 0.35f), new Color(0.35f, 0.38f, 0.45f) };
+        var rows = ScrollList(body, 0, 0, 1, 0.68f, 3 + Story.Sides.Length, 128);
+        int row = 0;
+
+        // Gremio
+        var guild = Row(rows, row++, 128, new Color(0.3f, 0.4f, 1f, 0.12f));
+        IconTile(guild, "ranking", new Color(0.35f, 0.45f, 0.95f), 0.012f, 0.14f, 0.075f, 0.86f);
+        Txt(guild, s.guild.Length > 0 ? "Gremio  ·  " + Story.GuildRanks[s.GuildRank] : "Gremio", 28, TextAnchor.MiddleLeft, Color.white, 0.09f, 0.5f, 0.8f, 0.95f, true);
+        Txt(guild, s.guild.Length > 0 ? "Contrato: " + game.ContractText() : "Habla con la Maestra Certa en la Villa Bucket para unirte a un gremio y conseguir contratos y bonos.", 22, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f), 0.09f, 0.06f, 0.98f, 0.5f);
+
+        // Secundarias
         for (int i = 0; i < Story.Sides.Length; i++)
         {
             var side = Story.Sides[i];
-            var r = Row(rows, i + 2, 150, new Color(1, 1, 1, 0.05f));
             int st = s.sideState[i];
-            Txt(r, side.title + "   ·   " + states[st], 30, TextAnchor.MiddleLeft, st == 3 ? new Color(0.6f, 1f, 0.6f) : Color.white, 0.02f, 0.5f, 0.98f, 0.95f, true);
-            Txt(r, side.description + "   Recompensa: " + side.rewardText + "   (" + Story.Npc(side.giver).name + ")", 24, TextAnchor.MiddleLeft, new Color(0.8f, 0.85f, 0.95f), 0.02f, 0.05f, 0.98f, 0.5f);
+            var r = Row(rows, row++, 128, st == 3 ? new Color(0.3f, 0.8f, 0.4f, 0.06f) : st == 2 ? new Color(0.3f, 0.9f, 0.4f, 0.16f) : new Color(1, 1, 1, 0.05f));
+            IconTile(r, st == 3 ? "ring" : "map", stateColors[st], 0.012f, 0.14f, 0.075f, 0.86f);
+            Txt(r, side.title, 28, TextAnchor.MiddleLeft, st == 3 ? new Color(0.7f, 0.9f, 0.7f) : Color.white, 0.09f, 0.5f, 0.78f, 0.95f, true);
+            Txt(r, side.description + "  ·  " + Story.Npc(side.giver).name, 21, TextAnchor.MiddleLeft, new Color(0.8f, 0.85f, 0.95f), 0.09f, 0.06f, 0.78f, 0.5f);
+            Chip(r, states[st], stateColors[st], 0.8f, 0.55f, 0.985f, 0.9f);
+            Txt(r, side.rewardText, 19, TextAnchor.MiddleCenter, Gold, 0.79f, 0.08f, 0.99f, 0.5f);
         }
+
+        // Misiones en equipo
+        int goal = game.WorldGoal > 0 ? game.WorldGoal : 150;
+        var team = Row(rows, row++, 128, new Color(0.3f, 1f, 0.6f, 0.1f));
+        IconTile(team, "cloud", new Color(0.2f, 0.65f, 0.45f), 0.012f, 0.14f, 0.075f, 0.86f);
+        Txt(team, "Incidente global  ·  toda la comunidad", 28, TextAnchor.MiddleLeft, new Color(0.6f, 1f, 0.75f), 0.09f, 0.5f, 0.78f, 0.95f, true);
+        Txt(team, "Todos los jugadores suman derrotas. Al llegar a la meta, quien ayudó recibe 250 créditos.", 21, TextAnchor.MiddleLeft, Color.white, 0.09f, 0.22f, 0.78f, 0.52f);
+        Bar(team, game.WorldKills / (float)goal, new Color(0.3f, 0.85f, 0.55f), 0.09f, 0.08f, 0.78f, 0.18f);
+        Chip(team, game.WorldKills + " / " + goal, new Color(0.2f, 0.6f, 0.4f), 0.8f, 0.55f, 0.985f, 0.9f);
+        Txt(team, Net.I != null && Net.I.IsConnected ? "Sala " + Net.I.Room : "Sin conexión", 19, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.75f), 0.79f, 0.08f, 0.99f, 0.5f);
+
+        var duo = Row(rows, row++, 128, new Color(0.3f, 1f, 0.6f, 0.06f));
+        IconTile(duo, "user", new Color(0.2f, 0.65f, 0.45f), 0.012f, 0.14f, 0.075f, 0.86f);
+        Txt(duo, "Trabajo en equipo", 28, TextAnchor.MiddleLeft, new Color(0.6f, 1f, 0.75f), 0.09f, 0.5f, 0.78f, 0.95f, true);
+        Txt(duo, "Derrota 10 enemigos con otro jugador a menos de 30 m. Jugar en equipo da +25 % de XP.", 21, TextAnchor.MiddleLeft, Color.white, 0.09f, 0.22f, 0.78f, 0.52f);
+        Bar(duo, Mathf.Min(s.teamKills, 10) / 10f, new Color(0.3f, 0.85f, 0.55f), 0.09f, 0.08f, 0.78f, 0.18f);
+        Chip(duo, s.teamDone ? "Completada" : Mathf.Min(s.teamKills, 10) + " / 10", s.teamDone ? stateColors[3] : new Color(0.2f, 0.6f, 0.4f), 0.8f, 0.55f, 0.985f, 0.9f);
     }
 
     void GearTab(RectTransform body)
@@ -1461,62 +1561,110 @@ public class GameUI : MonoBehaviour
     void SpellsTab(RectTransform body)
     {
         var s = game.save;
-        var rows = ScrollList(body, 0, 0, 1, 1, Story.Spells.Length + Story.Combos.Length + 1, 130);
+        Txt(body, "Hechizos de servicios", 26, TextAnchor.MiddleLeft, Gold, 0f, 0.93f, 0.5f, 1f, true);
+        // Seis tarjetas en dos filas de tres
         for (int i = 0; i < Story.Spells.Length; i++)
         {
             var sp = Story.Spells[i];
             bool on = game.player.SpellUnlocked(i);
-            var r = Row(rows, i, 130, on ? new Color(sp.color.r, sp.color.g, sp.color.b, 0.2f) : new Color(1, 1, 1, 0.04f));
-            Txt(r, (on ? "" : "[Bloqueado] ") + sp.name + "  ·  " + sp.service + (sp.cost > 0 ? "  ·  " + sp.cost + " capacidad" : ""), 30, TextAnchor.MiddleLeft,
-                on ? Color.white : new Color(1, 1, 1, 0.45f), 0.02f, 0.5f, 0.98f, 0.95f, true);
-            Txt(r, on ? sp.description : "Se aprende durante la historia.", 24, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f, on ? 1f : 0.4f), 0.02f, 0.05f, 0.98f, 0.5f);
+            float x0 = (i % 3) / 3f, y1 = 0.92f - (i / 3) * 0.235f;
+            var card = UIFactory.Area(body, "Hechizo", on ? new Color(sp.color.r * 0.3f, sp.color.g * 0.3f, sp.color.b * 0.3f, 0.92f) : new Color(1, 1, 1, 0.05f), x0 + 0.004f, y1 - 0.225f, x0 + 1f / 3f - 0.004f, y1);
+            card.sprite = Icons.Rounded;
+            card.type = Image.Type.Sliced;
+            if (on) card.gameObject.AddComponent<Outline>().effectColor = new Color(sp.color.r, sp.color.g, sp.color.b, 0.7f);
+            IconTile(card.transform, SpellIcon(sp.id), on ? sp.color : new Color(0.3f, 0.32f, 0.38f), 0.03f, 0.3f, 0.26f, 0.94f);
+            Txt(card.transform, on ? sp.name : "Bloqueado", 25, TextAnchor.MiddleLeft, on ? Color.white : new Color(1, 1, 1, 0.5f), 0.29f, 0.66f, 0.98f, 0.95f, true);
+            Txt(card.transform, sp.service, 20, TextAnchor.MiddleLeft, on ? sp.color + new Color(0.35f, 0.35f, 0.35f) : new Color(1, 1, 1, 0.4f), 0.29f, 0.44f, 0.98f, 0.66f, true);
+            var d = Txt(card.transform, on ? sp.description : "Se aprende durante la historia.", 17, TextAnchor.UpperLeft, new Color(0.88f, 0.92f, 1f, on ? 1f : 0.45f), 0.03f, 0.03f, 0.74f, 0.3f);
+            d.resizeTextForBestFit = true; d.resizeTextMinSize = 11; d.resizeTextMaxSize = 17;
+            if (on) Chip(card.transform, sp.cost > 0 ? sp.cost + " cap." : "Munición", new Color(0.15f, 0.45f, 0.85f), 0.76f, 0.05f, 0.98f, 0.27f);
         }
-        var header = Row(rows, Story.Spells.Length, 130, new Color(1f, 0.6f, 0.1f, 0.15f));
-        Txt(header, "Combinaciones: lanza un hechizo y luego otro en menos de 3 segundos.", 30, TextAnchor.MiddleLeft, Gold, 0.02f, 0.1f, 0.98f, 0.9f, true);
+
+        // Combinaciones: icono + icono = arquitectura
+        Txt(body, "Combinaciones: lanza un hechizo y otro antes de 3 segundos", 24, TextAnchor.MiddleLeft, Gold, 0f, 0.38f, 1f, 0.45f, true);
+        var rows = ScrollList(body, 0, 0, 1, 0.38f, Story.Combos.Length, 104);
         for (int i = 0; i < Story.Combos.Length; i++)
         {
             var cb = Story.Combos[i];
             bool found = (s.combos & (1 << i)) != 0;
-            var a = Story.Spells[Story.SpellIndex(cb.first)];
-            var b = Story.Spells[Story.SpellIndex(cb.second)];
-            var r = Row(rows, Story.Spells.Length + 1 + i, 130, new Color(1, 1, 1, found ? 0.08f : 0.03f));
-            Txt(r, (found ? cb.name : "??? (sin descubrir)") + "   ·   " + a.shortName + " → " + b.shortName, 30, TextAnchor.MiddleLeft, found ? Color.white : new Color(1, 1, 1, 0.5f), 0.02f, 0.5f, 0.98f, 0.95f, true);
-            Txt(r, found ? cb.description : "Pista: combina " + a.service + " con " + b.service + ".", 24, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f, found ? 1f : 0.6f), 0.02f, 0.05f, 0.98f, 0.5f);
+            var a1 = Story.Spells[Story.SpellIndex(cb.first)];
+            var b1 = Story.Spells[Story.SpellIndex(cb.second)];
+            var r = Row(rows, i, 104, new Color(1, 1, 1, found ? 0.08f : 0.03f));
+            IconTile(r, SpellIcon(a1.id), a1.color, 0.01f, 0.14f, 0.06f, 0.86f);
+            Txt(r, "+", 34, TextAnchor.MiddleCenter, Gold, 0.062f, 0.2f, 0.082f, 0.8f, true);
+            IconTile(r, SpellIcon(b1.id), b1.color, 0.084f, 0.14f, 0.134f, 0.86f);
+            Txt(r, found ? cb.name : "??? (sin descubrir)", 26, TextAnchor.MiddleLeft, found ? Color.white : new Color(1, 1, 1, 0.55f), 0.15f, 0.5f, 0.8f, 0.95f, true);
+            Txt(r, found ? cb.description : "Pista: combina " + a1.service + " con " + b1.service + ".", 20, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f, found ? 1f : 0.6f), 0.15f, 0.05f, 0.8f, 0.5f);
+            if (found)
+            {
+                var combo = cb;
+                AddButton(r, "Ver diagrama", new Color(0.25f, 0.45f, 0.85f), 0.82f, 0.18f, 0.99f, 0.82f, () => ShowDiagram(combo.diagram, () => OpenMenu(3)), 20);
+            }
         }
     }
 
     void CodexTab(RectTransform body)
     {
         var s = game.save;
-        var entries = new List<DiagramDef>();
-        var labels = new List<string>();
         int[] serviceSpell = { 0, 2, 1, 3, 4, 5 };
-        for (int i = 0; i < Story.ServiceDiagrams.Length; i++)
-            if (game.player.SpellUnlocked(serviceSpell[i])) { entries.Add(Story.ServiceDiagrams[i]); labels.Add("Servicio: " + Story.ServiceDiagrams[i].title); }
-        for (int i = 0; i < Story.Combos.Length; i++)
-            if ((s.combos & (1 << i)) != 0) { entries.Add(Story.Combos[i].diagram); labels.Add("Combo: " + Story.Combos[i].diagram.title); }
-        entries.Add(Story.GameArchitecture);
-        labels.Add("Arquitectura de este juego en AWS");
+        string[] icons = { "s3", "ec2", "lambda", "dynamo", "cloudfront", "iam" };
+        Color[] cols = { new Color(0.48f, 0.63f, 0.09f), new Color(0.93f, 0.44f, 0f), new Color(0.93f, 0.44f, 0f), new Color(0.79f, 0.15f, 0.82f), new Color(0.55f, 0.31f, 1f), new Color(0.87f, 0.2f, 0.3f) };
+        Txt(body, "Servicios de AWS", 26, TextAnchor.MiddleLeft, Gold, 0f, 0.93f, 0.5f, 1f, true);
+        Txt(body, "Toca un servicio para ver su diagrama de arquitectura", 20, TextAnchor.MiddleRight, new Color(1, 1, 1, 0.7f), 0.4f, 0.93f, 1f, 1f);
+        // Siete tarjetas: los seis servicios y la arquitectura del propio juego
+        for (int i = 0; i < 7; i++)
+        {
+            bool isGame = i == 6;
+            bool on = isGame || game.player.SpellUnlocked(serviceSpell[i]);
+            var d = isGame ? Story.GameArchitecture : Story.ServiceDiagrams[i];
+            Color c = isGame ? Story.AwsOrange : cols[i];
+            float x0 = i / 7f;
+            var card = UIFactory.Area(body, "Servicio", on ? new Color(1f, 1f, 1f, 0.09f) : new Color(1, 1, 1, 0.03f), x0 + 0.004f, 0.6f, x0 + 1f / 7f - 0.004f, 0.92f);
+            card.sprite = Icons.Rounded;
+            card.type = Image.Type.Sliced;
+            IconTile(card.transform, isGame ? "cloud" : icons[i], on ? c : new Color(0.3f, 0.32f, 0.38f), 0.18f, 0.4f, 0.82f, 0.95f);
+            var name = Txt(card.transform, on ? (isGame ? "Este juego en AWS" : d.title) : "Sin descubrir", 19, TextAnchor.MiddleCenter, on ? Color.white : new Color(1, 1, 1, 0.45f), 0.04f, 0.06f, 0.96f, 0.38f, true);
+            name.resizeTextForBestFit = true; name.resizeTextMinSize = 11; name.resizeTextMaxSize = 19;
+            if (on)
+            {
+                var btn = card.gameObject.AddComponent<Button>();
+                btn.onClick.AddListener(() => { AudioFx.Click(); ShowDiagram(d, () => OpenMenu(4)); });
+            }
+        }
+
+        // Combinaciones descubiertas y fragmentos de código encontrados
+        var entries = new List<int>();
+        for (int i = 0; i < Story.Combos.Length; i++) if ((s.combos & (1 << i)) != 0) entries.Add(i);
         var found = new List<int>();
         for (int i = 0; i < CodeScrolls.All.Length; i++) if (CodeScrolls.Found(s, i)) found.Add(i);
-        var rows = ScrollList(body, 0, 0, 1, 1, entries.Count + found.Count + 1, 110);
+        Txt(body, "Fragmentos de código: " + found.Count + "/" + CodeScrolls.All.Length + "   ·   Combinaciones: " + entries.Count + "/" + Story.Combos.Length, 24, TextAnchor.MiddleLeft, Gold, 0f, 0.5f, 1f, 0.58f, true);
+        var rows = ScrollList(body, 0, 0, 1, 0.5f, Mathf.Max(1, entries.Count + found.Count), 100);
+        int row = 0;
+        if (entries.Count + found.Count == 0)
         {
-            var hr = Row(rows, entries.Count, 110, new Color(1f, 0.6f, 0.1f, 0.12f));
-            Txt(hr, "Fragmentos de código encontrados: " + found.Count + "/" + CodeScrolls.All.Length + "  (pergaminos por el mundo y libros de las casas)", 26, TextAnchor.MiddleLeft, Gold, 0.02f, 0.1f, 0.98f, 0.9f, true);
+            var empty = Row(rows, 0, 100, new Color(1, 1, 1, 0.04f));
+            Txt(empty, "Busca pergaminos brillantes por el mundo y lee los libros de las casas: aquí se guardará su código. Las combinaciones aparecen al descubrirlas en combate.", 22, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.75f), 0.02f, 0.05f, 0.98f, 0.95f);
         }
-        for (int k = 0; k < found.Count; k++)
+        foreach (int k in found)
         {
-            var sc = CodeScrolls.All[found[k]];
-            var r = Row(rows, entries.Count + 1 + k, 110, new Color(sc.color.r, sc.color.g, sc.color.b, 0.12f));
-            Txt(r, sc.service + ": " + sc.title, 28, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.1f, 0.7f, 0.9f, true);
-            AddButton(r, "Leer código", new Color(0.3f, 0.3f, 0.4f), 0.72f, 0.12f, 0.98f, 0.88f, () => ShowScroll(sc, () => OpenMenu(4)));
+            var sc = CodeScrolls.All[k];
+            var r = Row(rows, row++, 100, new Color(sc.color.r, sc.color.g, sc.color.b, 0.12f));
+            IconTile(r, sc.icon, sc.color, 0.01f, 0.14f, 0.06f, 0.86f);
+            Txt(r, sc.title, 26, TextAnchor.MiddleLeft, Color.white, 0.075f, 0.5f, 0.8f, 0.95f, true);
+            Txt(r, sc.service + "  ·  " + sc.language, 20, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f), 0.075f, 0.06f, 0.8f, 0.5f);
+            AddButton(r, "Leer código", new Color(0.3f, 0.3f, 0.42f), 0.82f, 0.18f, 0.99f, 0.82f, () => ShowScroll(sc, () => OpenMenu(4)), 20);
         }
-        for (int i = 0; i < entries.Count; i++)
+        foreach (int k in entries)
         {
-            var d = entries[i];
-            var r = Row(rows, i, 110, new Color(1, 1, 1, 0.06f));
-            Txt(r, labels[i], 30, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.1f, 0.7f, 0.9f, true);
-            AddButton(r, "Ver diagrama", new Color(0.25f, 0.45f, 0.85f), 0.72f, 0.12f, 0.98f, 0.88f, () => ShowDiagram(d, () => OpenMenu(4)));
+            var cb = Story.Combos[k];
+            var a1 = Story.Spells[Story.SpellIndex(cb.first)];
+            var b1 = Story.Spells[Story.SpellIndex(cb.second)];
+            var r = Row(rows, row++, 100, new Color(1, 1, 1, 0.06f));
+            IconTile(r, SpellIcon(a1.id), a1.color, 0.01f, 0.14f, 0.06f, 0.86f);
+            IconTile(r, SpellIcon(b1.id), b1.color, 0.065f, 0.14f, 0.115f, 0.86f);
+            Txt(r, cb.diagram.title, 26, TextAnchor.MiddleLeft, Color.white, 0.13f, 0.5f, 0.8f, 0.95f, true);
+            Txt(r, "Combinación: " + cb.name, 20, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f), 0.13f, 0.06f, 0.8f, 0.5f);
+            AddButton(r, "Ver diagrama", new Color(0.25f, 0.45f, 0.85f), 0.82f, 0.18f, 0.99f, 0.82f, () => ShowDiagram(cb.diagram, () => OpenMenu(4)), 20);
         }
     }
 

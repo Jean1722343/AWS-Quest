@@ -36,6 +36,7 @@ public class CameraRig : MonoBehaviour
         cam.layerCullDistances = cull;
         cam.layerCullSpherical = true;
         Cam = cam;
+        go.AddComponent<OcclusionFader>();
         return go.AddComponent<CameraRig>();
     }
 
@@ -139,7 +140,7 @@ public class CameraRig : MonoBehaviour
         if (Physics.SphereCast(pivot, 0.3f, dir.normalized, out hit, dir.magnitude, ~0, QueryTriggerInteraction.Ignore)
             && hit.collider.GetComponentInParent<Player>() == null && hit.collider.GetComponentInParent<Unit>() == null
             && hit.collider.attachedRigidbody == null
-            && (hit.collider is MeshCollider || hit.collider.bounds.size.magnitude > 5f))   // solo terreno, casas y muros: nada de faroles, barriles o vallas
+            && (hit.collider is MeshCollider || (Interior.Inside && hit.collider.bounds.size.magnitude > 5f)))   // solo el terreno (y las paredes dentro de una casa): lo demás se vuelve transparente
             wanted = Mathf.Max(3.5f, hit.distance - 0.2f);
         float speed = wanted < currentDist ? 6f : 2f;
         currentDist = Mathf.Lerp(currentDist <= 0f ? wanted : currentDist, wanted, 1f - Mathf.Exp(-dt * speed));

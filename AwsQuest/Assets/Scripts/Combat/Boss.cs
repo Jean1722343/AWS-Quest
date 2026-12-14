@@ -37,8 +37,8 @@ public class Boss : Unit
         isBoss = true;
         displayName = def.name;
         level = playerLevel;
-        maxHp = hp = def.hp * 1.6f * Game.PartyScale * Game.ThreatScale;          // dificultad aumentada (y por jugadores en la sala)
-        damage = def.damage * 1.35f * Mathf.Sqrt(Game.PartyScale * Game.ThreatScale);
+        maxHp = hp = def.hp * 2.1f * Game.PartyScale * Game.ThreatScale;          // dificultad aumentada (y por jugadores en la sala)
+        damage = def.damage * 1.5f * Mathf.Sqrt(Game.PartyScale * Game.ThreatScale);
         arenaCenter = World.Ground(def.arena);
         model = Geo.Pivot(transform, "Model", Vector3.zero);
         switch (def.id)
@@ -139,7 +139,8 @@ public class Boss : Unit
 
     void BuildHydra()
     {
-        Color skin = def.color, belly = new Color(1f, 0.7f, 0.3f);
+        // Cuerpo verde a juego con las tres cabezas; la panza y el brillo conservan el naranja de «CPU al 100 %»
+        Color skin = new Color(0.2f, 0.55f, 0.36f), belly = new Color(1f, 0.7f, 0.3f);
         var body = Geo.Pivot(model, "Body", new Vector3(0, 2f, 0));
         Geo.Ball(body, Vector3.zero, new Vector3(4.5f, 3f, 5f), M(skin));
         Geo.Ball(body, new Vector3(0, -0.5f, 0.8f), new Vector3(3.4f, 2f, 3.6f), M(belly));
@@ -151,7 +152,7 @@ public class Boss : Unit
             var head = Geo.Pivot(neck, "Head", new Vector3(0, 3.2f, 0));
             head.rotation = Quaternion.Euler(0, model.eulerAngles.y + i * 18f, 0);
             // Cabeza animada (demonio verde con cuernos); si no está el modelo, la cabeza sencilla
-            var headModel = MonsterModel.Spawn("Quaternius/Cute/GreenDemon", head, i == 0 ? 3.2f : 2.6f, skin);
+            var headModel = MonsterModel.Spawn("Quaternius/Cute/GreenDemon", head, i == 0 ? 3.2f : 2.6f);
             if (headModel == null)
             {
                 Geo.Ball(head, Vector3.zero, new Vector3(1.4f, 1.2f, 1.8f), M(skin));
@@ -571,9 +572,41 @@ public class Boss : Unit
     protected override void OnHit(float amount)
     {
         AudioFx.Play("hit", 0.7f);
-        if (def.id != "lord") return;
+        if (def.id != "lord")
+        {
+            // Todos los jefes tienen dos fases de furia: atacan más rápido, lanzan más proyectiles y piden refuerzos
+            if (phase == 1 && hp < maxHp * 0.6f) Enrage(2, "¡Se enfurece! Ataca más rápido");
+            else if (phase == 2 && hp < maxHp * 0.28f) Enrage(3, "¡Furia final! Esquiva y remata");
+            return;
+        }
         if (phase == 1 && hp < maxHp * 0.66f) ChangePhase(2, Story.LordPhase2, new Color(0.6f, 0.1f, 0.6f));
         else if (phase == 2 && hp < maxHp * 0.33f) ChangePhase(3, Story.LordPhase3, new Color(1f, 0.15f, 0.1f));
+    }
+
+    void Enrage(int p, string text)
+    {
+        phase = p;
+        busy = 1.2f;
+        attackTimer = 0.8f;
+        Color c = p == 3 ? new Color(1f, 0.2f, 0.1f) : new Color(1f, 0.55f, 0.1f);
+        VFX.Pillar(transform.position, c, 16f);
+        VFX.Ring(transform.position, c, 18f, 0.8f);
+        VFX.Burst(Center, c, 50, 12f, 0.8f, 1f);
+        CameraRig.Shake(0.7f);
+        AudioFx.Play("roar", 0.9f);
+        transform.localScale *= 1.12f;
+        if (Game.I != null)
+        {
+            Game.I.ui.BigText(def.name, text);
+            // Refuerzos: dos esbirros junto al jefe
+            for (int k = 0; k < 2; k++)
+            {
+                var minion = new SpawnDef(def.id == "sombra" ? "Credencial Filtrada" : "Proceso Zombi", def.id == "sombra" ? EnemyKind.Wraith : EnemyKind.Bug,
+                                          def.color, new Vector2(transform.position.x, transform.position.z), 4f, 1, Mathf.Max(1, level - 1));
+                float a = k * Mathf.PI + Random.value;
+                Enemy.Create(minion, World.Ground(transform.position.x + Mathf.Cos(a) * 5f, transform.position.z + Mathf.Sin(a) * 5f));
+            }
+        }
     }
 
     void ChangePhase(int p, string[] lines, Color c)

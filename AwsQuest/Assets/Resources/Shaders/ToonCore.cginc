@@ -14,6 +14,7 @@ fixed4 _Emission;
 float _Wind;
 float _UseVC;
 float _Flash;
+float _Fade;   // 0 opaco; hacia 1, el objeto se disuelve con un tramado (cuando tapa a Cody)
 
 struct appdata
 {
@@ -64,6 +65,12 @@ v2f vert(appdata v)
 
 fixed4 frag(v2f i) : SV_Target
 {
+    // Transparencia por tramado: descarta píxeles según un patrón, sin problemas de orden ni de rendimiento
+    if (_Fade > 0.001)
+    {
+        float noise = frac(52.9829189 * frac(dot(floor(i.pos.xy), float2(0.06711056, 0.00583715))));
+        clip(noise - _Fade);
+    }
     float3 n = normalize(i.wn);
     float3 l = normalize(_WorldSpaceLightPos0.xyz);
     float3 vdir = normalize(_WorldSpaceCameraPos - i.wp);

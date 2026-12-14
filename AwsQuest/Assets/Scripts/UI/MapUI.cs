@@ -143,6 +143,9 @@ public static class MapUI
             maskImg.gameObject.AddComponent<Mask>().showMaskGraphic = false;
             maskImg.raycastTarget = false;
 
+            // Tocar el minimapa abre el mapa completo
+            frame.raycastTarget = true;
+            frame.gameObject.AddComponent<Button>().onClick.AddListener(() => { if (Game.I != null && !Game.I.Paused) { AudioFx.Click(); Game.I.ui.OpenMenu(1); } });
             var m = frame.gameObject.AddComponent<Mini>();
             m.size = size;
             m.rotator = UIFactory.Rect(maskImg.transform, "Rotator");
