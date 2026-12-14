@@ -43,6 +43,11 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 - **Taller de Arquitectura** (crafteo): 12 cartas de servicios que se combinan en 8 arquitecturas reales (sitio web global, API sin servidores, alta disponibilidad, perímetro seguro...) con mejoras permanentes y su diagrama.
 - **Diagramas al estilo de AWS**: grupos AWS Cloud y Región, iconos por categoría, pasos numerados y datos animados recorriendo las flechas.
 - **Carteles holográficos** con el icono de cada servicio sobre su pueblo.
+- **Golpes, patadas y combos**: mezcla golpes (G) y patadas (P) para desatar Ráfaga Lambda (G G P), Uppercut de Instancia (P P G), Golpe Serverless (G P G) y Patada Auto Scaling (P P P). Salta y patea para una **patada voladora**.
+- **Saltar, correr, nadar y bucear**: en el Lago de Datos Cody nada y bucea con aire limitado; en el fondo vive el **Calamar del Cold Start**, que solo puede derrotarse buceando.
+- **Armaduras visibles**: casco IAM, cinturón VPC, escudo WAF, botas CloudFront, capa Auto Scaling y amuleto Multi-AZ aparecen sobre Cody.
+- **Selección de clase con diagrama de habilidades**: radar de estadísticas y árbol de habilidades de cada clase.
+- **Naturaleza viva**: árboles, arbustos, rocas con musgo y césped que se mecen con el viento; montañas con crestas y nieve.
 - **Mundo abierto** de 400 × 400 m: montañas nevadas, un lago con olas, bosques que se mecen con el viento, seis pueblos, cristales de datos y una fortaleza final.
 - **Cody en 3D**, inspirado en la mascota de Código Facilito, con animación procedural: correr, combo de 3 golpes (zarpazo, mordisco y giro de cola), rodar con invulnerabilidad, lanzar hechizos, recibir golpes y caer.
 - **6 emotes y bailes**: Hola, Sígueme, Baile del Deploy, ¡Idea! (con su foco, como en el logo), Celebrar y Floss en la nube. Los demás jugadores los ven en tiempo real.
@@ -94,9 +99,10 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 |---|---|---|---|
 | Moverse | Joystick izquierdo | Stick izquierdo | WASD |
 | Cámara | Arrastrar en la mitad derecha | Stick derecho | Clic derecho + ratón |
-| Saltar | Flecha blanca | A / ✕ | Espacio |
+| Saltar (en el agua: bucear / subir) | Flecha blanca | A / ✕ | Espacio |
 | Correr | Rayo amarillo (gasta capacidad) | Mantener B / ○ | Shift |
-| Atacar (combo) | Atacar | X / □ | J o clic |
+| Atacar (combo) | Atacar (espada) | X / □ | J o clic |
+| Patada (en el aire: patada voladora) | Patada (bota) | Y / △ (si no hay nada con qué interactuar) | F |
 | Rodar | Rodar | B / ○ | K |
 | Disparar Objetos S3 | S3 | Cruceta derecha | L |
 | Interactuar | Botón naranja contextual | Y / △ | E |
@@ -183,7 +189,7 @@ backend/
 
 ## Pruebas
 
-- **Partida completa automatizada** en Unity: recorre los 21 capítulos (incluidos los 7 pasos del entrenamiento), derrota a los 6 jefes, completa las 6 misiones secundarias, una mazmorra y un contrato de gremio, y prueba la tienda, las combinaciones, el Taller de Arquitectura, entrar y salir de las casas, el Amuleto Multi-AZ, la caída y reaparición de Cody y el guardado (48 comprobaciones).
+- **Partida completa automatizada** en Unity: recorre los 21 capítulos (incluidos los 7 pasos del entrenamiento), derrota a los 6 jefes, completa las 6 misiones secundarias, una mazmorra y un contrato de gremio, y prueba la tienda, las combinaciones, el Taller de Arquitectura, entrar y salir de las casas, el Amuleto Multi-AZ, la caída y reaparición de Cody y el guardado y el calamar que solo se derrota buceando (51 comprobaciones).
 - **Capturas automáticas** de título, pueblo, combate, jefe, lago, montañas, emotes, menús, diagramas, examen y gremio.
 - **Backend**: pruebas locales de las dos Lambdas (validación de datos, mejor puntuación, difusión y conexiones caídas), plantilla validada con `cfn-lint` y prueba real contra AWS con dos clientes WebSocket.
 
