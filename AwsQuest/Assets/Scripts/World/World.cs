@@ -85,17 +85,32 @@ public static class World
     /// <summary>Mapa del reino (para el minimapa) a partir de los colores del terreno.</summary>
     public static Texture2D BuildMapTexture()
     {
-        var tex = new Texture2D(N, N, TextureFormat.RGB24, false);
+        // Mapa ilustrado: relieve sombreado (luz del noroeste), orillas claras, caminos y nieve; a doble resolución
+        const int R = 2;
+        int M = (N - 1) * R + 1;
+        var tex = new Texture2D(M, M, TextureFormat.RGB24, true);
         tex.wrapMode = TextureWrapMode.Clamp;
-        var px = new Color[N * N];
-        Color water = new Color(0.25f, 0.55f, 0.85f);
-        for (int k = 0; k < px.Length; k++)
-        {
-            Color c = mapColors != null ? mapColors[k] : Color.gray;
-            if (heights[k] < WaterLevel - 0.3f) c = Color.Lerp(water, new Color(0.1f, 0.3f, 0.6f), Mathf.Clamp01(-heights[k] / 7f));
-            float shade = 0.85f + Mathf.Clamp01(heights[k] / 40f) * 0.3f;
-            px[k] = new Color(c.r * shade, c.g * shade, c.b * shade);
-        }
+        tex.filterMode = FilterMode.Trilinear;
+        var px = new Color[M * M];
+        Color water = new Color(0.34f, 0.66f, 0.9f), deep = new Color(0.14f, 0.36f, 0.7f), foam = new Color(0.9f, 0.97f, 1f);
+        Vector3 light = new Vector3(-0.6f, 0.75f, 0.45f).normalized;
+        for (int j = 0; j < M; j++)
+            for (int i = 0; i < M; i++)
+            {
+                float x = -Size / 2f + i * Cell / R, z = -Size / 2f + j * Cell / R;
+                float h = Height(x, z);
+                int gi = Mathf.Clamp(Mathf.RoundToInt(i / (float)R), 0, N - 1), gj = Mathf.Clamp(Mathf.RoundToInt(j / (float)R), 0, N - 1);
+                Color c = mapColors != null ? mapColors[gi + gj * N] : Color.gray;
+                float hx = Height(x + 1.5f, z) - Height(x - 1.5f, z), hz = Height(x, z + 1.5f) - Height(x, z - 1.5f);
+                Vector3 n = new Vector3(-hx, 3f, -hz).normalized;
+                float shade = Mathf.Clamp(0.55f + Vector3.Dot(n, light) * 0.6f, 0.45f, 1.2f);
+                c *= shade;
+                if (h < WaterLevel - 0.3f) c = Color.Lerp(water, deep, Mathf.Clamp01(-h / 7f));
+                else if (h < WaterLevel + 0.4f) c = Color.Lerp(foam, c, 0.4f);
+                // Líneas de nivel suaves cada 8 m (aspecto de mapa ilustrado)
+                if (h > 2f && Mathf.Repeat(h, 8f) < 0.35f) c *= 0.88f;
+                px[i + j * M] = new Color(c.r, c.g, c.b);
+            }
         tex.SetPixels(px);
         tex.Apply();
         return tex;

@@ -126,7 +126,8 @@ public static class MapUI
 
     public class Mini : MonoBehaviour
     {
-        RectTransform rotator, map, questDot, ring;
+        RectTransform rotator, map, questDot, ring, me;
+        readonly System.Collections.Generic.List<RectTransform> villages = new System.Collections.Generic.List<RectTransform>();
         RectTransform[] towerDots;
         float size;
 
@@ -177,11 +178,18 @@ public static class MapUI
 
             // Cody en el centro (flecha)
             var arrow = UIFactory.Box(maskImg.transform, "Cody", Cody.Skin);
+            arrow.sprite = Icons.Get("arrow");
             arrow.raycastTarget = false;
-            UIFactory.Place(arrow.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18, 18));
+            UIFactory.Place(arrow.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(30, 30));
             arrow.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            arrow.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
             arrow.gameObject.AddComponent<Outline>().effectColor = Color.white;
+            m.me = arrow.rectTransform;
+            // Iconos de los pueblos
+            for (int i = 0; i < VillagePos.Length; i++)
+            {
+                var vi = Icon(m.map, World.Ground(VillagePos[i]), VillageIcon[i], VillageColor[i], 24);
+                m.villages.Add(vi.rectTransform);
+            }
             var north = UIFactory.Rect(frame.transform, "N");
             UIFactory.Place(north, new Vector2(0.5f, 1f), new Vector2(0, -2), new Vector2(40, 34));
             UIFactory.Label(north, "N", 24, TextAnchor.MiddleCenter, Color.white).fontStyle = FontStyle.Bold;
@@ -199,6 +207,12 @@ public static class MapUI
             map.anchoredPosition = new Vector2((0.5f - uv.x) * full, (0.5f - uv.y) * full);
             float yaw = CameraRig.Cam != null ? CameraRig.Cam.transform.eulerAngles.y : 0f;
             rotator.localRotation = Quaternion.Euler(0, 0, yaw);
+            if (me != null) me.localRotation = Quaternion.Euler(0, 0, yaw - g.player.transform.eulerAngles.y);
+            for (int i = 0; i < villages.Count; i++)
+            {
+                villages[i].localRotation = Quaternion.Euler(0, 0, -yaw);   // los iconos quedan derechos aunque el mapa gire
+                villages[i].gameObject.SetActive(IsExplored(World.Ground(VillagePos[i])));
+            }
             // La "N" gira alrededor del borde
             float r = size / 2f + 2f;
             float a = yaw * Mathf.Deg2Rad;
@@ -221,17 +235,65 @@ public static class MapUI
 
     // ------------------------------------------------------------------ Mapa completo
 
+    // Pueblos con el icono de su servicio (mismos colores de categoría que los carteles holográficos)
+    static readonly Vector2[] VillagePos = { new Vector2(0, -100), new Vector2(-102, -42), new Vector2(-132, 2), new Vector2(54, -20), new Vector2(-80, 78), new Vector2(96, 102) };
+    static readonly string[] VillageIcon = { "s3", "ec2", "lambda", "dynamo", "cloudfront", "iam" };
+    static readonly Color[] VillageColor =
+    {
+        new Color(0.48f, 0.63f, 0.09f), new Color(0.93f, 0.44f, 0f), new Color(0.93f, 0.44f, 0f),
+        new Color(0.79f, 0.15f, 0.82f), new Color(0.55f, 0.31f, 1f), new Color(0.87f, 0.2f, 0.3f)
+    };
+
+    static Image Icon(RectTransform parent, Vector3 world, string icon, Color tile, float size, bool rounded = true)
+    {
+        var bg = UIFactory.Box(parent, "Icono", tile);
+        bg.sprite = rounded ? Icons.RoundedSmall : UIFactory.Circle;
+        if (rounded) bg.type = Image.Type.Sliced;
+        bg.raycastTarget = false;
+        bg.rectTransform.anchorMin = bg.rectTransform.anchorMax = ToUV(world);
+        bg.rectTransform.sizeDelta = new Vector2(size, size);
+        bg.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
+        var ic = UIFactory.Box(bg.transform, "Simbolo", Color.white);
+        ic.sprite = Icons.Get(icon);
+        ic.raycastTarget = false;
+        ic.preserveAspect = true;
+        UIFactory.SetAnchors(ic.rectTransform, 0.15f, 0.15f, 0.85f, 0.85f);
+        return bg;
+    }
+
+    static void LegendRow(RectTransform parent, int row, string icon, Color c, string text, bool rounded = true)
+    {
+        float y = 0.93f - row * 0.075f;
+        var bg = UIFactory.Box(parent, "Leyenda", c);
+        bg.sprite = rounded ? Icons.RoundedSmall : UIFactory.Circle;
+        if (rounded) bg.type = Image.Type.Sliced;
+        UIFactory.SetAnchors(bg.rectTransform, 0.02f, y - 0.03f, 0.1f, y + 0.03f);
+        bg.preserveAspect = true;
+        var ic = UIFactory.Box(bg.transform, "Simbolo", Color.white);
+        ic.sprite = Icons.Get(icon);
+        ic.preserveAspect = true;
+        UIFactory.SetAnchors(ic.rectTransform, 0.15f, 0.15f, 0.85f, 0.85f);
+        var l = UIFactory.Rect(parent, "Texto");
+        UIFactory.SetAnchors(l, 0.13f, y - 0.035f, 1f, y + 0.035f);
+        UIFactory.Label(l, text, 22, TextAnchor.MiddleLeft, Color.white);
+    }
+
+    /// <summary>Mapa completo: relieve ilustrado, iconos de servicios, torres, jefes, mazmorras, cofres y la flecha de Cody.</summary>
     public static void BuildFull(RectTransform body)
     {
         var g = Game.I;
-        var holder = UIFactory.Rect(body, "Mapa");
-        holder.anchorMin = holder.anchorMax = new Vector2(0.35f, 0.5f);
-        holder.sizeDelta = new Vector2(640, 640);
+        var frame = UIFactory.Box(body, "Marco", new Color(0.86f, 0.72f, 0.45f, 1f));
+        frame.sprite = Icons.Rounded;
+        frame.type = Image.Type.Sliced;
+        frame.rectTransform.anchorMin = frame.rectTransform.anchorMax = new Vector2(0.36f, 0.5f);
+        frame.rectTransform.sizeDelta = new Vector2(760, 760);
+        var holder = UIFactory.Rect(frame.transform, "Mapa");
+        UIFactory.Place(holder, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(730, 730));
+        holder.pivot = new Vector2(0.5f, 0.5f);
         var raw = new GameObject("Map", typeof(RectTransform)).AddComponent<RawImage>();
         raw.transform.SetParent(holder, false);
         raw.texture = Texture;
         UIFactory.Stretch(raw.rectTransform);
-        raw.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.8f, 0.3f, 0.7f);
         FogOverlay(raw.rectTransform);
 
         for (int i = 0; i < Story.Regions.Length; i++)
@@ -239,27 +301,55 @@ public static class MapUI
             var reg = Story.Regions[i];
             if (!IsExplored(World.Ground(reg.center))) continue;
             var l = UIFactory.Rect(holder, "Region");
-            l.anchorMin = l.anchorMax = ToUV(World.Ground(reg.center));
-            l.sizeDelta = new Vector2(240, 40);
-            var t = UIFactory.Label(l, reg.name, 22, TextAnchor.MiddleCenter, Color.white);
+            l.anchorMin = l.anchorMax = ToUV(World.Ground(reg.center)) + new Vector2(0, 0.045f);
+            l.sizeDelta = new Vector2(260, 40);
+            var t = UIFactory.Label(l, reg.name, 22, TextAnchor.MiddleCenter, new Color(1f, 0.97f, 0.88f));
             t.fontStyle = FontStyle.Bold;
-            t.gameObject.AddComponent<Outline>().effectColor = Color.black;
+            t.gameObject.AddComponent<Outline>().effectColor = new Color(0.2f, 0.12f, 0.05f);
         }
+        for (int i = 0; i < VillagePos.Length; i++)
+            if (IsExplored(World.Ground(VillagePos[i]))) Icon(holder, World.Ground(VillagePos[i]), VillageIcon[i], VillageColor[i], 38);
+        for (int i = 0; i < World.ChestSpots.Count; i++)
+            if (!g.save.chests.Contains(i) && IsExplored(World.ChestSpots[i])) Icon(holder, World.ChestSpots[i], "diamond", new Color(0.9f, 0.65f, 0.15f), 20, false);
         for (int i = 0; i < Story.Towers.Length; i++)
-            if (IsExplored(World.Ground(Story.Towers[i]))) Dot(holder, World.Ground(Story.Towers[i]), (g.save.towers & (1 << i)) != 0 ? new Color(0.8f, 0.55f, 1f) : new Color(0.45f, 0.45f, 0.5f), 18);
+            if (IsExplored(World.Ground(Story.Towers[i])))
+                Icon(holder, World.Ground(Story.Towers[i]), "map", (g.save.towers & (1 << i)) != 0 ? new Color(0.62f, 0.38f, 0.95f) : new Color(0.4f, 0.4f, 0.45f), 30, false);
         for (int i = 0; i < Story.Bosses.Length; i++)
-            if ((g.save.bosses & (1 << i)) == 0 && IsExplored(World.Ground(Story.Bosses[i].arena))) Dot(holder, World.Ground(Story.Bosses[i].arena), new Color(0.9f, 0.15f, 0.2f), 22);
-        foreach (var d in Story.Dungeons) if (IsExplored(World.Ground(d.pos))) Dot(holder, World.Ground(d.pos), d.color, 18);
-        Dot(holder, World.Ground(g.Quest.target), new Color(1f, 0.8f, 0.2f), 24);
-        Dot(holder, g.player.transform.position, Cody.Skin, 26);
+            if ((g.save.bosses & (1 << i)) == 0 && IsExplored(World.Ground(Story.Bosses[i].arena)))
+                Icon(holder, World.Ground(Story.Bosses[i].arena), "burst", new Color(0.85f, 0.12f, 0.18f), 34, false);
+        foreach (var d in Story.Dungeons) if (IsExplored(World.Ground(d.pos))) Icon(holder, World.Ground(d.pos), "ring", d.color, 30, false);
 
-        var legend = UIFactory.Rect(body, "Leyenda");
-        UIFactory.SetAnchors(legend, 0.66f, 0.05f, 0.99f, 0.95f);
-        var txt = UIFactory.Label(legend,
-            "Verde: Cody\nDorado: objetivo de la misión\nMorado: torres Route 53 (gris = sin descubrir)\nRojo: jefes por derrotar\nAzul y rojo claro: mazmorras\n\n" +
-            "Mapa explorado: " + Mathf.RoundToInt(ExploredPercent()) + " %\nLas zonas oscuras se descubren al explorarlas.\n\nCofres abiertos: " + g.save.chests.Count + "/" + World.ChestSpots.Count + "\nJefes derrotados: " + g.save.Count(g.save.bosses) + "/6",
-            26, TextAnchor.UpperLeft, Color.white);
-        txt.lineSpacing = 1.2f;
+        // Objetivo de la misión (pulsa) y Cody con flecha según hacia dónde mira
+        var quest = Icon(holder, World.Ground(g.Quest.target), "diamond", new Color(1f, 0.78f, 0.15f), 36, false);
+        quest.gameObject.AddComponent<MapPulse>();
+        var me = UIFactory.Box(holder, "Cody", Cody.Skin);
+        me.sprite = Icons.Get("arrow");
+        me.raycastTarget = false;
+        me.rectTransform.anchorMin = me.rectTransform.anchorMax = ToUV(g.player.transform.position);
+        me.rectTransform.sizeDelta = new Vector2(40, 40);
+        me.rectTransform.localRotation = Quaternion.Euler(0, 0, -g.player.transform.eulerAngles.y);
+        me.gameObject.AddComponent<Outline>().effectColor = Color.white;
+
+        // Leyenda
+        var legend = UIFactory.Box(body, "Leyenda", new Color(0f, 0f, 0f, 0.35f));
+        legend.sprite = Icons.Rounded;
+        legend.type = Image.Type.Sliced;
+        UIFactory.SetAnchors(legend.rectTransform, 0.66f, 0.02f, 0.995f, 0.98f);
+        var lr = legend.rectTransform;
+        LegendRow(lr, 0, "arrow", Cody.Skin, "Cody (la flecha indica hacia dónde mira)", false);
+        LegendRow(lr, 1, "diamond", new Color(1f, 0.78f, 0.15f), "Objetivo de la misión", false);
+        LegendRow(lr, 2, "s3", VillageColor[0], "Pueblo y su servicio de AWS");
+        LegendRow(lr, 3, "map", new Color(0.62f, 0.38f, 0.95f), "Torre Route 53 (gris: sin activar)", false);
+        LegendRow(lr, 4, "burst", new Color(0.85f, 0.12f, 0.18f), "Jefe por derrotar", false);
+        LegendRow(lr, 5, "ring", new Color(0.3f, 0.6f, 0.95f), "Mazmorra", false);
+        LegendRow(lr, 6, "diamond", new Color(0.9f, 0.65f, 0.15f), "Cofre sin abrir", false);
+        var stats = UIFactory.Rect(lr, "Resumen");
+        UIFactory.SetAnchors(stats, 0.04f, 0.03f, 0.98f, 0.4f);
+        var txt = UIFactory.Label(stats,
+            "Mapa explorado: " + Mathf.RoundToInt(ExploredPercent()) + " %\nLas zonas oscuras se descubren al explorarlas.\n\nCofres abiertos: " + g.save.chests.Count + "/" + World.ChestSpots.Count +
+            "\nJefes derrotados: " + g.save.Count(g.save.bosses) + "/6\nTorres activadas: " + g.save.Count(g.save.towers) + "/" + Story.Towers.Length,
+            24, TextAnchor.UpperLeft, Color.white);
+        txt.lineSpacing = 1.15f;
     }
 
     static void Dot(RectTransform parent, Vector3 world, Color c, float size)
@@ -271,4 +361,10 @@ public static class MapUI
         d.rectTransform.sizeDelta = new Vector2(size, size);
         d.gameObject.AddComponent<Outline>().effectColor = Color.black;
     }
+}
+
+/// <summary>Pulso suave del icono del objetivo en el mapa.</summary>
+public class MapPulse : MonoBehaviour
+{
+    void Update() { transform.localScale = Vector3.one * (1f + Mathf.Sin(Time.unscaledTime * 5f) * 0.15f); }
 }
