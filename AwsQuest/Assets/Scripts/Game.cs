@@ -78,6 +78,7 @@ public class Game : MonoBehaviour
         cam.SnapBehind();
 
         PopulateWorld();
+        Ambience.Create();
         ui = gameObject.AddComponent<GameUI>();
         ui.Build(this);
         gameObject.AddComponent<Net>();

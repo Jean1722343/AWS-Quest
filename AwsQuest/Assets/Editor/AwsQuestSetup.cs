@@ -69,7 +69,9 @@ public static class AwsQuestSetup
     {
         string bundled = System.IO.Path.Combine(EditorApplication.applicationContentsPath, "PlaybackEngines/AndroidPlayer/OpenJDK");
         if (System.IO.Directory.Exists(bundled)) return;
-        string jdk = System.Environment.GetEnvironmentVariable("JAVA_HOME");
+        // JDK oficial de Unity descomprimido en la carpeta del usuario (no requiere permisos de administrador)
+        string jdk = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "UnityJDK", "OpenJDK");
+        if (!System.IO.Directory.Exists(jdk)) jdk = System.Environment.GetEnvironmentVariable("JAVA_HOME");
         if (string.IsNullOrEmpty(jdk) || !System.IO.Directory.Exists(jdk))
             foreach (var root in new[] { @"C:\Program Files\Eclipse Adoptium", @"C:\Program Files\Java", @"C:\Program Files\Microsoft" })
                 if (System.IO.Directory.Exists(root))
