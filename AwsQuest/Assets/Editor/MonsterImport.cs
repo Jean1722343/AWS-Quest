@@ -5,7 +5,7 @@ public class MonsterImport : AssetPostprocessor
 {
     void OnPreprocessModel()
     {
-        if (!assetPath.Contains("Resources/Monsters/") && !assetPath.Contains("Resources/Quaternius/People/") && !assetPath.Contains("Resources/Quaternius/Bosses/")) return;
+        if (!assetPath.Contains("Resources/Monsters/") && !assetPath.Contains("Resources/Quaternius/People/") && !assetPath.Contains("Resources/Quaternius/Bosses/") && !assetPath.Contains("Resources/KenneyChars/")) return;
         var importer = (ModelImporter)assetImporter;
         importer.animationType = ModelImporterAnimationType.Legacy;
         importer.importAnimation = true;
@@ -13,7 +13,7 @@ public class MonsterImport : AssetPostprocessor
 
     void OnPreprocessAnimation()
     {
-        if (!assetPath.Contains("Resources/Monsters/") && !assetPath.Contains("Resources/Quaternius/People/") && !assetPath.Contains("Resources/Quaternius/Bosses/")) return;
+        if (!assetPath.Contains("Resources/Monsters/") && !assetPath.Contains("Resources/Quaternius/People/") && !assetPath.Contains("Resources/Quaternius/Bosses/") && !assetPath.Contains("Resources/KenneyChars/")) return;
         var importer = (ModelImporter)assetImporter;
         var clips = importer.defaultClipAnimations;
         foreach (var c in clips)

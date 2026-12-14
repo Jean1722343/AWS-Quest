@@ -17,7 +17,7 @@ public static class Props
         GameObject g;
         if (!prefabs.TryGetValue(path, out g))
         {
-            g = Resources.Load<GameObject>(path.StartsWith("Monsters/") || path.StartsWith("Quaternius/") ? path : "Kenney/" + path);
+            g = Resources.Load<GameObject>(path.StartsWith("Monsters/") || path.StartsWith("Quaternius/") || path.StartsWith("KenneyChars/") ? path : "Kenney/" + path);
             prefabs[path] = g;
         }
         return g;
@@ -167,7 +167,51 @@ public static class Props
         "Doctor_Male_Old", "Kimono_Female", "Wizard", "Witch", "Elf", "Knight_Golden_Female"
     };
 
-    public static bool IsFemale(string model) { return model.Contains("Female") || model == "Witch" || model == "Elf"; }
+    public static bool IsFemale(string model) { return model.Contains("Female") || model == "Witch" || model == "Elf" || model.Contains("feminine"); }
+
+    static readonly string[] SkinsFeminine = { "skin-adventurer", "skin-skater-feminine", "skin-cyborg-feminine", "skin-human-feminine", "skin-survivor-feminine" };
+    static readonly string[] SkinsMasculine = { "skin-skater-masculine", "skin-criminal-masculine", "skin-human-masculine", "skin-survivor-masculine" };
+    static AnimationClip idleClipK, walkClipK;
+
+    static AnimationClip FirstClip(string path)
+    {
+        foreach (var c in Resources.LoadAll<AnimationClip>(path))
+            if (!c.name.StartsWith("__preview")) return c;
+        return null;
+    }
+
+    /// <summary>Aldeano con piel texturizada (Kenney Animated Characters, CC0) y animaciones de reposo y caminar.</summary>
+    public static Rig Textured(Transform parent, int seed, float height)
+    {
+        bool female = (seed & 1) == 0;
+        var go = Spawn("KenneyChars/" + (female ? "character-feminine" : "character-medium"), parent, parent.position, parent.eulerAngles.y, 1f, true);
+        if (go == null) return null;
+        var skins = female ? SkinsFeminine : SkinsMasculine;
+        var tex = Resources.Load<Texture2D>("KenneyChars/" + skins[Mathf.Abs(seed / 2) % skins.Length]);
+        foreach (var r in go.GetComponentsInChildren<Renderer>())
+        {
+            var m = new Material(Mat.Character(Color.white, 0.01f));
+            if (tex != null) m.mainTexture = tex;
+            var mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++) mats[i] = m;
+            r.sharedMaterials = mats;
+            var smr = r as SkinnedMeshRenderer;
+            if (smr != null) smr.updateWhenOffscreen = false;
+        }
+        var b = WorldBounds(go);
+        if (b.size.y > 0.01f) go.transform.localScale *= height / b.size.y;
+        Settle(go, parent.position);
+        go.name = female ? "Aldeana feminine" : "Aldeano";
+        var rig = new Rig { root = go.transform, anim = go.GetComponentInChildren<Animation>() };
+        if (rig.anim == null) rig.anim = go.AddComponent<Animation>();
+        if (idleClipK == null) idleClipK = FirstClip("KenneyChars/idle");
+        if (walkClipK == null) walkClipK = FirstClip("KenneyChars/walk");
+        if (idleClipK != null) { rig.anim.AddClip(idleClipK, "idle"); rig.idleClip = "idle"; rig.anim["idle"].wrapMode = WrapMode.Loop; }
+        if (walkClipK != null) { rig.anim.AddClip(walkClipK, "walk"); rig.walkClip = "walk"; rig.anim["walk"].wrapMode = WrapMode.Loop; }
+        rig.anim.cullingType = AnimationCullingType.BasedOnRenderers;
+        if (rig.idleClip != null) { rig.anim.Play(rig.idleClip); rig.anim[rig.idleClip].time = Random.value * 2f; }
+        return rig;
+    }
 
     /// <summary>Personaje animado de Quaternius, escalado a la altura indicada, con piel y ropa recoloreadas.</summary>
     public static Rig Character(Transform parent, string model, float height, Color skin, Color? clothes)
