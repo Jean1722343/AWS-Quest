@@ -115,7 +115,7 @@ public class Game : MonoBehaviour
         var sun = sunGo.AddComponent<Light>();
         sun.type = LightType.Directional;
         sun.color = new Color(1f, 0.94f, 0.82f);
-        sun.intensity = 1.18f;
+        sun.intensity = 1.05f;
         sun.shadows = LightShadows.Hard;
         sun.shadowStrength = 0.6f;
         sunGo.transform.rotation = Quaternion.Euler(48f, -35f, 0f);

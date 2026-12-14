@@ -730,7 +730,7 @@ public class GameUI : MonoBehaviour
         var target = ControlLayout.Find(tutButton);
         if (target == null || !target.gameObject.activeInHierarchy) { tutHighlight.gameObject.SetActive(false); return; }
         tutHighlight.gameObject.SetActive(true);
-        tutHighlight.position = target.position;
+        tutHighlight.position = target.TransformPoint(target.rect.center);   // centro real del botón (los botones tienen el pivote en una esquina)
         float size = Mathf.Max(target.rect.width, target.rect.height) * target.lossyScale.x / tutHighlight.parent.lossyScale.x;
         float pulse = 1.15f + Mathf.Sin(Time.unscaledTime * 6f) * 0.12f;
         tutHighlight.sizeDelta = Vector2.one * size * pulse;

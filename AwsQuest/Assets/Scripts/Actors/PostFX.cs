@@ -5,8 +5,8 @@ using UnityEngine;
 public class PostFX : MonoBehaviour
 {
     public static bool Enabled = true;
-    public float threshold = 0.86f, intensity = 0.32f, saturation = 1.12f, contrast = 1.05f, vignette = 0.75f;
-    public Color tint = new Color(1.03f, 1f, 0.97f);
+    public float threshold = 0.92f, intensity = 0.2f, saturation = 1.06f, contrast = 1.04f, vignette = 0.6f;
+    public Color tint = new Color(0.98f, 0.99f, 1.01f);
     Material mat;
 
     void Awake()

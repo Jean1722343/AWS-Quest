@@ -91,7 +91,12 @@ public class CameraRig : MonoBehaviour
         yaw = Mathf.LerpAngle(yaw, yawGoal, k);
         pitch = Mathf.Lerp(pitch, pitchGoal, k);
 
-        smoothTarget = Vector3.Lerp(smoothTarget, target.position, 1f - Mathf.Exp(-dt * 10f));
+        // Horizontal ágil; vertical suave y anclada al suelo para que los saltos no sacudan la cámara
+        Vector3 tp = target.position;
+        float groundY = World.Height(tp.x, tp.z);
+        float wantY = tp.y - groundY > 0.6f ? Mathf.Lerp(groundY, tp.y, 0.35f) : tp.y;
+        float sx = 1f - Mathf.Exp(-dt * 10f), sy = 1f - Mathf.Exp(-dt * 4f);
+        smoothTarget = new Vector3(Mathf.Lerp(smoothTarget.x, tp.x, sx), Mathf.Lerp(smoothTarget.y, wantY, sy), Mathf.Lerp(smoothTarget.z, tp.z, sx));
         float dist = distance * (focus != null ? 1.35f : 1f);
         Quaternion rot = Quaternion.Euler(pitch, yaw, 0);
         Vector3 pivot = smoothTarget + Vector3.up * 2f;
