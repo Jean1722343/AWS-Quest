@@ -59,6 +59,7 @@ public static class AwsQuestSetup
         PlayerSettings.allowedAutorotateToLandscapeRight = true;
         var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icon/icon.png");
         if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+        SetAndroidIcons(icon);
         Build(BuildTarget.Android, "Builds/AwsQuest.apk");
     }
 
@@ -123,5 +124,24 @@ public static class AwsQuestSetup
         PlayerPrefs.DeleteAll();
         PlayerPrefs.Save();
         Debug.Log("AWS Quest: progreso borrado.");
+    }
+
+    /// <summary>Ícono de Cody en el lanzador de Android: adaptativo (fondo + Cody), redondo y clásico.</summary>
+    static void SetAndroidIcons(Texture2D icon)
+    {
+        if (icon == null) return;
+        var bg = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icon/icon_bg.png");
+        var fg = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icon/icon_fg.png");
+        var target = NamedBuildTarget.Android;
+        foreach (var kind in PlayerSettings.GetSupportedIconKinds(target))
+        {
+            var icons = PlayerSettings.GetPlatformIcons(target, kind);
+            foreach (var pi in icons)
+            {
+                if (pi.maxLayerCount >= 2 && bg != null && fg != null) pi.SetTextures(bg, fg);
+                else pi.SetTexture(icon);
+            }
+            PlayerSettings.SetPlatformIcons(target, kind, icons);
+        }
     }
 }

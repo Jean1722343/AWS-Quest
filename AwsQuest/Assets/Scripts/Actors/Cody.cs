@@ -181,9 +181,11 @@ public class Cody : MonoBehaviour
         for (int i = 0; i < 4; i++)
         {
             tail[i] = Geo.Pivot(parent, "Tail" + i, offset);
-            float s = 0.62f - i * 0.12f;
-            Geo.Ball(tail[i], new Vector3(0, -0.02f, -0.22f), new Vector3(s, s * 0.8f, s * 1.3f), skin);
-            Geo.ConeObj(tail[i], new Vector3(0, s * 0.3f, -0.2f), new Vector3(0.14f, 0.24f, 0.14f), dark, new Vector3(-120, 0, 0));
+            // Segmentos alargados que se solapan y se afinan: una cola continua, sin bultos
+            float s0 = 0.56f - i * 0.11f;
+            Geo.Caps(tail[i], new Vector3(0, -0.02f, -0.22f), new Vector3(s0, 0.36f, s0 * 0.82f), skin, new Vector3(90, 0, 0));
+            Geo.ConeObj(tail[i], new Vector3(0, s0 * 0.38f, -0.22f), new Vector3(0.1f, 0.18f, 0.1f), dark, new Vector3(-120, 0, 0));
+            if (i == 3) Geo.ConeObj(tail[i], new Vector3(0, -0.02f, -0.62f), new Vector3(0.2f, 0.32f, 0.17f), skin, new Vector3(-90, 0, 0));
             parent = tail[i];
             offset = new Vector3(0, -0.03f, -0.4f + i * 0.04f);
         }
