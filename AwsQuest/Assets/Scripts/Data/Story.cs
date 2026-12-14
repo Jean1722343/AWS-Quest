@@ -156,6 +156,18 @@ public static class Story
         { "Restaura un Snapshot EBS", "El bug te quitó vida. Un Snapshot EBS es una copia de seguridad de un disco: úsalo para restaurarte.", "potion" },
     };
 
+    /// <summary>Pista de cada paso del entrenamiento: aparece si el jugador tarda en completarlo.</summary>
+    public static readonly string[] TutorialHints =
+    {
+        "Pon el dedo en el círculo de abajo a la izquierda y arrástralo hacia donde quieras ir. El rayo de luz dorado marca el sitio.",
+        "Pon un dedo en la parte derecha de la pantalla, donde no hay botones, y deslízalo hacia un lado.",
+        "Es el botón redondo con una flecha hacia arriba, abajo a la derecha (está resaltado con un aro).",
+        "Acércate al muñeco de prácticas y toca la espada tres veces seguidas, sin pausas largas entre golpes.",
+        "Es el botón azul con dos flechas, junto a la espada (está resaltado con un aro).",
+        "Mira hacia el cubo azul y toca tres veces el botón del cubo con el número (está resaltado con un aro).",
+        "Toca el botón verde del frasco con la cruz, a la izquierda de los botones de acción (está resaltado con un aro).",
+    };
+
     // ------------------------------------------------------------------ Personajes
     public static readonly NpcDef[] Npcs =
     {
@@ -165,7 +177,7 @@ public static class Story
             chatter = new[] { "¡Paga solo por lo que usas! Bueno... en mi tienda pagas por lo que compras." } },
         new NpcDef { id = "tess", name = "Tess", title = "Exploradora", pos = new Vector2(16, -112), color = new Color(0.2f, 0.7f, 0.7f), hat = 1,
             chatter = new[] { "Dicen que en el Lago de Datos hay registros de hace mil peticiones." } },
-        new NpcDef { id = "well", name = "Arquitecta Well", title = "Arquitecta de soluciones", pos = new Vector2(-16, -90), color = new Color(0.95f, 0.45f, 0.6f), hat = 2,
+        new NpcDef { id = "well", name = "Arquitecta Well", title = "Arquitecta de soluciones", pos = new Vector2(-13.5f, -98.5f), color = new Color(0.95f, 0.45f, 0.6f), hat = 2,
             chatter = new[] { "Seis pilares: excelencia operativa, seguridad, fiabilidad, eficiencia, costos y sostenibilidad." } },
         new NpcDef { id = "lamby", name = "Lamby", title = "Maga Serverless", pos = new Vector2(-94, -38), color = LambdaColor, hat = 1,
             chatter = new[] { "¿Servidores? ¿Qué servidores? Yo solo escribo funciones." } },
@@ -261,21 +273,21 @@ public static class Story
     // ------------------------------------------------------------------ Enemigos
     public static readonly SpawnDef[] Spawns =
     {
-        new SpawnDef("Objeto Corrupto", EnemyKind.Bug, new Color(0.45f, 0.55f, 0.3f), new Vector2(20, -62), 16, 3, 1),
-        new SpawnDef("Objeto Corrupto", EnemyKind.Bug, new Color(0.45f, 0.55f, 0.3f), new Vector2(-34, -128), 14, 3, 1),
-        new SpawnDef("Slime de Latencia", EnemyKind.Slime, new Color(0.5f, 0.8f, 0.4f), new Vector2(40, -150), 14, 3, 2),
-        new SpawnDef("Proceso Zombi", EnemyKind.Bug, new Color(0.55f, 0.3f, 0.2f), new Vector2(-70, -20), 18, 4, 3),
-        new SpawnDef("Slime de Latencia", EnemyKind.Slime, new Color(0.7f, 0.65f, 0.2f), new Vector2(-130, -60), 18, 4, 4),
-        new SpawnDef("Proceso Zombi", EnemyKind.Bug, new Color(0.55f, 0.3f, 0.2f), new Vector2(-140, 0), 18, 4, 4),
-        new SpawnDef("Consulta Perdida", EnemyKind.Slime, new Color(0.25f, 0.5f, 0.85f), new Vector2(60, 40), 16, 4, 5),
-        new SpawnDef("Dron de Spam", EnemyKind.Drone, new Color(0.65f, 0.65f, 0.75f), new Vector2(150, -20), 16, 4, 6),
-        new SpawnDef("Dron de Spam", EnemyKind.Drone, new Color(0.65f, 0.65f, 0.75f), new Vector2(80, -60), 14, 3, 6),
-        new SpawnDef("Paquete Malformado", EnemyKind.Drone, new Color(0.7f, 0.4f, 0.8f), new Vector2(-60, 100), 16, 4, 7),
-        new SpawnDef("Rocabot", EnemyKind.Rockling, new Color(0.55f, 0.5f, 0.6f), new Vector2(-130, 95), 16, 4, 8),
-        new SpawnDef("Credencial Filtrada", EnemyKind.Wraith, new Color(0.6f, 0.2f, 0.3f), new Vector2(70, 120), 16, 4, 9),
-        new SpawnDef("Credencial Filtrada", EnemyKind.Wraith, new Color(0.6f, 0.2f, 0.3f), new Vector2(130, 90), 14, 3, 10),
-        new SpawnDef("Error 503", EnemyKind.Wraith, new Color(0.35f, 0.1f, 0.4f), new Vector2(-30, 110), 14, 4, 11),
-        new SpawnDef("Bug Crítico", EnemyKind.Bug, new Color(0.7f, 0.1f, 0.15f), new Vector2(30, 112), 14, 4, 12),
+        new SpawnDef("Objeto Corrupto", EnemyKind.Bug, new Color(0.45f, 0.55f, 0.3f), new Vector2(20, -62), 16, 5, 1),
+        new SpawnDef("Objeto Corrupto", EnemyKind.Bug, new Color(0.45f, 0.55f, 0.3f), new Vector2(-34, -128), 14, 5, 1),
+        new SpawnDef("Slime de Latencia", EnemyKind.Slime, new Color(0.5f, 0.8f, 0.4f), new Vector2(40, -150), 14, 5, 2),
+        new SpawnDef("Proceso Zombi", EnemyKind.Bug, new Color(0.55f, 0.3f, 0.2f), new Vector2(-70, -20), 18, 6, 3),
+        new SpawnDef("Slime de Latencia", EnemyKind.Slime, new Color(0.7f, 0.65f, 0.2f), new Vector2(-130, -60), 18, 6, 4),
+        new SpawnDef("Proceso Zombi", EnemyKind.Bug, new Color(0.55f, 0.3f, 0.2f), new Vector2(-140, 0), 18, 6, 4),
+        new SpawnDef("Consulta Perdida", EnemyKind.Slime, new Color(0.25f, 0.5f, 0.85f), new Vector2(60, 40), 16, 6, 5),
+        new SpawnDef("Dron de Spam", EnemyKind.Drone, new Color(0.65f, 0.65f, 0.75f), new Vector2(150, -20), 16, 6, 6),
+        new SpawnDef("Dron de Spam", EnemyKind.Drone, new Color(0.65f, 0.65f, 0.75f), new Vector2(80, -60), 14, 5, 6),
+        new SpawnDef("Paquete Malformado", EnemyKind.Drone, new Color(0.7f, 0.4f, 0.8f), new Vector2(-60, 100), 16, 6, 7),
+        new SpawnDef("Rocabot", EnemyKind.Rockling, new Color(0.55f, 0.5f, 0.6f), new Vector2(-130, 95), 16, 6, 8),
+        new SpawnDef("Credencial Filtrada", EnemyKind.Wraith, new Color(0.6f, 0.2f, 0.3f), new Vector2(70, 120), 16, 6, 9),
+        new SpawnDef("Credencial Filtrada", EnemyKind.Wraith, new Color(0.6f, 0.2f, 0.3f), new Vector2(130, 90), 14, 5, 10),
+        new SpawnDef("Error 503", EnemyKind.Wraith, new Color(0.35f, 0.1f, 0.4f), new Vector2(-30, 110), 14, 6, 11),
+        new SpawnDef("Bug Crítico", EnemyKind.Bug, new Color(0.7f, 0.1f, 0.15f), new Vector2(30, 112), 14, 6, 12),
     };
 
     // ------------------------------------------------------------------ Jefes
