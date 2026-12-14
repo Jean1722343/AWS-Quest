@@ -215,7 +215,19 @@ Flujos principales:
 3. **Multijugador por salas**: al conectarse, el jugador entra en una de cuatro salas (`join`). Cada movimiento (`move`) se reenvía solo a los jugadores de su sala. Cuando alguien entra o sale, la sala recibe `roomcount` y el juego ajusta la dificultad (+35 % por jugador extra).
 4. **Incidente global**: cada enemigo derrotado suma uno a un contador atómico de DynamoDB (`ADD kills :one`); al llegar a 150 todos los conectados reciben `worldwin`.
 
-Costo: todo es bajo demanda; con el tráfico de un hackathon cabe en la capa gratuita o cuesta céntimos.
+### Costo de mantenerlo
+
+No hay servidores encendidos: todo es bajo demanda y solo se paga cuando alguien juega. Estimación con los precios públicos de AWS en us-east-1:
+
+| Concepto | Costo aproximado |
+| --- | --- |
+| Juego publicado sin jugadores (S3) | menos de 0,01 USD al mes |
+| Visitas a la web y descargas del APK (CloudFront) | sin costo hasta unas 20 000 al mes; después, unos 0,004 USD por visita |
+| Jugar a solas (un latido cada 3 s) | prácticamente 0 |
+| Sala con 4 jugadores en movimiento (API Gateway WebSocket + Lambda) | entre 0,25 y 0,50 USD por hora |
+| Ranking (HTTP API + Lambda + DynamoDB) | céntimos al mes |
+
+El multijugador es lo único que escala con el uso: API Gateway cobra cada mensaje y cada posición se reenvía a toda la sala. Por eso el juego envía como mucho 8 posiciones por segundo cuando hay compañía y solo un latido cada 3 segundos cuando no hay nadie más, y la voz solo se transmite si hay alguien al alcance.
 
 ## Despliegue
 
