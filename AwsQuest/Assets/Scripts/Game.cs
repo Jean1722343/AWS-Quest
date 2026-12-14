@@ -80,6 +80,7 @@ public class Game : MonoBehaviour
         player = Player.Create(start);
         player.transform.rotation = Quaternion.Euler(0, 180f, 0);
         if (!string.IsNullOrEmpty(save.playerClass)) player.rig.SetAccent(Story.Class(save.playerClass).color);
+        player.rig.SetArmor(save.armors);
         player.ResetStats();
         cam = CameraRig.Create();
         cam.gameObject.AddComponent<PostFX>();
@@ -933,6 +934,7 @@ public class Game : MonoBehaviour
             if (!string.IsNullOrEmpty(side.armor) && !save.armors.Contains(side.armor))
             {
                 save.armors.Add(side.armor);
+                player.rig.SetArmor(save.armors);
                 var a = Story.Armor(side.armor);
                 ui.BigText("¡Nueva armadura!", a.name + ": " + a.description);
                 player.hp = player.MaxHp;
@@ -1258,6 +1260,7 @@ public class Game : MonoBehaviour
             case "multiaz":
                 if (save.armors.Contains("multiaz")) { Toast("Ya tienes el Amuleto Multi-AZ."); return false; }
                 save.armors.Add("multiaz");
+                player.rig.SetArmor(save.armors);
                 save.multiAzCharged = true;
                 break;
             case "charge":

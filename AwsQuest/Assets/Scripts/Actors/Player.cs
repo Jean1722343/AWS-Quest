@@ -146,6 +146,7 @@ public class Player : MonoBehaviour
     {
         hp = MaxHp;
         cap = MaxCap;
+        if (rig != null) rig.SetArmor(S.armors);
     }
 
     public void Teleport(Vector3 pos)

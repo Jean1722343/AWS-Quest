@@ -200,6 +200,95 @@ public class Cody : MonoBehaviour
         block = new MaterialPropertyBlock();
     }
 
+    // ------------------------------------------------------------------ Armaduras visibles
+
+    readonly System.Collections.Generic.List<GameObject> armorParts = new System.Collections.Generic.List<GameObject>();
+    string armorKey = "";
+    Transform cape;
+
+    /// <summary>Dibuja sobre Cody las armaduras de AWS equipadas.</summary>
+    public void SetArmor(System.Collections.Generic.IList<string> ids)
+    {
+        string key = ids == null ? "" : string.Join(",", System.Linq.Enumerable.ToArray(ids));
+        if (key == armorKey) return;
+        armorKey = key;
+        foreach (var g in armorParts) if (g != null) Destroy(g);
+        armorParts.Clear();
+        cape = null;
+        if (ids == null) return;
+        Material gold = Mat.Character(new Color(1f, 0.8f, 0.3f), 0.012f, new Color(0.3f, 0.2f, 0f));
+        foreach (var id in ids)
+        {
+            var def = Story.Armor(id);
+            if (def == null) continue;
+            Material m = Mat.Character(def.color, 0.015f);
+            Material mDark = Mat.Character(def.color * 0.6f, 0.012f);
+            switch (id)
+            {
+                case "iam":   // casco
+                {
+                    var h = Geo.Pivot(head, "Casco IAM", Vector3.zero);
+                    Geo.Ball(h, new Vector3(0, 0.66f, -0.08f), new Vector3(0.98f, 0.5f, 0.9f), m);
+                    Geo.Box(h, new Vector3(0, 0.52f, 0.12f), new Vector3(1.02f, 0.1f, 0.6f), mDark);
+                    Geo.ConeObj(h, new Vector3(0, 0.95f, -0.1f), new Vector3(0.12f, 0.35f, 0.4f), gold, new Vector3(-20, 0, 0));
+                    armorParts.Add(h.gameObject);
+                    break;
+                }
+                case "vpc":   // peto y hombreras
+                {
+                    var c = Geo.Pivot(body, "Peto VPC", Vector3.zero);
+                    Geo.Box(c, new Vector3(0, 0.95f, 0.42f), new Vector3(0.86f, 0.72f, 0.16f), m, new Vector3(-12, 0, 0));
+                    Geo.Box(c, new Vector3(0, 0.95f, 0.5f), new Vector3(0.36f, 0.36f, 0.05f), gold, new Vector3(-12, 0, 45));
+                    armorParts.Add(c.gameObject);
+                    foreach (var arm in new[] { armL, armR })
+                    {
+                        var pad = Geo.Pivot(arm, "Hombrera", Vector3.zero);
+                        Geo.Ball(pad, new Vector3(arm == armL ? -0.05f : 0.05f, 0.04f, 0), new Vector3(0.42f, 0.3f, 0.42f), m);
+                        armorParts.Add(pad.gameObject);
+                    }
+                    break;
+                }
+                case "waf":   // escudo en el brazo izquierdo
+                {
+                    var sh = Geo.Pivot(armL, "Escudo WAF", new Vector3(-0.22f, -0.42f, 0.12f));
+                    Geo.Cyl(sh, Vector3.zero, new Vector3(0.75f, 0.05f, 0.75f), m, new Vector3(0, 0, 90));
+                    Geo.Cyl(sh, new Vector3(-0.04f, 0, 0), new Vector3(0.5f, 0.05f, 0.5f), Mat.Character(Color.white, 0.01f), new Vector3(0, 0, 90));
+                    Geo.Box(sh, new Vector3(-0.07f, 0, 0), new Vector3(0.04f, 0.32f, 0.1f), m);
+                    Geo.Box(sh, new Vector3(-0.07f, 0, 0), new Vector3(0.04f, 0.1f, 0.32f), m);
+                    armorParts.Add(sh.gameObject);
+                    break;
+                }
+                case "cloudfront":   // botas con alitas
+                    foreach (var leg in new[] { legL, legR })
+                    {
+                        var bt = Geo.Pivot(leg, "Bota", Vector3.zero);
+                        Geo.Ball(bt, new Vector3(0, -0.46f, 0.12f), new Vector3(0.4f, 0.24f, 0.56f), m);
+                        float sx = leg == legL ? -1f : 1f;
+                        Geo.Box(bt, new Vector3(sx * 0.22f, -0.36f, -0.05f), new Vector3(0.04f, 0.18f, 0.3f), Mat.Character(Color.white, 0.01f), new Vector3(20, sx * 25, 0));
+                        armorParts.Add(bt.gameObject);
+                    }
+                    break;
+                case "autoscaling":   // capa
+                {
+                    cape = Geo.Pivot(body, "Capa", new Vector3(0, 1.3f, -0.4f));
+                    Geo.Box(cape, new Vector3(0, -0.55f, -0.05f), new Vector3(0.95f, 1.1f, 0.06f), m);
+                    Geo.Box(cape, new Vector3(0, -1.08f, -0.05f), new Vector3(0.97f, 0.08f, 0.07f), gold);
+                    armorParts.Add(cape.gameObject);
+                    break;
+                }
+                case "multiaz":   // amuleto
+                {
+                    var a = Geo.Pivot(body, "Amuleto", new Vector3(0, 1.18f, 0.52f));
+                    Geo.Ball(a, Vector3.zero, Vector3.one * 0.18f, Mat.Character(def.color, 0.01f, def.color * 0.6f));
+                    Geo.Cyl(a, new Vector3(0, 0.02f, -0.02f), new Vector3(0.26f, 0.02f, 0.26f), gold, new Vector3(90, 0, 0));
+                    armorParts.Add(a.gameObject);
+                    break;
+                }
+            }
+        }
+        renderers = GetComponentsInChildren<Renderer>(true);
+    }
+
     /// <summary>Cambia el color del pañuelo (clase del jugador).</summary>
     public void SetAccent(Color c)
     {
@@ -419,6 +508,7 @@ public class Cody : MonoBehaviour
         float lidAngle = Mathf.Lerp(-10f, 70f, lid);
         eyeLidL.localRotation = Quaternion.Euler(lidAngle, 0, 0);
         eyeLidR.localRotation = Quaternion.Euler(lidAngle, 0, 0);
+        if (cape != null) cape.localRotation = Quaternion.Euler(12f + mv * 30f + Mathf.Sin(t * 3f + walkPhase) * (4f + mv * 8f), 0, 0);
         if (bulb.gameObject.activeSelf) bulb.localScale = Vector3.one * (1f + Mathf.Sin(t * 8f) * 0.08f);
 
         if (flash > 0f)

@@ -1329,6 +1329,8 @@ public class GameUI : MonoBehaviour
         raw.transform.SetParent(frame.transform, false);
         raw.texture = CodyPreview();
         UIFactory.SetAnchors(raw.rectTransform, 0.02f, 0.14f, 0.98f, 0.98f);
+        var pv = GameObject.Find("Cody vista previa");
+        if (pv != null) pv.GetComponent<Cody>().SetArmor(s.armors);
         var cl = Story.Class(s.playerClass);
         Txt(frame.transform, "Cody · Nv " + s.level, 28, TextAnchor.MiddleCenter, Color.white, 0f, 0.07f, 1f, 0.14f, true);
         Txt(frame.transform, cl.name, 22, TextAnchor.MiddleCenter, cl.color + new Color(0.25f, 0.25f, 0.25f), 0f, 0.01f, 1f, 0.07f);
