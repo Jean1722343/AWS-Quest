@@ -963,6 +963,7 @@ public static class World
                 if (flag != null) Props.Settle(flag, Ground(mid) + Vector3.up * 2f);
             }
         }
+        BuildKeep(c, dark, trim);
         // Trono
         var throne = Place("Trono", c + new Vector2(0, 22));
         Solid(Geo.Box(throne, new Vector3(0, 1f, 0), new Vector3(8f, 2f, 5f), dark));
@@ -993,6 +994,145 @@ public static class World
             Solid(Geo.Box(pillar, new Vector3(0, 5f, 0), new Vector3(2f, 10f, 2f), dark));
             Geo.Ball(pillar, new Vector3(0, 10.6f, 0), Vector3.one * 1.2f, Mat.Toon(new Color(1f, 0.2f, 0.2f), 0, new Color(1f, 0.1f, 0.1f)));
         }
+    }
+
+    /// <summary>
+    /// El castillo de Lord Downtime: una torre del homenaje de 60 m con el símbolo de apagado al rojo vivo,
+    /// torres con agujas, un cristal que lanza un haz al cielo, rocas en órbita y una gran puerta de entrada.
+    /// </summary>
+    static void BuildKeep(Vector2 c, Material dark, Material trim)
+    {
+        Material stone = Mat.Toon(new Color(0.2f, 0.18f, 0.25f));
+        Material roof = Mat.Toon(new Color(0.34f, 0.07f, 0.12f));
+        Material glow = Mat.Toon(new Color(1f, 0.22f, 0.18f), 0, new Color(1f, 0.16f, 0.1f));
+        Material lava = Mat.Toon(new Color(1f, 0.45f, 0.12f), 0, new Color(1f, 0.35f, 0.05f));
+
+        var k = Place("Castillo de Lord Downtime", c + new Vector2(0, 36));
+        float baseY = -4f;   // el zócalo se hunde en el terreno para salvar el desnivel
+        // Zócalo escalonado
+        Solid(Geo.Box(k, new Vector3(0, baseY + 5f, 0), new Vector3(66f, 10f, 20f), stone));
+        Geo.Box(k, new Vector3(0, baseY + 10.4f, -0.5f), new Vector3(68f, 0.9f, 21f), dark);
+        // Alas
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Geo.Box(k, new Vector3(s * 17f, 16f, 1f), new Vector3(20f, 20f, 13f), dark);
+            Geo.Box(k, new Vector3(s * 17f, 26.5f, 1f), new Vector3(21f, 1.2f, 14f), stone);
+            for (int m = 0; m < 6; m++) Geo.Box(k, new Vector3(s * (8.5f + m * 3.4f), 28f, -5.4f), new Vector3(1.7f, 2f, 1.4f), stone);   // almenas
+            for (int w = 0; w < 3; w++) Geo.Box(k, new Vector3(s * (11f + w * 5.5f), 17f, -5.6f), new Vector3(1.3f, 6f, 0.3f), glow);       // ventanales
+            // Estandartes
+            Geo.Box(k, new Vector3(s * 13.5f, 13f, -5.75f), new Vector3(3f, 12f, 0.2f), trim);
+            Geo.Box(k, new Vector3(s * 13.5f, 6.4f, -5.75f), new Vector3(1.6f, 1.6f, 0.2f), trim, new Vector3(0, 0, 45f));
+        }
+        // Torre del homenaje
+        Geo.Box(k, new Vector3(0, 24f, 0f), new Vector3(17f, 44f, 15f), dark);
+        Geo.Box(k, new Vector3(0, 46.5f, 0f), new Vector3(19f, 1.5f, 17f), stone);
+        for (int m = -3; m <= 3; m++)
+        {
+            Geo.Box(k, new Vector3(m * 2.9f, 48.4f, -8f), new Vector3(1.6f, 2.4f, 1.3f), stone);
+            Geo.Box(k, new Vector3(m * 2.9f, 48.4f, 8f), new Vector3(1.6f, 2.4f, 1.3f), stone);
+        }
+        Geo.PyramidObj(k, new Vector3(0, 47.2f, 0f), new Vector3(15f, 17f, 13f), roof);
+        Geo.Cyl(k, new Vector3(0, 66f, 0f), new Vector3(0.5f, 4f, 0.5f), stone);
+        // Contrafuertes de la torre
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Geo.Box(k, new Vector3(s * 9.5f, 22f, -6.5f), new Vector3(2.4f, 40f, 2.4f), stone);
+            Geo.PyramidObj(k, new Vector3(s * 9.5f, 42f, -6.5f), new Vector3(3.2f, 6f, 3.2f), roof);
+            Geo.Ball(k, new Vector3(s * 9.5f, 49.2f, -6.5f), Vector3.one * 1.1f, glow);
+        }
+        // Símbolo de apagado gigante en la fachada: anillo abierto por arriba y barra vertical
+        var sym = Geo.Pivot(k, "Símbolo", new Vector3(0, 31f, -7.7f));
+        for (int i = 0; i < 20; i++)
+        {
+            float ang = i * 18f;
+            if (ang < 28f || ang > 332f) continue;
+            float rad = ang * Mathf.Deg2Rad;
+            Geo.Box(sym, new Vector3(Mathf.Sin(rad) * 5f, Mathf.Cos(rad) * 5f, 0), new Vector3(1.75f, 1f, 0.35f), glow, new Vector3(0, 0, -ang));
+        }
+        Geo.Box(sym, new Vector3(0, 3.4f, 0), new Vector3(1.1f, 5.6f, 0.35f), glow);
+        // Gran portón con arco
+        Geo.Box(k, new Vector3(0, 8.5f, -7.7f), new Vector3(7f, 13f, 0.5f), Mat.Toon(new Color(0.07f, 0.05f, 0.08f)));
+        Geo.Box(k, new Vector3(0, 15.6f, -7.9f), new Vector3(9f, 1.4f, 0.9f), stone);
+        for (int s = -1; s <= 1; s += 2) Geo.Box(k, new Vector3(s * 4.2f, 8.6f, -7.9f), new Vector3(1.4f, 13.4f, 0.9f), stone);
+        for (int b = -2; b <= 2; b++) Geo.Box(k, new Vector3(b * 1.3f, 8.5f, -8.0f), new Vector3(0.22f, 13f, 0.2f), lava);
+        // Torres redondas con aguja
+        float[] tx = { -16f, 16f, -30f, 30f };
+        float[] th = { 36f, 36f, 26f, 26f };
+        float[] tr = { 8.5f, 8.5f, 7f, 7f };
+        for (int i = 0; i < 4; i++)
+        {
+            float z = i < 2 ? -3.5f : -1f;
+            Solid(Geo.Cyl(k, new Vector3(tx[i], th[i] / 2f, z), new Vector3(tr[i], th[i] / 2f, tr[i]), dark));
+            Geo.Cyl(k, new Vector3(tx[i], th[i] + 0.6f, z), new Vector3(tr[i] + 1.6f, 0.9f, tr[i] + 1.6f), stone);
+            Geo.ConeObj(k, new Vector3(tx[i], th[i] + 1.4f, z), new Vector3(tr[i] + 1f, tr[i] * 1.9f, tr[i] + 1f), roof);
+            Geo.Ball(k, new Vector3(tx[i], th[i] + 1.4f + tr[i] * 1.9f + 0.5f, z), Vector3.one * 1.2f, glow);
+            for (int w = 0; w < 3; w++) Geo.Box(k, new Vector3(tx[i], th[i] * (0.35f + w * 0.22f), z - tr[i] / 2f - 0.05f), new Vector3(0.9f, 3f, 0.3f), glow);
+            Geo.Box(k, new Vector3(tx[i], th[i] * 0.5f, z - tr[i] / 2f - 0.2f), new Vector3(0.01f, 0.01f, 0.01f), stone);
+        }
+        // Escalinata hasta el portón
+        for (int st = 0; st < 6; st++)
+            Solid(Geo.Box(k, new Vector3(0, baseY + 9.6f - st * 1.05f, -10.6f - st * 1.25f), new Vector3(12f - st * 0.2f, 1.1f, 1.4f), stone));
+
+        // Piezas con movimiento: cristal, haz al cielo, anillos y rocas en órbita
+        var live = Place("Corona del castillo", c + new Vector2(0, 36), 0f, Root);
+        var crystal = Geo.Pivot(live, "Cristal", new Vector3(0, 74f, 0));
+        Geo.PyramidObj(crystal, Vector3.zero, new Vector3(4f, 5.5f, 4f), glow);
+        Geo.PyramidObj(crystal, Vector3.zero, new Vector3(4f, 5.5f, 4f), glow, new Vector3(180f, 0, 0));
+        crystal.gameObject.AddComponent<Spinner>().speed = new Vector3(0, 60f, 0);
+        VFX.Glow(live, new Color(1f, 0.2f, 0.15f, 0.6f), 26f, new Vector3(0, 74f, 0));
+        var beam = Geo.Cyl(live, new Vector3(0, 150f, 0), new Vector3(1.6f, 75f, 1.6f), Mat.FXInstance(new Color(1f, 0.2f, 0.2f, 0.4f), Mat.Solid));
+        beam.AddComponent<Pulse>();
+        for (int r = 0; r < 2; r++)
+        {
+            var ring = Geo.Pivot(live, "Anillo", new Vector3(0, 70f + r * 9f, 0));
+            int n = 16;
+            float rr = 9f + r * 5f;
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * Mathf.PI * 2f / n;
+                Geo.Box(ring, new Vector3(Mathf.Sin(a) * rr, 0, Mathf.Cos(a) * rr), new Vector3(rr * 0.3f, 0.5f, 0.5f), glow, new Vector3(0, a * Mathf.Rad2Deg, 0));
+            }
+            ring.localRotation = Quaternion.Euler(r == 0 ? 14f : -18f, 0, r == 0 ? 6f : -10f);
+            ring.gameObject.AddComponent<Spinner>().speed = new Vector3(0, r == 0 ? 26f : -18f, 0);
+        }
+        var orbit = Geo.Pivot(live, "Rocas", new Vector3(0, 52f, 0));
+        for (int i = 0; i < 9; i++)
+        {
+            float a = i * 40f * Mathf.Deg2Rad;
+            float rr = 26f + (i % 3) * 7f;
+            var rock = Geo.Pivot(orbit, "Roca", new Vector3(Mathf.Sin(a) * rr, (i % 4) * 5f - 6f, Mathf.Cos(a) * rr));
+            Geo.PyramidObj(rock, Vector3.zero, new Vector3(3f, 2.4f + (i % 2), 3f), stone);
+            Geo.PyramidObj(rock, Vector3.zero, new Vector3(3f, 4f + (i % 3), 3f), stone, new Vector3(180f, 0, 0));
+            if (i % 3 == 0) Geo.Ball(rock, new Vector3(0, 0.2f, 0), Vector3.one * 1f, glow);
+            rock.gameObject.AddComponent<Bobber>().amplitude = 1.2f;
+        }
+        orbit.gameObject.AddComponent<Spinner>().speed = new Vector3(0, 5f, 0);
+
+        // Entrada monumental: dos torres con arco sobre la barrera y braseros hasta el patio
+        for (int s = -1; s <= 1; s += 2)
+        {
+            var gt = Place("Torre de la puerta", Story.GatePos + new Vector2(s * 13.5f, 2));
+            Solid(Geo.Box(gt, new Vector3(0, 11f, 0), new Vector3(6f, 22f, 6f), dark));
+            Geo.Box(gt, new Vector3(0, 22.4f, 0), new Vector3(7.4f, 1.2f, 7.4f), stone);
+            Geo.PyramidObj(gt, new Vector3(0, 23f, 0), new Vector3(7f, 9f, 7f), roof);
+            Geo.Ball(gt, new Vector3(0, 32.6f, 0), Vector3.one * 1.3f, glow);
+            Geo.Box(gt, new Vector3(0, 12f, -3.1f), new Vector3(2.4f, 11f, 0.2f), trim);
+            Geo.Box(gt, new Vector3(0, 16f, -3.2f), new Vector3(0.9f, 3f, 0.2f), glow);
+        }
+        var arch = Place("Arco de la puerta", Story.GatePos + new Vector2(0, 2));
+        Geo.Box(arch, new Vector3(0, 13.2f, 0), new Vector3(22f, 3.2f, 3.4f), dark);
+        Geo.Box(arch, new Vector3(0, 15.2f, 0), new Vector3(24f, 1f, 4.2f), stone);
+        for (int m = -4; m <= 4; m++) Geo.Box(arch, new Vector3(m * 2.6f, 16.6f, 0), new Vector3(1.5f, 1.8f, 1.5f), stone);
+        for (int m = -3; m <= 3; m++) Geo.PyramidObj(arch, new Vector3(m * 2.8f, 11.6f, 0), new Vector3(0.9f, 2.2f, 0.9f), stone, new Vector3(180f, 0, 0));   // rastrillo
+        Geo.Ball(arch, new Vector3(0, 14f, -1.9f), new Vector3(2.4f, 2.4f, 0.6f), glow);
+        for (int i = 0; i < 4; i++)
+            for (int s = -1; s <= 1; s += 2)
+            {
+                var br = Place("Brasero", c + new Vector2(s * 24f, -16f + i * 11f));
+                Geo.Box(br, new Vector3(0, 2.5f, 0), new Vector3(1.3f, 5f, 1.3f), stone);
+                Geo.Box(br, new Vector3(0, 5.2f, 0), new Vector3(2f, 0.5f, 2f), dark);
+                Geo.Ball(br, new Vector3(0, 6.1f, 0), Vector3.one * 1.5f, lava);
+            }
     }
 
     // ------------------------------------------------------------------ Naturaleza

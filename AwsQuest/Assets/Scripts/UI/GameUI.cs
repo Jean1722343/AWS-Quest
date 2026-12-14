@@ -865,29 +865,89 @@ public class GameUI : MonoBehaviour
 
     // ================================================================== Diálogos
 
+    RectTransform dialogPanel, dialogArrow, dialogRingRect;
+    Image dialogRing, dialogTop;
+    Text dialogInitial, dialogProgress;
+    readonly RectTransform[] dialogBars = new RectTransform[5];
+    float dialogOpenT;
+
     void BuildDialogue()
     {
-        var catcher = UIFactory.Box(dialogCanvas.transform, "Dialogue", new Color(0, 0, 0, 0.25f));
+        var catcher = UIFactory.Box(dialogCanvas.transform, "Dialogue", new Color(0, 0, 0, 0.2f));
         UIFactory.Stretch(catcher.rectTransform);
         var btn = catcher.gameObject.AddComponent<Button>();
         btn.transition = Selectable.Transition.None;
         btn.onClick.AddListener(NextLine);
         dialogRoot = catcher.gameObject;
 
-        var panel = UIFactory.Area(dialogRoot.transform, "Panel", new Color(0.05f, 0.07f, 0.12f, 0.9f), 0.1f, 0.03f, 0.9f, 0.33f);
+        // Sombra y panel
+        var shadow = UIFactory.Area(dialogRoot.transform, "Sombra", new Color(0, 0, 0, 0.35f), 0.093f, 0.022f, 0.917f, 0.3f);
+        shadow.sprite = Icons.Rounded;
+        shadow.type = Image.Type.Sliced;
+        shadow.raycastTarget = false;
+        var panel = UIFactory.Area(dialogRoot.transform, "Panel", new Color(0.035f, 0.05f, 0.1f, 0.95f), 0.09f, 0.035f, 0.91f, 0.31f);
         panel.sprite = Icons.Rounded;
         panel.type = Image.Type.Sliced;
-        var top = UIFactory.Area(panel.transform, "TopLine", Gold, 0.02f, 0.975f, 0.98f, 0.99f);
-        top.raycastTarget = false;
-        dialogTag = UIFactory.Area(panel.transform, "NameTag", Story.AwsOrange, 0.02f, 0.78f, 0.4f, 0.97f);
+        dialogPanel = panel.rectTransform;
+        dialogPanel.pivot = new Vector2(0.5f, 0f);
+        var border = panel.gameObject.AddComponent<Outline>();
+        border.effectColor = new Color(1f, 1f, 1f, 0.14f);
+        border.effectDistance = new Vector2(2, -2);
+        var sheen = UIFactory.Area(panel.transform, "Brillo", new Color(1f, 1f, 1f, 0.04f), 0.006f, 0.52f, 0.994f, 0.96f);
+        sheen.sprite = Icons.Rounded;
+        sheen.type = Image.Type.Sliced;
+        sheen.raycastTarget = false;
+        dialogTop = UIFactory.Area(panel.transform, "Acento", Gold, 0.012f, 0.968f, 0.988f, 0.99f);
+        dialogTop.raycastTarget = false;
+
+        // Retrato: anillo del color de quien habla con su inicial
+        dialogRing = UIFactory.Box(panel.transform, "Retrato", Gold);
+        dialogRing.sprite = UIFactory.Circle;
+        dialogRing.raycastTarget = false;
+        UIFactory.Place(dialogRing.rectTransform, new Vector2(0f, 0.5f), new Vector2(148, 4), new Vector2(210, 210));
+        dialogRing.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        dialogRingRect = dialogRing.rectTransform;
+        var inner = UIFactory.Box(dialogRing.transform, "Fondo", new Color(0.06f, 0.09f, 0.17f, 1f));
+        inner.sprite = UIFactory.Circle;
+        inner.raycastTarget = false;
+        UIFactory.Place(inner.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(186, 186));
+        inner.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        dialogInitial = UIFactory.Label(inner.transform, "", 112, TextAnchor.MiddleCenter, Color.white);
+        dialogInitial.fontStyle = FontStyle.Bold;
+
+        // Etiqueta con el nombre, montada sobre el borde, con barras de voz
+        dialogTag = UIFactory.Box(panel.transform, "NameTag", Story.AwsOrange);
         dialogTag.sprite = Icons.Rounded;
         dialogTag.type = Image.Type.Sliced;
-        dialogName = Txt(dialogTag.transform, "", 34, TextAnchor.MiddleCenter, Color.white, 0.02f, 0, 0.98f, 1, true);
-        dialogText = Txt(panel.transform, "", 38, TextAnchor.UpperLeft, Color.white, 0.03f, 0.14f, 0.97f, 0.74f);
+        dialogTag.raycastTarget = false;
+        UIFactory.Place(dialogTag.rectTransform, new Vector2(0f, 1f), new Vector2(278, 2), new Vector2(580, 68));
+        dialogTag.rectTransform.pivot = new Vector2(0f, 0.5f);
+        dialogTag.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -4);
+        dialogName = Txt(dialogTag.transform, "", 32, TextAnchor.MiddleLeft, Color.white, 0.05f, 0, 0.82f, 1, true);
+        for (int i = 0; i < dialogBars.Length; i++)
+        {
+            var bar = UIFactory.Box(dialogTag.transform, "Voz", new Color(1f, 1f, 1f, 0.92f));
+            bar.raycastTarget = false;
+            UIFactory.Place(bar.rectTransform, new Vector2(1f, 0.5f), new Vector2(-26 - i * 13, 0), new Vector2(7, 10));
+            bar.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            dialogBars[i] = bar.rectTransform;
+        }
+
+        dialogText = Txt(panel.transform, "", 36, TextAnchor.UpperLeft, Color.white, 0.168f, 0.2f, 0.975f, 0.8f);
         dialogText.resizeTextMinSize = 22;
-        Txt(panel.transform, "Toca para continuar >", 22, TextAnchor.MiddleRight, new Color(1, 1, 1, 0.55f), 0.5f, 0.02f, 0.97f, 0.13f);
-        var skip = UIFactory.Btn(dialogRoot.transform, "Saltar", 26, new Color(0.25f, 0.28f, 0.38f, 0.9f), SkipDialogue, out dialogName2);
-        UIFactory.Place(skip.image.rectTransform, new Vector2(0.9f, 0.33f), new Vector2(0, 16), new Vector2(150, 56));
+        dialogText.lineSpacing = 1.08f;
+        dialogProgress = Txt(panel.transform, "", 20, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.5f), 0.168f, 0.04f, 0.4f, 0.17f, true);
+        Txt(panel.transform, "Toca para continuar", 21, TextAnchor.MiddleRight, new Color(1, 1, 1, 0.55f), 0.6f, 0.04f, 0.945f, 0.17f);
+        var arrow = UIFactory.Box(panel.transform, "Flecha", Gold);
+        arrow.sprite = Icons.Get("arrow");
+        arrow.raycastTarget = false;
+        UIFactory.Place(arrow.rectTransform, new Vector2(1f, 0f), new Vector2(-40, 32), new Vector2(28, 28));
+        arrow.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        arrow.rectTransform.localRotation = Quaternion.Euler(0, 0, 180f);
+        dialogArrow = arrow.rectTransform;
+
+        var skip = UIFactory.Btn(dialogRoot.transform, "Saltar", 24, new Color(0.2f, 0.23f, 0.33f, 0.92f), SkipDialogue, out dialogName2);
+        UIFactory.Place(skip.image.rectTransform, new Vector2(0.91f, 0.31f), new Vector2(0, 14), new Vector2(150, 52));
         skip.image.rectTransform.pivot = new Vector2(1, 0);
         dialogRoot.SetActive(false);
     }
@@ -936,7 +996,16 @@ public class GameUI : MonoBehaviour
             c = Cody.Skin;
         }
         dialogName.text = who;
-        dialogTag.color = new Color(c.r * 0.85f, c.g * 0.85f, c.b * 0.85f, 1f);
+        // Color de quien habla: ni tan oscuro que no se vea ni tan claro que tape el texto blanco
+        float lum = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+        Color tone = lum < 0.25f ? Color.Lerp(c, Color.white, 0.3f) : lum > 0.7f ? c * 0.7f : c * 0.9f;
+        tone.a = 1f;
+        dialogTag.color = tone;
+        dialogTop.color = Color.Lerp(tone, Color.white, 0.25f);
+        dialogRing.color = Color.Lerp(tone, Color.white, 0.2f);
+        dialogInitial.text = string.IsNullOrEmpty(who) ? "" : who.Substring(0, 1).ToUpper();
+        dialogProgress.text = (lineIndex + 1) + " / " + lines.Length;
+        if (lineIndex == 0) dialogOpenT = 0f;
         typeT = 0f;
         currentLine = line;
         dialogText.text = "";
@@ -980,6 +1049,22 @@ public class GameUI : MonoBehaviour
             float end = lineStarts[lineIndex + 1];
             if (AudioFx.VoiceTime >= end - 0.05f && lineIndex + 1 < lines.Length) AudioFx.PauseVoice(true);
         }
+        // Entrada con rebote, barras de voz al hablar y flecha que invita a continuar
+        dialogOpenT = Mathf.Min(1f, dialogOpenT + Time.unscaledDeltaTime * 5f);
+        float eo = 1f - Mathf.Pow(1f - dialogOpenT, 3f);
+        dialogPanel.localScale = new Vector3(0.95f + 0.05f * eo, 0.7f + 0.3f * eo, 1f);
+        bool typing = dialogText.text.Length < currentLine.Length;
+        bool talking = typing || (voiced && AudioFx.VoicePlaying && !AudioFx.VoicePaused);
+        float ut = Time.unscaledTime;
+        for (int i = 0; i < dialogBars.Length; i++)
+        {
+            float hBar = talking ? 12f + 34f * Mathf.Abs(Mathf.Sin(ut * (7f + i * 1.3f) + i * 1.7f)) : 8f;
+            var sd = dialogBars[i].sizeDelta;
+            dialogBars[i].sizeDelta = new Vector2(7f, Mathf.Lerp(sd.y, hBar, Time.unscaledDeltaTime * 18f));
+        }
+        dialogRingRect.localScale = Vector3.one * (talking ? 1f + 0.025f * Mathf.Sin(ut * 9f) : 1f);
+        dialogArrow.gameObject.SetActive(!typing);
+        dialogArrow.anchoredPosition = new Vector2(-40f, 32f + Mathf.Sin(ut * 6f) * 6f);
         if (dialogText.text.Length >= currentLine.Length) return;
         typeT += Time.unscaledDeltaTime * 55f;
         int n = Mathf.Min(currentLine.Length, Mathf.FloorToInt(typeT));
@@ -1187,18 +1272,92 @@ public class GameUI : MonoBehaviour
         AddButton(c, "Continuar", Story.AwsOrange, 0.52f, 0f, 0.8f, 0.11f, () => { CloseModal(); if (done != null) done(); });
     }
 
-    public void ShowDiagram(DiagramDef d, Action done)
+    /// <summary>
+    /// Lección interactiva de un servicio: el diagrama se revela flecha a flecha con los datos en movimiento
+    /// y una explicación por paso; al final hay una pregunta que se responde tocando el diagrama.
+    /// </summary>
+    public void ShowLesson(int service, Action done, string endLabel = "Ir a la Prueba de Certificación")
     {
         if (Autopilot) { if (done != null) done(); return; }
-        var c = OpenModal(d.title, 1600, 900, false);
+        var lesson = Lessons.All[service];
+        var d = Story.ServiceDiagrams[service];
+        var c = OpenModal("Cómo funciona " + d.title, 1700, 980, false);
         var area = UIFactory.Box(c, "Area", new Color(0.03f, 0.05f, 0.09f, 0.9f));
         area.rectTransform.anchorMin = area.rectTransform.anchorMax = new Vector2(0.5f, 1f);
         area.rectTransform.pivot = new Vector2(0.5f, 1f);
         area.rectTransform.anchoredPosition = Vector2.zero;
-        area.rectTransform.sizeDelta = new Vector2(1500, 520);
-        DiagramUI.Draw(area.rectTransform, d, 1500, 520);
-        Txt(c, d.caption, 30, TextAnchor.MiddleCenter, Color.white, 0.03f, 0.13f, 0.97f, 0.32f);
-        AddButton(c, "Continuar", Story.AwsOrange, 0.38f, 0f, 0.62f, 0.12f, () => { CloseModal(); if (done != null) done(); });
+        area.rectTransform.sizeDelta = new Vector2(1580, 600);
+        DiagramUI.Draw(area.rectTransform, d, 1580, 600);
+        var parts = area.GetComponent<DiagramParts>();
+        var flow = area.GetComponent<DiagramFlow>();
+
+        var stepLabel = Txt(c, "", 22, TextAnchor.MiddleLeft, Gold, 0.03f, 0.25f, 0.6f, 0.3f, true);
+        var text = Txt(c, "", 28, TextAnchor.UpperLeft, Color.white, 0.03f, 0.12f, 0.97f, 0.25f);
+        text.resizeTextForBestFit = true; text.resizeTextMinSize = 18; text.resizeTextMaxSize = 28;
+        int total = parts.edges.Count + 2;   // visión general + un paso por flecha + pregunta
+        int step = 0;
+        bool solved = false;
+        Button prev = null, next = null;
+        Action refresh = null;
+        refresh = () =>
+        {
+            bool question = step == total - 1;
+            parts.Reveal(question ? parts.edges.Count - 1 : step - 1);
+            flow.Focus = question ? -1 : step == 0 ? -2 : step - 1;
+            stepLabel.text = question ? "PONTE A PRUEBA" : step == 0 ? "VISIÓN GENERAL" : "PASO " + step + " DE " + parts.edges.Count;
+            if (!question) text.text = step == 0 ? lesson.intro : lesson.steps[Mathf.Min(step - 1, lesson.steps.Length - 1)];
+            else if (!solved) text.text = lesson.question;
+            prev.gameObject.SetActive(step > 0 && !solved);
+            next.gameObject.SetActive(!question || solved);
+            next.GetComponentInChildren<Text>().text = solved ? endLabel : step == total - 2 ? "Ponte a prueba" : "Siguiente paso";
+            parts.onNode = !question || solved ? null : (Action<int>)(i =>
+            {
+                if (i == lesson.answer)
+                {
+                    solved = true;
+                    AudioFx.Correct();
+                    text.text = "<color=#7CFFA0>¡Correcto!</color> " + lesson.why;
+                    var ok = UIFactory.Box(area.transform, "Acierto", new Color(0.3f, 1f, 0.5f, 0.9f));
+                    ok.sprite = Icons.Get("ring");
+                    ok.raycastTarget = false;
+                    ok.rectTransform.anchorMin = ok.rectTransform.anchorMax = Vector2.zero;
+                    ok.rectTransform.anchoredPosition = parts.positions[i] + new Vector2(0, 12f);
+                    ok.rectTransform.sizeDelta = new Vector2(150, 150);
+                    ok.gameObject.AddComponent<MapPulse>();
+                    refresh();
+                }
+                else
+                {
+                    AudioFx.Wrong();
+                    text.text = "<color=#FF9A7A>Casi.</color> Ese es «" + d.nodes[i].Replace("\n", " ") + "». " + lesson.question;
+                }
+            });
+        };
+        text.supportRichText = true;
+        prev = AddButton(c, "Paso anterior", new Color(0.3f, 0.32f, 0.42f), 0.1f, 0f, 0.36f, 0.11f, () => { step = Mathf.Max(0, step - 1); AudioFx.Click(); refresh(); }, 28);
+        next = AddButton(c, "Siguiente paso", Story.AwsOrange, 0.5f, 0f, 0.9f, 0.11f, () =>
+        {
+            if (solved) { CloseModal(); if (done != null) done(); return; }
+            step = Mathf.Min(total - 1, step + 1);
+            AudioFx.Play("idea", 0.4f);
+            refresh();
+        }, 28);
+        refresh();
+    }
+
+    public void ShowDiagram(DiagramDef d, Action done)
+    {
+        if (Autopilot) { if (done != null) done(); return; }
+        var c = OpenModal(d.title, 1700, 980, false);
+        var area = UIFactory.Box(c, "Area", new Color(0.03f, 0.05f, 0.09f, 0.9f));
+        area.rectTransform.anchorMin = area.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+        area.rectTransform.pivot = new Vector2(0.5f, 1f);
+        area.rectTransform.anchoredPosition = Vector2.zero;
+        area.rectTransform.sizeDelta = new Vector2(1580, 620);
+        DiagramUI.Draw(area.rectTransform, d, 1580, 620);
+        var cap = Txt(c, d.caption, 28, TextAnchor.MiddleCenter, Color.white, 0.03f, 0.12f, 0.97f, 0.25f);
+        cap.resizeTextForBestFit = true; cap.resizeTextMinSize = 18; cap.resizeTextMaxSize = 28;
+        AddButton(c, "Continuar", Story.AwsOrange, 0.38f, 0f, 0.62f, 0.1f, () => { CloseModal(); if (done != null) done(); });
     }
 
     // ------------------------------------------------------------------ Examen
@@ -1316,9 +1475,9 @@ public class GameUI : MonoBehaviour
 
     // ------------------------------------------------------------------ Menú principal
 
-    static readonly string[] Tabs = { "Misiones", "Mapa", "Equipo", "Hechizos", "Códex", "Ranking", "Ajustes", "Taller" };
+    static readonly string[] Tabs = { "Misiones", "Mapa", "Equipo", "Hechizos", "Códex", "Ranking", "Ajustes", "Taller", "Biblioteca" };
 
-    static readonly string[] TabIcons = { "diamond", "map", "attack", "lambda", "dynamo", "ranking", "ec2", "api" };
+    static readonly string[] TabIcons = { "diamond", "map", "attack", "lambda", "dynamo", "ranking", "ec2", "api", "logs" };
 
     /// <summary>Menú principal a pantalla completa: barra lateral con iconos y contenido en tarjetas.</summary>
     public void OpenMenu(int tab)
@@ -1339,10 +1498,10 @@ public class GameUI : MonoBehaviour
         {
             int idx = i;
             bool on = i == tab;
-            float y = 0.92f - i * 0.115f;
+            float y = 0.94f - i * 0.104f;
             var holder = UIFactory.Rect(side.transform, "Pestaña");
-            UIFactory.SetAnchors(holder, 0.08f, y - 0.1f, 0.92f, y + 0.01f);
-            var circle = IconButton(holder, TabIcons[i], new Vector2(0.5f, 0.62f), new Vector2(0, 0), 78,
+            UIFactory.SetAnchors(holder, 0.08f, y - 0.094f, 0.92f, y + 0.008f);
+            var circle = IconButton(holder, TabIcons[i], new Vector2(0.5f, 0.62f), new Vector2(0, 0), 68,
                                     on ? new Color(1f, 0.62f, 0.1f, 0.95f) : new Color(1f, 1f, 1f, 0.1f), () => OpenMenu(idx));
             circle.GetComponent<RectTransform>().pivot = new Vector2(0.5f, 0.5f);
             if (on) circle.AddComponent<Outline>().effectColor = new Color(1f, 0.9f, 0.6f, 0.9f);
@@ -1376,8 +1535,161 @@ public class GameUI : MonoBehaviour
                 LeaderboardUI.Build(lb, this);
                 break;
             case 7: WorkshopTab(body); break;
+            case 8: LibraryTab(body); break;
             default: SettingsTab(body); break;
         }
+    }
+
+    // ------------------------------------------------------------------ Biblioteca de Nubaria
+
+    int libSel = -1;      // −1: «Así se hizo este juego»
+    int libTopic;
+
+    const string LibHead = "<b><color=#FFC766>", LibEnd = "</color></b>\n";
+
+    /// <summary>Biblioteca: fichas de estudio de cada servicio, con animación, repaso y cómo está hecho el juego.</summary>
+    void LibraryTab(RectTransform body)
+    {
+        var s = game.save;
+        int studied = Library.CountStudied(s);
+        Txt(body, "Fichas estudiadas  " + studied + "/" + Library.All.Length, 22, TextAnchor.MiddleLeft, Gold, 0f, 0.955f, 0.3f, 1f, true);
+        UIFactory.Area(body, "Progreso", new Color(1, 1, 1, 0.12f), 0f, 0.935f, 0.3f, 0.947f);
+        UIFactory.Area(body, "Avance", new Color(0.35f, 0.9f, 0.5f), 0f, 0.935f, 0.3f * studied / Library.All.Length, 0.947f);
+
+        var rows = ScrollList(body, 0f, 0f, 0.3f, 0.925f, Library.All.Length + 1, 92);
+        for (int i = -1; i < Library.All.Length; i++)
+        {
+            int idx = i;
+            bool on = i == libSel;
+            Color col = i < 0 ? Story.AwsOrange : Library.All[i].color;
+            var r = Row(rows, i + 1, 92, on ? new Color(col.r, col.g, col.b, 0.35f) : new Color(1, 1, 1, 0.03f));
+            if (on) r.GetComponent<Outline>().effectColor = new Color(1f, 0.85f, 0.5f, 0.9f);
+            r.GetComponent<Image>().raycastTarget = true;
+            var b = r.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(() => { libSel = idx; AudioFx.Click(); OpenMenu(8); });
+            IconTile(r, i < 0 ? "api" : Library.All[i].icon, col, 0.03f, 0.12f, 0.24f, 0.88f);
+            Txt(r, i < 0 ? "Así se hizo este juego" : Library.All[i].name, 23, TextAnchor.MiddleLeft, Color.white, 0.27f, 0.45f, 0.9f, 0.92f, true);
+            Txt(r, i < 0 ? "Arquitectura real en AWS" : Library.All[i].category, 17, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.65f), 0.27f, 0.1f, 0.9f, 0.45f);
+            if (i >= 0 && Library.Studied(s, i))
+            {
+                var ok = UIFactory.Box(r, "Hecho", new Color(0.35f, 0.9f, 0.5f));
+                ok.sprite = UIFactory.Circle;
+                ok.raycastTarget = false;
+                UIFactory.Place(ok.rectTransform, new Vector2(1f, 0.5f), new Vector2(-16, 0), new Vector2(20, 20));
+            }
+        }
+        // Mantener a la vista la ficha elegida
+        float overflow = (Library.All.Length + 1) * 92f - 0.925f * 875f;
+        if (overflow > 0f) rows.anchoredPosition = new Vector2(0, Mathf.Clamp((libSel + 1) * 92f - 280f, 0f, overflow));
+
+        var panel = UIFactory.Area(body, "Ficha", new Color(1, 1, 1, 0.05f), 0.32f, 0f, 1f, 1f);
+        panel.sprite = Icons.Rounded;
+        panel.type = Image.Type.Sliced;
+        var p = panel.rectTransform;
+        if (libSel < 0) { MakingOf(p); return; }
+
+        var e = Library.All[libSel];
+        IconTile(p, e.icon, e.color, 0.02f, 0.85f, 0.12f, 0.98f);
+        Txt(p, e.name, 42, TextAnchor.MiddleLeft, Color.white, 0.14f, 0.905f, 0.98f, 0.99f, true);
+        Chip(p, e.category, new Color(e.color.r * 0.75f, e.color.g * 0.75f, e.color.b * 0.75f), 0.14f, 0.85f, 0.38f, 0.9f);
+        if (Library.Studied(s, libSel)) Chip(p, "Estudiada", new Color(0.2f, 0.55f, 0.32f), 0.4f, 0.85f, 0.56f, 0.9f);
+
+        string left = LibHead + "Qué es" + LibEnd + e.what + "\n\n" + LibHead + "Para qué sirve" + LibEnd + e.use + "\n\n" +
+                      LibHead + "Ejemplo" + LibEnd + e.example + "\n\n" + LibHead + "Cómo se cobra" + LibEnd + e.billing;
+        string right = LibHead + "Conceptos clave" + LibEnd;
+        foreach (var k in e.keys) right += "•  " + k + "\n";
+        right += "\n" + LibHead + "Consejo de examen" + LibEnd + e.exam;
+        var lt = Txt(p, left, 22, TextAnchor.UpperLeft, new Color(0.92f, 0.95f, 1f), 0.025f, 0.17f, 0.485f, 0.82f);
+        var rt = Txt(p, right, 22, TextAnchor.UpperLeft, new Color(0.92f, 0.95f, 1f), 0.515f, 0.17f, 0.975f, 0.82f);
+        lt.supportRichText = rt.supportRichText = true;
+        lt.resizeTextMinSize = rt.resizeTextMinSize = 13;
+        UIFactory.Area(p, "Separador", new Color(1, 1, 1, 0.1f), 0.499f, 0.19f, 0.501f, 0.8f);
+
+        int entry = libSel;
+        if (e.lesson >= 0)
+            AddButton(p, "Ver cómo funciona (animación)", new Color(0.22f, 0.4f, 0.7f), 0.025f, 0.025f, 0.485f, 0.14f, () =>
+                ShowLesson(e.lesson, () => OpenMenu(8), "Volver a la Biblioteca"), 24);
+        AddButton(p, Library.Studied(s, libSel) ? "Repasar otra vez" : "Ponte a prueba: verdadero o falso", Story.AwsOrange,
+                  e.lesson >= 0 ? 0.515f : 0.25f, 0.025f, e.lesson >= 0 ? 0.975f : 0.75f, 0.14f, () => LibraryQuiz(entry, 0, 0), 24);
+    }
+
+    /// <summary>«Así se hizo este juego»: temas con su diagrama animado.</summary>
+    void MakingOf(RectTransform p)
+    {
+        libTopic = Mathf.Clamp(libTopic, 0, Library.Making.Length - 1);
+        for (int i = 0; i < Library.Making.Length; i++)
+        {
+            int idx = i;
+            float x0 = 0.02f + i * 0.193f;
+            var b = AddButton(p, Library.Making[i].name, i == libTopic ? Story.AwsOrange : new Color(0.22f, 0.28f, 0.45f), x0, 0.9f, x0 + 0.183f, 0.985f, () => { libTopic = idx; OpenMenu(8); }, 23);
+            if (i == libTopic) b.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.9f, 0.6f, 0.9f);
+        }
+        var t = Library.Making[libTopic];
+        if (t.diagram != null)
+        {
+            var area = UIFactory.Box(p, "Diagrama", new Color(0.03f, 0.05f, 0.09f, 0.9f));
+            area.rectTransform.anchorMin = area.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            area.rectTransform.pivot = new Vector2(0.5f, 1f);
+            area.rectTransform.anchoredPosition = new Vector2(0, -98f);
+            // Se dibuja a tamaño completo y se reduce, para que los nombres no se pisen
+            area.rectTransform.sizeDelta = new Vector2(1500, 700);
+            area.rectTransform.localScale = Vector3.one * 0.7f;
+            DiagramUI.Draw(area.rectTransform, t.diagram, 1500, 700);
+        }
+        var txt = Txt(p, t.text, t.diagram != null ? 21 : 27, TextAnchor.UpperLeft, new Color(0.92f, 0.95f, 1f), 0.03f, 0.02f, 0.97f, t.diagram != null ? 0.3f : 0.86f);
+        txt.resizeTextMinSize = 13;
+    }
+
+    /// <summary>Tarjetas de repaso de una ficha: verdadero o falso, con la explicación de cada respuesta.</summary>
+    void LibraryQuiz(int entry, int card, int right)
+    {
+        var e = Library.All[entry];
+        var s = game.save;
+        var c = OpenModal("Repaso: " + e.name, 1300, 760, false);
+        if (card >= e.cards.Length)
+        {
+            bool all = right == e.cards.Length;
+            string msg = "Acertaste " + right + " de " + e.cards.Length + ".";
+            if (all && !Library.Studied(s, entry))
+            {
+                s.library |= 1 << entry;
+                game.GiveXp(15);
+                game.GiveCredits(10);
+                msg += "\n\n¡Ficha estudiada!  +15 XP  ·  +10 créditos";
+                if (Library.CountStudied(s) == Library.All.Length) { game.GiveCredits(300); msg += "\n\n¡Has estudiado toda la Biblioteca de Nubaria!  +300 créditos"; }
+                AudioFx.Victory();
+                game.SaveNow();
+            }
+            else if (all) msg += "\n\nYa tenías esta ficha estudiada. ¡Sigue así!";
+            else msg += "\n\nRepasa la ficha y vuelve a intentarlo: la respuesta está en los conceptos clave.";
+            Txt(c, msg, 34, TextAnchor.MiddleCenter, Color.white, 0.05f, 0.25f, 0.95f, 0.95f);
+            if (!all) AddButton(c, "Reintentar", new Color(0.22f, 0.4f, 0.7f), 0.08f, 0f, 0.46f, 0.16f, () => LibraryQuiz(entry, 0, 0));
+            AddButton(c, "Volver a la Biblioteca", Story.AwsOrange, all ? 0.28f : 0.54f, 0f, all ? 0.72f : 0.92f, 0.16f, () => OpenMenu(8));
+            return;
+        }
+        var k = e.cards[card];
+        Txt(c, "Tarjeta " + (card + 1) + " de " + e.cards.Length + "  ·  ¿Verdadero o falso?", 24, TextAnchor.MiddleLeft, Gold, 0.04f, 0.88f, 0.96f, 0.98f, true);
+        var box = UIFactory.Area(c, "Tarjeta", new Color(e.color.r, e.color.g, e.color.b, 0.22f), 0.04f, 0.46f, 0.96f, 0.86f);
+        box.sprite = Icons.Rounded;
+        box.type = Image.Type.Sliced;
+        Txt(box.transform, k.text, 36, TextAnchor.MiddleCenter, Color.white, 0.05f, 0.06f, 0.95f, 0.94f);
+        var feedback = Txt(c, "", 27, TextAnchor.MiddleCenter, Color.white, 0.04f, 0.2f, 0.96f, 0.44f);
+        feedback.supportRichText = true;
+        Button yes = null, no = null, next = null;
+        Action<bool> answer = v =>
+        {
+            bool ok = v == k.answer;
+            if (ok) { right++; AudioFx.Correct(); } else AudioFx.Wrong();
+            feedback.text = (ok ? "<color=#7CFFA0>¡Correcto!</color> " : "<color=#FF9A7A>No es así.</color> ") + k.why;
+            yes.gameObject.SetActive(false);
+            no.gameObject.SetActive(false);
+            next.gameObject.SetActive(true);
+        };
+        yes = AddButton(c, "Verdadero", new Color(0.2f, 0.6f, 0.35f), 0.08f, 0f, 0.46f, 0.16f, () => answer(true));
+        no = AddButton(c, "Falso", new Color(0.7f, 0.25f, 0.25f), 0.54f, 0f, 0.92f, 0.16f, () => answer(false));
+        next = AddButton(c, card + 1 < e.cards.Length ? "Siguiente tarjeta" : "Ver resultado", Story.AwsOrange, 0.3f, 0f, 0.7f, 0.16f, () => LibraryQuiz(entry, card + 1, right));
+        next.gameObject.SetActive(false);
     }
 
     // ------------------------------------------------------------------ Piezas comunes del menú
@@ -1534,27 +1846,73 @@ public class GameUI : MonoBehaviour
                        "Velocidad  " + p.Speed.ToString("0.0") + "\nXP  " + s.xp + "/" + SaveData.XpToNext(s.level) + "\n\n" +
                        s.chests.Count + "/" + World.ChestSpots.Count + " cofres\n" + s.Count(s.bosses) + "/6 jefes\n" +
                        Mathf.RoundToInt(MapUI.ExploredPercent()) + " % del mapa\n" + Mathf.FloorToInt(s.playTime / 60f) + " min jugados";
-        var statBox = UIFactory.Area(body, "Estadísticas", new Color(1, 1, 1, 0.04f), 0.63f, 0.52f, 1f, 1f);
-        Txt(statBox.transform, "Estadísticas", 26, TextAnchor.MiddleLeft, Gold, 0.04f, 0.86f, 0.94f, 0.99f, true);
-        var st = Txt(statBox.transform, stats.Replace("\n\n", "\n"), 21, TextAnchor.UpperLeft, Color.white, 0.04f, 0.02f, 0.98f, 0.86f);
-        st.lineSpacing = 0.95f;
-
-        // Armas de AWS: toca una para equiparla
-        Txt(body, "Armas de AWS", 26, TextAnchor.MiddleLeft, Gold, 0.63f, 0.44f, 1f, 0.51f, true);
-        var owned = new List<Weapons.WeaponDef> { Weapons.Get("garras") };
-        foreach (var id in s.weapons) owned.Add(Weapons.Get(id));
-        var wrows = ScrollList(body, 0.63f, 0f, 1f, 0.44f, owned.Count, 104);
-        for (int i = 0; i < owned.Count; i++)
+        var statBox = UIFactory.Area(body, "Estadísticas", new Color(1, 1, 1, 0.05f), 0.63f, 0.72f, 1f, 1f);
+        statBox.sprite = Icons.Rounded;
+        statBox.type = Image.Type.Sliced;
+        Txt(statBox.transform, "Estadísticas", 24, TextAnchor.MiddleLeft, Gold, 0.04f, 0.8f, 0.6f, 0.99f, true);
+        string[] statNames = { "Vida", "Capacidad", "Defensa", "Velocidad" };
+        string[] statValues = { Mathf.RoundToInt(p.MaxHp).ToString(), Mathf.RoundToInt(p.MaxCap).ToString(), Mathf.RoundToInt(p.Defense * 100) + " %", p.Speed.ToString("0.0") };
+        for (int i = 0; i < 4; i++)
         {
-            var w = owned[i];
+            float sx = 0.04f + (i % 2) * 0.48f, sy = 0.5f - (i / 2) * 0.27f;
+            Txt(statBox.transform, statNames[i], 20, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.7f), sx, sy, sx + 0.26f, sy + 0.24f);
+            Txt(statBox.transform, statValues[i], 26, TextAnchor.MiddleLeft, Color.white, sx + 0.26f, sy, sx + 0.46f, sy + 0.24f, true);
+        }
+        Txt(statBox.transform, s.chests.Count + "/" + World.ChestSpots.Count + " cofres  ·  " + s.Count(s.bosses) + "/6 jefes  ·  " + Mathf.RoundToInt(MapUI.ExploredPercent()) + " % del mapa", 18, TextAnchor.MiddleLeft,
+            new Color(1, 1, 1, 0.65f), 0.04f, 0.02f, 0.98f, 0.2f);
+
+        // Armas de AWS: todas las del juego; las que tienes se pueden equipar y las demás muestran cómo conseguirlas
+        Txt(body, "Armas de AWS  ·  " + (s.weapons.Count + 1) + "/" + Weapons.All.Length, 24, TextAnchor.MiddleLeft, Gold, 0.63f, 0.65f, 1f, 0.71f, true);
+        var wrows = ScrollList(body, 0.63f, 0f, 1f, 0.65f, Weapons.All.Length, 158);
+        // Primero la equipada, luego las conseguidas y al final las que faltan
+        var order = new List<Weapons.WeaponDef>(Weapons.All);
+        order.Sort((x, y) => Rank(s, x).CompareTo(Rank(s, y)));
+        for (int i = 0; i < order.Count; i++)
+        {
+            var w = order[i];
+            bool have = w.id == "garras" || s.weapons.Contains(w.id);
             bool eq = s.weapon == w.id;
-            var r = Row(wrows, i, 104, eq ? new Color(1f, 0.6f, 0.1f, 0.25f) : new Color(w.color.r, w.color.g, w.color.b, 0.1f));
-            Txt(r, w.name, 23, TextAnchor.MiddleLeft, Color.Lerp(w.color, Color.white, 0.3f), 0.03f, 0.62f, 0.72f, 0.98f, true);
-            Txt(r, w.rarity + "  ·  " + w.service, 17, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.7f), 0.03f, 0.42f, 0.72f, 0.64f);
-            var ef = Txt(r, w.effect, 16, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.03f, 0.02f, 0.72f, 0.44f);
-            ef.resizeTextForBestFit = true; ef.resizeTextMinSize = 11; ef.resizeTextMaxSize = 16;
-            string wid = w.id;
-            AddButton(r, eq ? "Equipada" : "Equipar", eq ? new Color(0.25f, 0.55f, 0.35f) : Story.AwsOrange, 0.74f, 0.2f, 0.98f, 0.8f, () => { game.EquipWeapon(wid); OpenMenu(2); }, 20);
+            var r = Row(wrows, i, 158, eq ? new Color(1f, 0.6f, 0.1f, 0.26f) : have ? new Color(w.color.r, w.color.g, w.color.b, 0.12f) : new Color(1, 1, 1, 0.03f));
+            if (eq) r.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.8f, 0.3f, 0.9f);
+            IconTile(r, WeaponIcon(w.id), have ? w.color : new Color(0.28f, 0.3f, 0.36f), 0.015f, 0.34f, 0.19f, 0.94f);
+            Txt(r, have ? w.name : "???", 24, TextAnchor.MiddleLeft, eq ? Color.white : have ? Color.Lerp(w.color, Color.white, 0.45f) : new Color(1, 1, 1, 0.5f), 0.21f, 0.7f, 0.99f, 0.97f, true);
+            Chip(r, w.rarity, have ? new Color(w.color.r * 0.7f, w.color.g * 0.7f, w.color.b * 0.7f) : new Color(0.3f, 0.3f, 0.36f), 0.21f, 0.5f, 0.43f, 0.69f);
+            Txt(r, w.service, 17, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.75f), 0.45f, 0.5f, 0.99f, 0.69f);
+            if (have)
+            {
+                Chip(r, "Daño ×" + w.damage.ToString("0.##"), new Color(0.6f, 0.2f, 0.2f), 0.21f, 0.3f, 0.45f, 0.47f);
+                Chip(r, "Vel. ×" + w.speed.ToString("0.##"), new Color(0.2f, 0.4f, 0.65f), 0.46f, 0.3f, 0.68f, 0.47f);
+                if (w.reach > 0f) Chip(r, "+" + w.reach.ToString("0.#") + " m", new Color(0.25f, 0.5f, 0.3f), 0.69f, 0.3f, 0.84f, 0.47f);
+                if (w.crit > 0f) Chip(r, "Crít. +" + Mathf.RoundToInt(w.crit * 100) + " %", new Color(0.55f, 0.4f, 0.1f), 0.69f + (w.reach > 0f ? 0.16f : 0f), 0.3f, 0.99f, 0.47f);
+            }
+            var ef = Txt(r, have ? w.effect : "Sin conseguir: aparece en cofres y al derrotar jefes.", 16, TextAnchor.UpperLeft, new Color(0.88f, 0.92f, 1f, have ? 1f : 0.5f), 0.015f, 0.03f, have ? 0.7f : 0.99f, 0.28f);
+            ef.resizeTextForBestFit = true; ef.resizeTextMinSize = 10; ef.resizeTextMaxSize = 16;
+            if (have)
+            {
+                string wid = w.id;
+                AddButton(r, eq ? "Equipada" : "Equipar", eq ? new Color(0.25f, 0.55f, 0.35f) : Story.AwsOrange, 0.72f, 0.04f, 0.99f, 0.27f, () => { game.EquipWeapon(wid); OpenMenu(2); }, 20);
+            }
+        }
+    }
+
+    static int Rank(SaveData s, Weapons.WeaponDef w)
+    {
+        if (s.weapon == w.id) return 0;
+        return w.id == "garras" || s.weapons.Contains(w.id) ? 1 : 2;
+    }
+
+    /// <summary>Icono del servicio de AWS que representa cada arma.</summary>
+    static string WeaponIcon(string id)
+    {
+        switch (id)
+        {
+            case "lambda": return "lambda";
+            case "kinesis": return "stream";
+            case "iam": return "iam";
+            case "ec2": case "autoscaling": return "ec2";
+            case "glacier": return "s3";
+            case "bedrock": return "cloud";
+            default: return "attack";
         }
     }
 

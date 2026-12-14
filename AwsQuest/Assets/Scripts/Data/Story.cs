@@ -374,7 +374,7 @@ public static class Story
         new ComboDef { first = "ec2", second = "dynamo", name = "Auto Scaling",
             description = "La demanda sube y las particiones se duplican: doce orbes en lugar de seis.",
             diagram = Diagram("Escalado automático", "El balanceador reparte el tráfico y Auto Scaling añade instancias cuando sube la demanda.",
-                new[] { "Usuarios", "Load Balancer", "EC2 #1", "EC2 #2", "EC2 #3" }, new[] { 0.1f, 0.5f, 0.38f, 0.5f, 0.75f, 0.8f, 0.75f, 0.5f, 0.75f, 0.2f },
+                new[] { "Usuarios", "Load Balancer", "EC2 #1", "EC2 #2", "EC2 #3" }, new[] { 0.1f, 0.5f, 0.38f, 0.5f, 0.75f, 0.9f, 0.75f, 0.5f, 0.75f, 0.1f },
                 new[] { Color.gray, new Color(0.5f, 0.35f, 0.8f), EC2Color, EC2Color, EC2Color }, new[] { 0, 1, 1, 2, 1, 3, 1, 4 }, new[] { "", "", "", "" }) },
     };
 
@@ -408,7 +408,21 @@ public static class Story
         new[] { Color.gray, CloudFrontColor, S3Color, new Color(0.75f, 0.3f, 0.6f), LambdaColor, DynamoColor },
         new[] { 0, 1, 1, 2, 0, 3, 3, 4, 4, 5 }, new[] { "HTTPS", "origen", "WSS", "evento", "jugadores" });
 
-    static DiagramDef Diagram(string title, string caption, string[] nodes, float[] pos, Color[] colors, int[] edges, string[] labels)
+    public static readonly DiagramDef MultiplayerFlow = Diagram("Multijugador en tiempo real",
+        "Cada movimiento viaja por WebSocket; la Lambda lo reenvía solo a los jugadores de tu sala.",
+        new[] { "Jugador A", "API Gateway\nWebSocket", "Lambda", "DynamoDB", "Jugador B" },
+        new[] { 0.06f, 0.85f, 0.36f, 0.5f, 0.66f, 0.5f, 0.94f, 0.5f, 0.06f, 0.15f },
+        new[] { Color.gray, new Color(0.75f, 0.3f, 0.6f), LambdaColor, DynamoColor, Color.gray },
+        new[] { 0, 1, 1, 2, 2, 3, 1, 4 }, new[] { "move", "invoca", "sala", "reenvía" });
+
+    public static readonly DiagramDef RankingFlow = Diagram("Ranking mundial",
+        "La puntuación solo se guarda si mejora la anterior; el índice devuelve los diez mejores sin recorrer la tabla.",
+        new[] { "Jugador", "API Gateway", "Lambda", "DynamoDB", "Índice byScore" },
+        new[] { 0.06f, 0.5f, 0.34f, 0.5f, 0.62f, 0.5f, 0.92f, 0.85f, 0.92f, 0.15f },
+        new[] { Color.gray, new Color(0.75f, 0.3f, 0.6f), LambdaColor, DynamoColor, DynamoColor },
+        new[] { 0, 1, 1, 2, 2, 3, 2, 4 }, new[] { "POST", "invoca", "guarda", "top 10" });
+
+    public static DiagramDef Diagram(string title, string caption, string[] nodes, float[] pos, Color[] colors, int[] edges, string[] labels)
     {
         var p = new Vector2[nodes.Length];
         for (int i = 0; i < nodes.Length; i++) p[i] = new Vector2(pos[i * 2], pos[i * 2 + 1]);

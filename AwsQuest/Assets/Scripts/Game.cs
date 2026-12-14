@@ -900,7 +900,7 @@ public class Game : MonoBehaviour
         var lines = new List<string>(info.teach);
         lines.Add("Mira este diagrama: así se conecta " + info.serviceName + " con otros servicios.");
         ui.DialogueV("leccion" + service, def.name, def.color, lines.ToArray(), () =>
-            ui.ShowDiagram(Story.ServiceDiagrams[service], () =>
+            ui.ShowLesson(service, () =>
                 ui.DialogueV("prueba_" + def.id, def.name, def.color, new[] { "Ahora, la Prueba de Certificación: responde bien 2 de 3 preguntas." }, () =>
                     ui.Quiz("Prueba de Certificación: " + info.serviceName, PickQuestions(service, 3), 2, (passed, score) =>
                     {

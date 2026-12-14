@@ -100,6 +100,7 @@ public class AudioFx : MonoBehaviour
     }
 
     public static void StopVoice() { if (I != null) { I.voice.Stop(); voicePaused = false; } }
+    public static bool VoicePaused { get { return voicePaused; } }
     public static bool VoicePlaying { get { return I != null && (I.voice.isPlaying || voicePaused); } }
     static bool voicePaused;
 

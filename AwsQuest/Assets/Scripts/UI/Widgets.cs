@@ -199,7 +199,7 @@ public static class DiagramUI
         }
         if (any)
         {
-            Vector2 cMin = min - new Vector2(105f, 95f), cMax = max + new Vector2(105f, 125f);
+            Vector2 cMin = min - new Vector2(125f, 118f), cMax = max + new Vector2(125f, 160f);
             cMin = Vector2.Max(cMin, new Vector2(8f, 8f));
             cMax = Vector2.Min(cMax, new Vector2(width - 8f, height - 8f));
             Rect(area, "Nube", new Color(1f, 1f, 1f, 1f), (cMin + cMax) / 2f, cMax - cMin);
@@ -209,19 +209,28 @@ public static class DiagramUI
             Label(area, "AWS Cloud", 22, Ink, new Vector2(cMin.x + 120f, cMax.y - 22f), new Vector2(140f, 34f), FontStyle.Bold, TextAnchor.MiddleLeft);
             Vector2 rMin = cMin + new Vector2(22f, 18f), rMax = cMax - new Vector2(22f, 52f);
             Dashed(area, rMin, rMax, new Color(0f, 0.6f, 0.65f), 3f);
-            Label(area, "Región us-east-1", 19, new Color(0f, 0.5f, 0.55f), new Vector2(rMin.x + 100f, rMax.y - 18f), new Vector2(190f, 28f), FontStyle.Bold, TextAnchor.MiddleLeft);
+            // La etiqueta de la región va arriba a la derecha, lejos de la de AWS Cloud y de los iconos
+            Label(area, "Región us-east-1", 19, new Color(0f, 0.5f, 0.55f), new Vector2(rMax.x - 105f, rMax.y - 18f), new Vector2(190f, 28f), FontStyle.Bold, TextAnchor.MiddleRight);
         }
 
         // Flechas con su punta, etiqueta en píldora y número de paso
         var flow = area.gameObject.AddComponent<DiagramFlow>();
+        var parts = area.gameObject.AddComponent<DiagramParts>();
+        var canvasArea = area;
         int step = 0;
         for (int e = 0; e + 1 < def.edges.Length; e += 2)
         {
             Vector2 a = pos[def.edges[e]], b = pos[def.edges[e + 1]];
             Vector2 dir = (b - a).normalized;
-            Vector2 start = a + dir * 62f, end = b - dir * 66f;
+            Vector2 start = a + new Vector2(0, 12f) + dir * 58f, end = b + new Vector2(0, 12f) - dir * 62f;   // de centro de icono a centro de icono
             float len = Vector2.Distance(start, end);
             if (len < 5f) continue;
+            // Cada flecha va en su propio grupo, para poder mostrarla u ocultarla en las lecciones
+            area = UIFactory.Rect(canvasArea, "Arista");
+            UIFactory.Stretch(area);
+            parts.edges.Add(area.gameObject);
+            parts.from.Add(def.edges[e]);
+            parts.to.Add(def.edges[e + 1]);
             var line = Rect(area, "Flecha", Line, (start + end) / 2f, new Vector2(len, 4f));
             line.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
             var head = Rect(area, "Punta", Line, end, new Vector2(26f, 26f), Icons.Get("arrow"));
@@ -248,25 +257,35 @@ public static class DiagramUI
         for (int i = 0; i < n; i++)
         {
             Vector2 p = pos[i];
+            area = UIFactory.Rect(canvasArea, "Nodo");
+            UIFactory.Stretch(area);
+            parts.nodes.Add(area.gameObject.AddComponent<CanvasGroup>());
+            // Zona táctil del nodo (para las preguntas de las lecciones)
+            var touch = Rect(area, "Toque", new Color(1, 1, 1, 0f), p + new Vector2(0, -8f), new Vector2(210f, 170f));
+            touch.raycastTarget = true;
+            int nodeIndex = i;
+            touch.gameObject.AddComponent<Button>().onClick.AddListener(() => { if (parts.onNode != null) parts.onNode(nodeIndex); });
+            parts.positions.Add(p);
             if (ext[i])
             {
-                Rect(area, "Actor", cols[i], p + new Vector2(0, 12f), new Vector2(78f, 78f), Icons.Get("user"));
+                Rect(area, "Actor", cols[i], p + new Vector2(0, 12f), new Vector2(70f, 70f), Icons.Get("user"));
             }
             else
             {
-                var shadow = Rect(area, "Sombra", new Color(0, 0, 0, 0.12f), p + new Vector2(4f, 8f), new Vector2(92f, 92f), Icons.RoundedSmall);
-                var tile = Rect(area, "Servicio", cols[i], p + new Vector2(0, 12f), new Vector2(92f, 92f), Icons.RoundedSmall);
-                Rect(tile.rectTransform, "Brillo", new Color(1f, 1f, 1f, 0.16f), new Vector2(46f, 70f), new Vector2(86f, 40f), Icons.RoundedSmall);
-                Rect(tile.rectTransform, "Icono", Color.white, new Vector2(46f, 46f), new Vector2(64f, 64f), Icons.Get(icons[i]));
+                var shadow = Rect(area, "Sombra", new Color(0, 0, 0, 0.12f), p + new Vector2(4f, 8f), new Vector2(80f, 80f), Icons.RoundedSmall);
+                var tile = Rect(area, "Servicio", cols[i], p + new Vector2(0, 12f), new Vector2(80f, 80f), Icons.RoundedSmall);
+                Rect(tile.rectTransform, "Brillo", new Color(1f, 1f, 1f, 0.16f), new Vector2(40f, 61f), new Vector2(74f, 34f), Icons.RoundedSmall);
+                Rect(tile.rectTransform, "Icono", Color.white, new Vector2(40f, 40f), new Vector2(56f, 56f), Icons.Get(icons[i]));
                 tile.gameObject.AddComponent<DiagramPop>().delay = 0.08f * i;
             }
-            Label(area, def.nodes[i].Replace("\n", " "), 22, Ink, p + new Vector2(0, -56f), new Vector2(210f, 50f), FontStyle.Bold);
+            // Nombre en una sola línea bajo el icono (la letra se reduce si hace falta)
+            Label(area, def.nodes[i].Replace("\n", " "), 21, Ink, p + new Vector2(0, -50f), new Vector2(236f, 30f), FontStyle.Bold);
         }
     }
 
     static Vector2 Scale(Vector2 p, float w, float h)
     {
-        return new Vector2(Mathf.Lerp(150f, w - 150f, p.x), Mathf.Lerp(110f, h - 130f, p.y));
+        return new Vector2(Mathf.Lerp(170f, w - 170f, p.x), Mathf.Lerp(120f, h - 170f, p.y));
     }
 }
 
@@ -320,12 +339,36 @@ public static class Radar
     }
 }
 
+/// <summary>Piezas de un diagrama (flechas y nodos) para revelarlas paso a paso y responder tocando.</summary>
+public class DiagramParts : MonoBehaviour
+{
+    public readonly System.Collections.Generic.List<GameObject> edges = new System.Collections.Generic.List<GameObject>();
+    public readonly System.Collections.Generic.List<CanvasGroup> nodes = new System.Collections.Generic.List<CanvasGroup>();
+    public readonly System.Collections.Generic.List<int> from = new System.Collections.Generic.List<int>(), to = new System.Collections.Generic.List<int>();
+    public readonly System.Collections.Generic.List<Vector2> positions = new System.Collections.Generic.List<Vector2>();
+    public System.Action<int> onNode;
+
+    /// <summary>Muestra las flechas hasta la indicada (−1: ninguna) y atenúa los elementos que aún no participan.</summary>
+    public void Reveal(int upTo)
+    {
+        var lit = new System.Collections.Generic.HashSet<int>();
+        for (int e = 0; e < edges.Count; e++)
+        {
+            edges[e].SetActive(e <= upTo);
+            if (e <= upTo) { lit.Add(from[e]); lit.Add(to[e]); }
+        }
+        for (int i = 0; i < nodes.Count; i++) nodes[i].alpha = upTo < 0 || lit.Contains(i) ? 1f : 0.28f;
+    }
+}
+
 /// <summary>Paquetes de datos que recorren las flechas del diagrama, paso a paso.</summary>
 public class DiagramFlow : MonoBehaviour
 {
     readonly System.Collections.Generic.List<Vector2> a = new System.Collections.Generic.List<Vector2>(), b = new System.Collections.Generic.List<Vector2>();
     readonly System.Collections.Generic.List<RectTransform> dots = new System.Collections.Generic.List<RectTransform>();
     float t;
+    /// <summary>−1: los datos recorren todas las flechas por turnos; 0 o más: solo esa flecha, en bucle; −2: ninguno.</summary>
+    public int Focus = -1;
 
     public void Add(Vector2 from, Vector2 to, Color c)
     {
@@ -345,6 +388,22 @@ public class DiagramFlow : MonoBehaviour
     {
         if (dots.Count == 0) return;
         t += Time.unscaledDeltaTime * 0.9f;
+        if (Focus != -1)
+        {
+            float u1 = (t * 1.2f) % 1.25f;
+            for (int i = 0; i < dots.Count; i++)
+            {
+                bool on1 = i == Focus && u1 <= 1f;
+                dots[i].gameObject.SetActive(on1);
+                if (on1)
+                {
+                    dots[i].anchoredPosition = Vector2.Lerp(a[i], b[i], u1 * u1 * (3f - 2f * u1));
+                    dots[i].sizeDelta = Vector2.one * 26f;
+                    dots[i].SetAsLastSibling();
+                }
+            }
+            return;
+        }
         float cycle = dots.Count + 0.6f;
         float k = t % cycle;
         for (int i = 0; i < dots.Count; i++)
