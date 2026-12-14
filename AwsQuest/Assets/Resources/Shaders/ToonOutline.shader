@@ -3,6 +3,7 @@ Shader "AWSQuest/ToonOutline"
 {
     Properties
     {
+        _MainTex ("Textura", 2D) = "white" {}
         _Color ("Color", Color) = (1, 1, 1, 1)
         _ShadeColor ("Color de sombra", Color) = (0.62, 0.64, 0.86, 1)
         _RimColor ("Color de borde", Color) = (1, 1, 1, 0.5)

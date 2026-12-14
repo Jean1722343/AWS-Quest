@@ -323,50 +323,52 @@ public static class World
 
     public static void House(Vector2 p, float rot, Color roof, float scale = 1f)
     {
+        bool wood = roof == Story.EC2Color || roof == Story.CloudFrontColor || roof == Story.DynamoColor;
+        if (Props.Has("Town/wall"))
+        {
+            Props.House(StaticRoot, Ground(p) - Vector3.up * 0.15f, rot, 3, 3, wood, 2.5f * scale);
+            return;
+        }
         var t = Place("Casa", p, rot);
         t.localScale = Vector3.one * scale;
-        Color wall = new Color(0.96f, 0.92f, 0.82f), wood = new Color(0.55f, 0.38f, 0.24f);
-        Solid(Geo.Box(t, new Vector3(0, 2f, 0), new Vector3(6f, 4.2f, 5f), Mat.Toon(wall)));
-        Geo.Box(t, new Vector3(0, 0.25f, 0), new Vector3(6.4f, 0.5f, 5.4f), Mat.Toon(new Color(0.6f, 0.58f, 0.55f)));
+        Solid(Geo.Box(t, new Vector3(0, 2f, 0), new Vector3(6f, 4.2f, 5f), Mat.Toon(new Color(0.96f, 0.92f, 0.82f))));
         Geo.PyramidObj(t, new Vector3(0, 4.1f, 0), new Vector3(8.8f, 3.4f, 7.6f), Mat.Toon(roof));
-        Geo.Box(t, new Vector3(0, 1.3f, -2.52f), new Vector3(1.4f, 2.6f, 0.1f), Mat.Toon(wood));
-        Material glow = Mat.Toon(new Color(1f, 0.85f, 0.45f), 0, new Color(0.9f, 0.6f, 0.2f));
-        Geo.Box(t, new Vector3(-1.9f, 2.4f, -2.52f), new Vector3(1f, 1f, 0.1f), glow);
-        Geo.Box(t, new Vector3(1.9f, 2.4f, -2.52f), new Vector3(1f, 1f, 0.1f), glow);
-        Geo.Box(t, new Vector3(-3.02f, 2.4f, 0), new Vector3(0.1f, 1f, 1f), glow);
-        for (int s = -1; s <= 1; s += 2)
-            Geo.Box(t, new Vector3(s * 3.05f, 2f, -2.55f), new Vector3(0.35f, 4.2f, 0.35f), Mat.Toon(wood));
-        Geo.Box(t, new Vector3(2f, 4.8f, 1f), new Vector3(0.8f, 2.2f, 0.8f), Mat.Toon(new Color(0.6f, 0.4f, 0.35f)));
     }
 
     static void Lantern(Vector2 p)
     {
-        var t = Place("Farol", p);
-        Geo.Cyl(t, new Vector3(0, 1.5f, 0), new Vector3(0.18f, 1.5f, 0.18f), Mat.Toon(new Color(0.25f, 0.22f, 0.2f)));
-        Geo.Box(t, new Vector3(0, 3.2f, 0), new Vector3(0.6f, 0.7f, 0.6f), Mat.Toon(new Color(1f, 0.85f, 0.5f), 0, new Color(1f, 0.7f, 0.3f)));
+        var lamp = Props.Spawn("Town/lantern", StaticRoot, Ground(p), 0, 2.4f);
+        if (lamp == null) return;
+        var glow = Geo.Ball(StaticRoot, Ground(p) + new Vector3(0, 3.35f, 0), Vector3.one * 0.45f, Mat.Toon(new Color(1f, 0.85f, 0.5f), 0, new Color(1f, 0.7f, 0.3f)));
+        glow.name = "Luz";
+        var cap = lamp.AddComponent<CapsuleCollider>();
+        cap.radius = 0.12f;
+        cap.height = 1.5f;
+        cap.center = new Vector3(0, 0.75f, 0);
     }
 
     static void Banner(Vector2 p, Color c)
     {
-        var t = Place("Estandarte", p);
-        Geo.Cyl(t, new Vector3(0, 3f, 0), new Vector3(0.15f, 3f, 0.15f), Mat.Toon(new Color(0.4f, 0.3f, 0.2f)));
-        var flag = new GameObject("Bandera").transform;
-        flag.SetParent(FoliageRoot, false);
-        flag.position = Ground(p) + new Vector3(0, 4.6f, 0);
-        Geo.Box(flag, new Vector3(0.8f, 0, 0), new Vector3(1.6f, 1.8f, 0.05f), Mat.Toon(c, 1.2f));
-        Geo.Box(flag, new Vector3(0.8f, 0, -0.03f), new Vector3(0.7f, 0.7f, 0.02f), Mat.Toon(Story.AwsOrange, 1.2f));
+        string kind = c == Story.S3Color || c == Story.DynamoColor ? "Town/stall-green" : "Town/stall-red";
+        float yaw = Mathf.Atan2(-p.x, -p.y) * Mathf.Rad2Deg;
+        var stall = Props.Spawn(kind, StaticRoot, Ground(p), yaw, 2.6f);
+        if (stall != null) Props.Solid(stall);
+        var stool = Props.Spawn("Town/stall-stool", StaticRoot, Ground(p + new Vector2(1.8f, 1.2f)), 0, 2.6f);
     }
 
     static void Fence(Vector2 a, Vector2 b)
     {
-        int posts = Mathf.CeilToInt(Vector2.Distance(a, b) / 2.5f);
-        Material wood = Mat.Toon(new Color(0.6f, 0.42f, 0.26f));
-        for (int i = 0; i <= posts; i++)
+        int posts = Mathf.CeilToInt(Vector2.Distance(a, b) / 2.6f);
+        float yaw = Mathf.Atan2(b.x - a.x, b.y - a.y) * Mathf.Rad2Deg;
+        for (int i = 0; i < posts; i++)
         {
-            var p = Vector2.Lerp(a, b, (float)i / posts);
-            var t = Place("Valla", p, Mathf.Atan2(b.x - a.x, b.y - a.y) * Mathf.Rad2Deg);
-            Geo.Box(t, new Vector3(0, 0.6f, 0), new Vector3(0.25f, 1.2f, 0.25f), wood);
-            if (i < posts) Geo.Box(t, new Vector3(0, 0.85f, 1.25f), new Vector3(0.12f, 0.15f, 2.5f), wood);
+            var p = Vector2.Lerp(a, b, (i + 0.5f) / posts);
+            var f = Props.Spawn("Town/fence", StaticRoot, Ground(p), yaw - 90f, 2.6f);
+            if (f == null)
+            {
+                var t = Place("Valla", p, yaw);
+                Geo.Box(t, new Vector3(0, 0.6f, 0), new Vector3(0.25f, 1.2f, 2.5f), Mat.Toon(new Color(0.6f, 0.42f, 0.26f)));
+            }
         }
     }
 
@@ -383,8 +385,8 @@ public static class World
             House(p, a + 180f, a < 150 ? s3 : new Color(0.2f, 0.5f, 0.3f));
         }
         var fountain = Place("Fuente", center);
-        Geo.Cyl(fountain, new Vector3(0, 0.5f, 0), new Vector3(6f, 0.5f, 6f), Mat.Toon(new Color(0.75f, 0.73f, 0.7f)));
-        Geo.Cyl(fountain, new Vector3(0, 0.95f, 0), new Vector3(5.2f, 0.05f, 5.2f), Mat.Toon(new Color(0.35f, 0.7f, 0.9f), 0, new Color(0.1f, 0.25f, 0.35f)));
+        if (Props.Spawn("Town/fountain-round-detail", StaticRoot, Ground(center), 0, 5.5f) == null)
+            Geo.Cyl(fountain, new Vector3(0, 0.5f, 0), new Vector3(6f, 0.5f, 6f), Mat.Toon(new Color(0.75f, 0.73f, 0.7f)));
         Geo.Cyl(fountain, new Vector3(0, 2f, 0), new Vector3(0.8f, 1.5f, 0.8f), Mat.Toon(new Color(0.8f, 0.78f, 0.74f)));
         // "Bucket" gigante en la fuente
         Geo.Cyl(fountain, new Vector3(0, 4f, 0), new Vector3(2.4f, 0.9f, 2.4f), Mat.Toon(s3));
@@ -392,7 +394,7 @@ public static class World
         var basin = new GameObject("Colision fuente");
         basin.transform.SetParent(fountain, false);
         basin.transform.localPosition = new Vector3(0, 1f, 0);
-        basin.AddComponent<BoxCollider>().size = new Vector3(8f, 2f, 8f);
+        basin.AddComponent<BoxCollider>().size = new Vector3(10f, 2f, 10f);
         for (int i = 0; i < 6; i++)
         {
             float a = i * 60f * Mathf.Deg2Rad;
@@ -406,6 +408,13 @@ public static class World
         Geo.Box(stall, new Vector3(0, 3f, 0.3f), new Vector3(4.6f, 0.2f, 2.6f), Mat.Toon(Story.AwsOrange), new Vector3(-12, 0, 0));
         for (int s = -1; s <= 1; s += 2) Geo.Box(stall, new Vector3(s * 2f, 1.5f, 0.8f), new Vector3(0.2f, 3f, 0.2f), Mat.Toon(new Color(0.5f, 0.35f, 0.2f)));
         for (int k = 0; k < 4; k++) Geo.Ball(stall, new Vector3(-1.4f + k * 0.9f, 1.45f, 0), Vector3.one * 0.5f, Mat.Toon(Color.HSVToRGB(k * 0.2f, 0.6f, 0.95f)));
+        var mill = Props.Spawn("Town/windmill", StaticRoot, Ground(new Vector2(-40, -76)) + Vector3.up * 4.6f, 60f, 3f);
+        if (mill != null) mill.AddComponent<Spinner>().speed = new Vector3(18f, 0, 0);
+        var millBase = Place("Base molino", new Vector2(-40, -76), 60f);
+        Solid(Geo.Cyl(millBase, new Vector3(0, 2.3f, 0), new Vector3(2.4f, 2.3f, 2.4f), Mat.Toon(new Color(0.85f, 0.8f, 0.7f))));
+        Geo.ConeObj(millBase, new Vector3(0, 4.6f, 0), new Vector3(3f, 1.6f, 3f), Mat.Toon(new Color(0.75f, 0.3f, 0.25f)));
+        var cart = Props.Spawn("Town/cart", StaticRoot, Ground(new Vector2(12, -84)), 40f, 2.6f);
+        if (cart != null) Props.Solid(cart);
         Fence(new Vector2(-30, -85), new Vector2(-30, -116));
         Fence(new Vector2(30, -85), new Vector2(30, -110));
 
@@ -450,6 +459,8 @@ public static class World
         Geo.Cyl(boat, new Vector3(0, 2.2f, 0), new Vector3(0.15f, 2.2f, 0.15f), Mat.Toon(new Color(0.4f, 0.3f, 0.2f)));
         Geo.Box(boat, new Vector3(0, 2.6f, 0.6f), new Vector3(0.05f, 2.6f, 1.8f), Mat.Toon(Color.white, 0.8f));
         boat.gameObject.AddComponent<Bobber>();
+        var wm = Props.Spawn("Town/watermill", StaticRoot, Ground(port + new Vector2(-14, 6)) + Vector3.up * 2f, 30f, 3f);
+        if (wm != null) wm.AddComponent<Spinner>().speed = new Vector3(25f, 0, 0);
 
         // Refugio del Borde (Picos)
         var refugio = new Vector2(-80, 78);
@@ -670,28 +681,22 @@ public static class World
             t.rotation = Quaternion.Euler(0, (float)rng.NextDouble() * 360f, 0);
             float s = 0.8f + (float)rng.NextDouble() * 0.7f;
             t.localScale = Vector3.one * s;
-            if (region == 5)
+            string[] pool;
+            float lakeDist = Vector2.Distance(p, Story.LakeCenter);
+            if (region == 5) pool = new[] { "tree_oak_dark", "tree_default_dark", "tree_detailed_dark", "tree_cone_dark" };
+            else if (lakeDist < Story.LakeRadius + 22f) pool = new[] { "tree_palmTall", "tree_palmBend", "tree_palmDetailedTall", "tree_oak" };
+            else if (region == 1) pool = new[] { "tree_pineDefaultA", "tree_pineDefaultB", "tree_pineRoundA", "tree_cone", "tree_default", "tree_detailed" };
+            else if (region == 3) pool = new[] { "tree_pineDefaultA", "tree_pineRoundA", "tree_pineGroundA", "tree_cone_dark" };
+            else if (region == 4) pool = new[] { "tree_oak_fall", "tree_detailed_fall", "tree_fat_fall", "tree_oak" };
+            else pool = new[] { "tree_oak", "tree_default", "tree_detailed", "tree_fat", "tree_oak_fall", "tree_cone" };
+            var model = Props.Spawn("Nature/" + pool[rng.Next(pool.Length)], t, t.position, (float)rng.NextDouble() * 360f, 4.4f);
+            if (model == null)
             {
-                Geo.Cyl(t, new Vector3(0, 2f, 0), new Vector3(0.45f, 2f, 0.45f), deadTrunk);
-                Geo.Cyl(t, new Vector3(0.6f, 3.2f, 0), new Vector3(0.2f, 1f, 0.2f), deadTrunk, new Vector3(0, 0, -45));
-                Geo.Cyl(t, new Vector3(-0.5f, 2.6f, 0), new Vector3(0.18f, 0.8f, 0.18f), deadTrunk, new Vector3(0, 0, 50));
-            }
-            else if (region == 1 || region == 3 || rng.NextDouble() < 0.3)
-            {
-                var m = pine[rng.Next(pine.Length)];
-                Geo.Cyl(t, new Vector3(0, 1f, 0), new Vector3(0.5f, 1f, 0.5f), trunk);
-                Geo.ConeObj(t, new Vector3(0, 1.6f, 0), new Vector3(4f, 3.2f, 4f), m);
-                Geo.ConeObj(t, new Vector3(0, 3.4f, 0), new Vector3(3.2f, 2.8f, 3.2f), m);
-                Geo.ConeObj(t, new Vector3(0, 5f, 0), new Vector3(2.2f, 2.4f, 2.2f), m);
-            }
-            else
-            {
-                var m = leaves[rng.NextDouble() < 0.12 ? 2 + rng.Next(2) : rng.Next(2)];
+                var m = leaves[rng.Next(2)];
                 Geo.Cyl(t, new Vector3(0, 1.4f, 0), new Vector3(0.5f, 1.4f, 0.5f), trunk);
                 Geo.Ball(t, new Vector3(0, 3.6f, 0), new Vector3(3.6f, 3f, 3.6f), m);
-                Geo.Ball(t, new Vector3(0.9f, 3f, 0.5f), new Vector3(2.4f, 2f, 2.4f), m);
-                Geo.Ball(t, new Vector3(-0.8f, 3.2f, -0.6f), new Vector3(2.2f, 2f, 2.2f), m);
             }
+            else model.transform.localScale = Vector3.one * 4.4f;
             var cap = t.gameObject.AddComponent<CapsuleCollider>();
             cap.radius = 0.5f;
             cap.height = 4f;
@@ -714,15 +719,19 @@ public static class World
             t.SetParent(StaticRoot, false);
             t.position = Ground(p);
             float s = 0.6f + (float)rng.NextDouble() * 2.2f;
-            var rock = Geo.Ball(t, Vector3.zero, new Vector3(s * 1.4f, s, s * 1.1f), rocks[rng.Next(2)],
-                                new Vector3((float)rng.NextDouble() * 30f, (float)rng.NextDouble() * 360f, 0));
-            if (s > 1.4f) rock.AddComponent<SphereCollider>();
+            string[] rockPool = Height(p.x, p.y) > 16f
+                ? new[] { "stone_tallA", "stone_tallB", "stone_largeA", "stone_largeB", "stone_largeC" }
+                : new[] { "rock_largeA", "rock_largeB", "rock_largeC", "rock_largeD", "rock_largeE", "rock_tallA", "rock_tallB", "rock_tallC", "rock_tallD", "rock_smallA", "rock_smallB" };
+            var rock = Props.Spawn("Nature/" + rockPool[rng.Next(rockPool.Length)], t, t.position - Vector3.up * 0.1f, (float)rng.NextDouble() * 360f, 2.2f + s * 2f);
+            if (rock == null) rock = Geo.Ball(t, Vector3.zero, new Vector3(s * 1.4f, s, s * 1.1f), rocks[rng.Next(2)]);
+            else rock.transform.localScale = Vector3.one * (2.2f + s * 2f);
+            if (s > 1.2f) Props.Solid(rock, 0.8f);
             placed++;
         }
 
         placed = 0;
         attempts = 0;
-        while (placed < 260 && attempts++ < 4000)
+        while (placed < 340 && attempts++ < 5000)
         {
             var p = new Vector2((float)rng.NextDouble() * 340f - 170f, (float)rng.NextDouble() * 340f - 170f);
             float h = Height(p.x, p.y);
@@ -730,19 +739,16 @@ public static class World
             var t = new GameObject("Flores").transform;
             t.SetParent(StaticRoot, false);
             t.position = Ground(p);
-            if (rng.NextDouble() < 0.4)
+            string[] plants = { "plant_bush", "plant_bushLarge", "plant_bushDetailed", "plant_bushSmall", "grass_large", "grass_leafsLarge",
+                                "flower_redA", "flower_yellowA", "flower_purpleA", "flower_redB", "flower_yellowB", "mushroom_redGroup", "mushroom_tanGroup",
+                                "grass_large", "flower_yellowA", "log", "stump_round" };
+            int count = 1 + rng.Next(3);
+            for (int k = 0; k < count; k++)
             {
-                Geo.Ball(t, new Vector3(0, 0.4f, 0), new Vector3(1.8f, 1.2f, 1.8f), bush);
-                Geo.Ball(t, new Vector3(0.7f, 0.3f, 0.3f), new Vector3(1.2f, 0.9f, 1.2f), bush);
-            }
-            else
-            {
-                var m = flowers[rng.Next(flowers.Length)];
-                for (int k = 0; k < 5; k++)
-                {
-                    var o = new Vector3((float)rng.NextDouble() * 1.6f - 0.8f, 0.25f, (float)rng.NextDouble() * 1.6f - 0.8f);
-                    Geo.Ball(t, o, Vector3.one * 0.32f, m);
-                }
+                var o = new Vector3((float)rng.NextDouble() * 2.4f - 1.2f, 0, (float)rng.NextDouble() * 2.4f - 1.2f);
+                var plant = Props.Spawn("Nature/" + plants[rng.Next(plants.Length)], t, t.position + o, (float)rng.NextDouble() * 360f, 4f);
+                if (plant == null) { Geo.Ball(t, new Vector3(0, 0.4f, 0), new Vector3(1.8f, 1.2f, 1.8f), bush); break; }
+                plant.transform.localScale = Vector3.one * (3.5f + (float)rng.NextDouble() * 1.5f);
             }
             placed++;
         }

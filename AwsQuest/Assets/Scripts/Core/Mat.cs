@@ -52,6 +52,21 @@ public static class Mat
         return m;
     }
 
+    /// <summary>Material de personaje que usa el color de cada vértice (mallas orgánicas de Cody).</summary>
+    public static Material CharacterVC(float outlineWidth = 0.025f)
+    {
+        string k = "charvc" + outlineWidth.ToString("0.000");
+        Material m;
+        if (cache.TryGetValue(k, out m)) return m;
+        m = new Material(Find(ref outline, "AWSQuest/ToonOutline"));
+        m.SetColor("_Color", Color.white);
+        m.SetFloat("_UseVC", 1f);
+        m.SetFloat("_Outline", outlineWidth);
+        m.SetColor("_RimColor", new Color(1f, 1f, 1f, 0.5f));
+        cache[k] = m;
+        return m;
+    }
+
     public static Material Terrain()
     {
         Material m;

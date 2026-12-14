@@ -23,6 +23,7 @@ public class SaveData
     public int kills;
     public int stageKills;
     public string guild = "";
+    public string playerClass = "";
     public int guildXp;
     public int contractKind = -1, contractGoal, contractProgress;
     public int dungeons;          // máscara de mazmorras completadas al menos una vez
@@ -33,7 +34,10 @@ public class SaveData
     public bool hasPos;
     public bool prologueSeen;
     public bool epilogueSeen;
-    public int tutorial;          // máscara de consejos del tutorial ya mostrados
+    public int tutorial;
+    public string fog = "";      // zonas exploradas del mapa (base64)
+    public int teamKills;
+    public bool teamDone;          // máscara de consejos del tutorial ya mostrados
 
     const string Key = "awsquest_save_v2";
 

@@ -37,7 +37,7 @@ public class Game : MonoBehaviour
     Enemy dungeonElite;
 
     public bool InDialogue { get { return ui != null && ui.DialogueActive; } }
-    public bool Paused { get { return titleOpen || (ui != null && (ui.ModalOpen || ui.DialogueActive)); } }
+    public bool Paused { get { return titleOpen || ControlLayout.Editing || (ui != null && (ui.ModalOpen || ui.DialogueActive)); } }
     public QuestDef Quest { get { return Story.Main[Mathf.Clamp(save.mainStage, 0, Story.Main.Length - 1)]; } }
 
     static readonly string[] ServiceSpell = { "s3", "ec2", "lambda", "dynamo", "cloudfront", "iam" };
@@ -65,6 +65,7 @@ public class Game : MonoBehaviour
         Interactable.All.Clear();
 
         save = SaveData.Load();
+        MapUI.ResetFog();
         gameObject.AddComponent<AudioFx>();
         SetupAtmosphere();
         World.Build();
@@ -72,6 +73,7 @@ public class Game : MonoBehaviour
         Vector3 start = save.hasPos ? World.Ground(save.px, save.pz) : World.Ground(Story.StartPos);
         player = Player.Create(start);
         player.transform.rotation = Quaternion.Euler(0, 180f, 0);
+        if (!string.IsNullOrEmpty(save.playerClass)) player.rig.SetAccent(Story.Class(save.playerClass).color);
         player.ResetStats();
         cam = CameraRig.Create();
         cam.target = player.transform;
@@ -161,6 +163,18 @@ public class Game : MonoBehaviour
 
     void BeginPlay()
     {
+        if (string.IsNullOrEmpty(save.playerClass))
+        {
+            ui.ShowClassSelect(id =>
+            {
+                save.playerClass = id;
+                player.rig.SetAccent(Story.Class(id).color);
+                player.ResetStats();
+                ui.BigText(Story.Class(id).name, Story.Class(id).perks);
+                BeginPlay();
+            });
+            return;
+        }
         ui.ShowHud(true);
         if (!save.prologueSeen)
         {
@@ -372,6 +386,8 @@ public class Game : MonoBehaviour
         }
 
         UpdateDungeon();
+        MapUI.Reveal(pp);
+        Teammate = Net.I != null ? Net.I.NearbyTeammate(pp, 30f) : null;
         if (Net.I != null) Net.I.SendState();
         TutorialTriggers(pp);
     }
@@ -398,10 +414,11 @@ public class Game : MonoBehaviour
             ui.Hint(9, "Gremios y mazmorras", "En la Villa Bucket, la Maestra Certa te une a un gremio con contratos y rangos de certificación. Busca también los portales de mazmorra en el mapa.");
     }
 
-    public void Toast(string msg) { if (ui != null) ui.Toast(msg); }
+    public void Toast(string msg) { if (ui != null && !titleOpen) ui.Toast(msg); }
 
     public void SaveNow()
     {
+        save.fog = MapUI.Serialize();
         save.px = player.transform.position.x;
         save.pz = player.transform.position.z;
         save.hasPos = true;
@@ -732,10 +749,53 @@ public class Game : MonoBehaviour
 
     // ------------------------------------------------------------------ Enemigos y jefes
 
+    // ------------------------------------------------------------------ Misiones en equipo
+
+    public string Teammate { get; private set; }
+    public int WorldKills { get; private set; }
+    public int WorldGoal { get; private set; }
+    float lastContribution = -9999f;
+    int lastWorldToast;
+
+    public void OnWorldProgress(int kills, int goal)
+    {
+        WorldKills = kills;
+        WorldGoal = goal;
+        if (kills / 25 != lastWorldToast / 25 && kills > 0) Toast("Incidente global: la comunidad lleva " + kills + "/" + goal + " bugs derrotados");
+        lastWorldToast = kills;
+    }
+
+    public void OnWorldWin(int goal)
+    {
+        WorldKills = 0;
+        bool helped = Time.unscaledTime - lastContribution < 900f;
+        AudioFx.Victory();
+        ui.BigText("¡Incidente global resuelto!", helped ? "La comunidad lo logró y tú ayudaste: +250 créditos" : "La comunidad de Nubaria derrotó " + goal + " bugs");
+        if (helped) Reward(250, 250);
+    }
+
     public void OnEnemyKilled(Enemy e)
     {
         save.kills++;
+        lastContribution = Time.unscaledTime;
+        if (Net.I != null) Net.I.SendKill();
         int xp = 10 + e.level * 6;
+        if (!string.IsNullOrEmpty(Teammate))
+        {
+            xp = Mathf.RoundToInt(xp * 1.25f);
+            if (!save.teamDone)
+            {
+                save.teamKills++;
+                if (save.teamKills >= 10)
+                {
+                    save.teamDone = true;
+                    ui.BigText("¡Trabajo en equipo!", "Misión en equipo completada con " + Teammate);
+                    Reward(300, 300, "+3 Snapshot EBS");
+                    save.potions += 3;
+                }
+                else Toast("Trabajo en equipo con " + Teammate + ": " + save.teamKills + "/10");
+            }
+        }
         if (e == dungeonElite) xp *= 4;
         GiveXp(xp);
         int credits = 4 + e.level * 3 + UnityEngine.Random.Range(0, 6);

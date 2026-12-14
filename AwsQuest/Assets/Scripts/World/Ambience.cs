@@ -94,7 +94,8 @@ public class Villager : MonoBehaviour
     Vector2 home;
     Vector3 target;
     float wait, phase;
-    Transform body, legL, legR;
+    Transform body;
+    Props.Rig person;
     System.Random rng;
 
     public static Villager Create(Vector2 home, Color shirt, int seed)
@@ -104,15 +105,13 @@ public class Villager : MonoBehaviour
         v.home = home;
         v.rng = new System.Random(seed);
         go.transform.position = World.Ground(home + new Vector2((float)v.rng.NextDouble() * 12f - 6f, (float)v.rng.NextDouble() * 12f - 6f));
-        v.body = Geo.Pivot(go.transform, "Body", new Vector3(0, 0.45f, 0));
-        Geo.Caps(v.body, new Vector3(0, 0.55f, 0), new Vector3(0.7f, 0.55f, 0.6f), Mat.Character(shirt, 0.02f));
-        Geo.Ball(v.body, new Vector3(0, 1.35f, 0), Vector3.one * 0.6f, Mat.Character(new Color(1f, 0.86f, 0.72f), 0.02f));
-        Geo.Ball(v.body, new Vector3(0, 1.55f, -0.05f), new Vector3(0.62f, 0.35f, 0.62f), Mat.Character(new Color(0.35f, 0.22f, 0.12f), 0.015f));
-        for (int s = -1; s <= 1; s += 2)
-            Geo.Ball(v.body, new Vector3(s * 0.12f, 1.38f, 0.26f), new Vector3(0.09f, 0.11f, 0.05f), Mat.Character(Color.black, 0f));
-        v.legL = Geo.Pivot(go.transform, "LegL", new Vector3(-0.15f, 0.45f, 0));
-        v.legR = Geo.Pivot(go.transform, "LegR", new Vector3(0.15f, 0.45f, 0));
-        foreach (var l in new[] { v.legL, v.legR }) Geo.Caps(l, new Vector3(0, -0.22f, 0), new Vector3(0.2f, 0.25f, 0.2f), Mat.Character(new Color(0.3f, 0.3f, 0.4f), 0.015f));
+        v.body = Geo.Pivot(go.transform, "Body", Vector3.zero);
+        v.person = Props.Person(v.body, seed, 2.1f + (float)v.rng.NextDouble() * 0.3f);
+        if (v.person == null)
+        {
+            Geo.Caps(v.body, new Vector3(0, 1f, 0), new Vector3(0.7f, 0.55f, 0.6f), Mat.Character(shirt, 0.02f));
+            Geo.Ball(v.body, new Vector3(0, 1.8f, 0), Vector3.one * 0.6f, Mat.Character(new Color(1f, 0.86f, 0.72f), 0.02f));
+        }
         v.target = go.transform.position;
         return v;
     }
@@ -132,8 +131,8 @@ public class Villager : MonoBehaviour
                 target = World.Ground(home + o);
                 if (World.Blocked(target + Vector3.up, 0.8f)) target = transform.position;
             }
-            legL.localRotation = legR.localRotation = Quaternion.identity;
-            body.localPosition = new Vector3(0, 0.45f, 0);
+            if (person != null) person.Idle(Time.time + phase);
+            body.localPosition = Vector3.zero;
             return;
         }
         Vector3 step = d.normalized * 2.2f * dt;
@@ -142,9 +141,7 @@ public class Villager : MonoBehaviour
         transform.position = np;
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(d), dt * 6f);
         phase += dt * 9f;
-        float s = Mathf.Sin(phase);
-        legL.localRotation = Quaternion.Euler(s * 35f, 0, 0);
-        legR.localRotation = Quaternion.Euler(-s * 35f, 0, 0);
-        body.localPosition = new Vector3(0, 0.45f + Mathf.Abs(s) * 0.06f, 0);
+        if (person != null) person.Walk(phase, 1f);
+        body.localPosition = new Vector3(0, Mathf.Abs(Mathf.Sin(phase)) * 0.06f, 0);
     }
 }

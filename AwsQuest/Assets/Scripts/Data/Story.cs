@@ -171,6 +171,43 @@ public static class Story
             chatter = new[] { "Cloud Practitioner, Associate, Professional, Specialty... ¡cada rango es un logro!" } },
     };
 
+    // ------------------------------------------------------------------ Clases de personaje
+    public class ClassDef
+    {
+        public string id, name, role, description, perks;
+        public Color color;
+        public int[] stats; // Vida, Ataque, Defensa, Velocidad, Capacidad (1-5)
+        public float hp, defense, speed, power, crit, cooldown, regen, cap;
+    }
+
+    public static readonly string[] StatNames = { "Vida", "Ataque", "Defensa", "Velocidad", "Capacidad" };
+
+    public static readonly ClassDef[] Classes =
+    {
+        new ClassDef { id = "seguridad", name = "Guardián de Seguridad", role = "Tanque", color = new Color(0.9f, 0.25f, 0.3f),
+            description = "Vive por el mínimo privilegio. Aguanta lo que le echen y protege a su equipo.",
+            perks = "+40 de vida · -15 % de daño recibido · Escudo IAM el doble de fuerte",
+            stats = new[] { 5, 3, 5, 2, 3 }, hp = 40, defense = 0.15f, speed = -0.06f, power = 0f, crit = 0f, cooldown = 0f, regen = 0f, cap = 0 },
+        new ClassDef { id = "backend", name = "Desarrollador Backend", role = "Equilibrado", color = new Color(0.25f, 0.55f, 1f),
+            description = "Domina APIs, colas y bases de datos. Bueno en todo, sin puntos débiles.",
+            perks = "+10 % de poder · +15 de capacidad · Lambda encadena un objetivo más",
+            stats = new[] { 4, 4, 3, 3, 4 }, hp = 15, defense = 0.05f, speed = 0f, power = 0.1f, crit = 0.03f, cooldown = 0f, regen = 0f, cap = 15 },
+        new ClassDef { id = "vibecoder", name = "Vibecoder", role = "Ataque veloz", color = new Color(0.7f, 0.35f, 1f),
+            description = "Programa con música, IA y mucho ritmo. Rápido y letal, pero frágil.",
+            perks = "+15 % de velocidad · +20 % de críticos · +20 % de daño cuerpo a cuerpo · -15 de vida",
+            stats = new[] { 2, 5, 2, 5, 3 }, hp = -15, defense = 0f, speed = 0.15f, power = 0.2f, crit = 0.2f, cooldown = 0f, regen = 0f, cap = 0 },
+        new ClassDef { id = "devops", name = "DevOps / SRE", role = "Hechicero", color = new Color(1f, 0.6f, 0.1f),
+            description = "Automatiza todo y nunca deja caer un servicio. Lanza hechizos sin parar.",
+            perks = "-25 % de enfriamiento de hechizos · +40 % de regeneración de capacidad · +25 de capacidad",
+            stats = new[] { 3, 3, 3, 4, 5 }, hp = 5, defense = 0.03f, speed = 0.05f, power = 0.05f, crit = 0f, cooldown = 0.25f, regen = 0.4f, cap = 25 },
+    };
+
+    public static ClassDef Class(string id)
+    {
+        foreach (var c in Classes) if (c.id == id) return c;
+        return Classes[1];
+    }
+
     // ------------------------------------------------------------------ Gremios (rangos inspirados en las certificaciones de AWS)
     public class GuildDef { public string id, name, motto, bonus; public Color color; }
 

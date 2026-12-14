@@ -9,10 +9,11 @@ public class Joystick : MonoBehaviour, IPointerDownHandler, IDragHandler, IPoint
     public Vector2 Value { get; private set; }
     public bool Held { get; private set; }
 
-    public void OnPointerDown(PointerEventData e) { Held = true; OnDrag(e); }
+    public void OnPointerDown(PointerEventData e) { if (ControlLayout.Editing) return; Held = true; OnDrag(e); }
 
     public void OnDrag(PointerEventData e)
     {
+        if (ControlLayout.Editing) return;
         var rt = (RectTransform)transform;
         Vector2 local;
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, e.position, e.pressEventCamera, out local)) return;
@@ -49,6 +50,7 @@ public class PressButton : MonoBehaviour, IPointerDownHandler
     public System.Action onPress;
     public void OnPointerDown(PointerEventData e)
     {
+        if (ControlLayout.Editing) return;
         if (onPress != null) onPress();
         transform.localScale = Vector3.one * 0.9f;
     }
@@ -149,5 +151,103 @@ public static class DiagramUI
     static Vector2 Scale(Vector2 p, float w, float h)
     {
         return new Vector2(Mathf.Lerp(110f, w - 110f, p.x), Mathf.Lerp(60f, h - 60f, p.y));
+    }
+}
+
+/// <summary>
+/// Controles táctiles personalizables (como en los RPG de móvil): posición, tamaño y opacidad,
+/// guardados en el dispositivo.
+/// </summary>
+public class ControlLayout : MonoBehaviour, IPointerDownHandler, IDragHandler
+{
+    public static bool Editing;
+    static ControlLayout selected;
+    static readonly System.Collections.Generic.List<ControlLayout> all = new System.Collections.Generic.List<ControlLayout>();
+
+    string id;
+    Vector2 defaultPos;
+    float scale = 1f;
+    RectTransform rt;
+    Outline mark;
+
+    public static void Register(RectTransform rt, string id)
+    {
+        var c = rt.gameObject.AddComponent<ControlLayout>();
+        c.id = id;
+        c.rt = rt;
+        c.defaultPos = rt.anchoredPosition;
+        var saved = PlayerPrefs.GetString("ctl_" + id, "");
+        var parts = saved.Split(';');
+        float x, y, s;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        if (parts.Length == 3 && float.TryParse(parts[0], System.Globalization.NumberStyles.Float, inv, out x)
+            && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, inv, out y)
+            && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, inv, out s))
+        {
+            rt.anchoredPosition = new Vector2(x, y);
+            c.scale = Mathf.Clamp(s, 0.6f, 1.6f);
+            rt.localScale = Vector3.one * c.scale;
+        }
+        all.Add(c);
+    }
+
+    void OnDestroy() { all.Remove(this); if (selected == this) selected = null; }
+
+    public void OnPointerDown(PointerEventData e)
+    {
+        if (!Editing) return;
+        if (selected != null && selected.mark != null) selected.mark.enabled = false;
+        selected = this;
+        if (mark == null)
+        {
+            mark = gameObject.AddComponent<Outline>();
+            mark.effectColor = new Color(1f, 0.85f, 0.2f, 1f);
+            mark.effectDistance = new Vector2(5, -5);
+        }
+        mark.enabled = true;
+    }
+
+    public void OnDrag(PointerEventData e)
+    {
+        if (!Editing) return;
+        var canvas = GetComponentInParent<Canvas>();
+        float f = canvas != null ? canvas.scaleFactor : 1f;
+        rt.anchoredPosition += e.delta / f;
+    }
+
+    public static void ScaleSelected(float d)
+    {
+        if (selected == null) return;
+        selected.scale = Mathf.Clamp(selected.scale + d, 0.6f, 1.6f);
+        selected.rt.localScale = Vector3.one * selected.scale;
+    }
+
+    public static void ApplyOpacity(CanvasGroup g) { g.alpha = PlayerPrefs.GetFloat("ctl_opacity", 0.9f); }
+
+    public static void ChangeOpacity(float d, CanvasGroup g)
+    {
+        PlayerPrefs.SetFloat("ctl_opacity", Mathf.Clamp(PlayerPrefs.GetFloat("ctl_opacity", 0.9f) + d, 0.3f, 1f));
+        ApplyOpacity(g);
+    }
+
+    public static void ResetAll()
+    {
+        foreach (var c in all)
+        {
+            c.rt.anchoredPosition = c.defaultPos;
+            c.scale = 1f;
+            c.rt.localScale = Vector3.one;
+        }
+    }
+
+    public static void SaveAll()
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        foreach (var c in all)
+        {
+            if (c.mark != null) c.mark.enabled = false;
+            PlayerPrefs.SetString("ctl_" + c.id, c.rt.anchoredPosition.x.ToString(inv) + ";" + c.rt.anchoredPosition.y.ToString(inv) + ";" + c.scale.ToString(inv));
+        }
+        PlayerPrefs.Save();
     }
 }

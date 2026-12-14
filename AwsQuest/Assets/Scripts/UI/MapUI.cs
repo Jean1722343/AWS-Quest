@@ -17,6 +17,106 @@ public static class MapUI
         }
     }
 
+    // ------------------------------------------------------------------ Niebla de exploración
+    const int FogN = 64;
+    static Texture2D fogTex;
+    static bool[] explored;
+    static bool dirty;
+
+    public static Texture2D Fog
+    {
+        get
+        {
+            if (fogTex == null)
+            {
+                fogTex = new Texture2D(FogN, FogN, TextureFormat.RGBA32, false);
+                fogTex.wrapMode = TextureWrapMode.Clamp;
+                fogTex.filterMode = FilterMode.Bilinear;
+                explored = new bool[FogN * FogN];
+                Load(Game.I != null ? Game.I.save.fog : "");
+            }
+            return fogTex;
+        }
+    }
+
+    static void Load(string data)
+    {
+        if (!string.IsNullOrEmpty(data))
+        {
+            try
+            {
+                var bytes = System.Convert.FromBase64String(data);
+                for (int i = 0; i < explored.Length && i / 8 < bytes.Length; i++) explored[i] = (bytes[i / 8] & (1 << (i % 8))) != 0;
+            }
+            catch (System.FormatException) { }
+        }
+        Redraw();
+    }
+
+    static void Redraw()
+    {
+        var px = new Color[FogN * FogN];
+        var fogColor = new Color(0.05f, 0.07f, 0.12f, 1f);
+        for (int i = 0; i < px.Length; i++) px[i] = explored[i] ? Color.clear : fogColor;
+        fogTex.SetPixels(px);
+        fogTex.Apply();
+        dirty = false;
+    }
+
+    /// <summary>Descubre el mapa alrededor de una posición.</summary>
+    public static void Reveal(Vector3 world, float radius = 40f)
+    {
+        var tex = Fog;
+        Vector2 uv = ToUV(world);
+        float cell = World.Size / FogN;
+        int r = Mathf.CeilToInt(radius / cell);
+        int cx = Mathf.FloorToInt(uv.x * FogN), cy = Mathf.FloorToInt(uv.y * FogN);
+        for (int y = cy - r; y <= cy + r; y++)
+            for (int x = cx - r; x <= cx + r; x++)
+            {
+                if (x < 0 || y < 0 || x >= FogN || y >= FogN) continue;
+                if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r) continue;
+                int i = x + y * FogN;
+                if (!explored[i]) { explored[i] = true; dirty = true; }
+            }
+        if (dirty) Redraw();
+    }
+
+    public static bool IsExplored(Vector3 world)
+    {
+        var tex = Fog;
+        Vector2 uv = ToUV(world);
+        int x = Mathf.Clamp(Mathf.FloorToInt(uv.x * FogN), 0, FogN - 1), y = Mathf.Clamp(Mathf.FloorToInt(uv.y * FogN), 0, FogN - 1);
+        return explored[x + y * FogN];
+    }
+
+    public static float ExploredPercent()
+    {
+        var tex = Fog;
+        int n = 0;
+        foreach (bool b in explored) if (b) n++;
+        return 100f * n / explored.Length;
+    }
+
+    public static string Serialize()
+    {
+        if (explored == null) return Game.I != null ? Game.I.save.fog : "";
+        var bytes = new byte[explored.Length / 8];
+        for (int i = 0; i < explored.Length; i++) if (explored[i]) bytes[i / 8] |= (byte)(1 << (i % 8));
+        return System.Convert.ToBase64String(bytes);
+    }
+
+    public static void ResetFog() { fogTex = null; explored = null; }
+
+    static void FogOverlay(RectTransform parent)
+    {
+        var fog = new GameObject("Niebla", typeof(RectTransform)).AddComponent<RawImage>();
+        fog.transform.SetParent(parent, false);
+        fog.texture = Fog;
+        fog.raycastTarget = false;
+        UIFactory.Stretch(fog.rectTransform);
+    }
+
     public static Vector2 ToUV(Vector3 world)
     {
         return new Vector2((world.x + World.Size / 2f) / World.Size, (world.z + World.Size / 2f) / World.Size);
@@ -56,6 +156,7 @@ public static class MapUI
             m.map.anchorMin = m.map.anchorMax = new Vector2(0.5f, 0.5f);
             m.map.sizeDelta = new Vector2(full, full);
 
+            FogOverlay(m.map);
             m.towerDots = new RectTransform[Story.Towers.Length];
             for (int i = 0; i < Story.Towers.Length; i++)
             {
@@ -107,6 +208,7 @@ public static class MapUI
             {
                 bool on = (g.save.towers & (1 << i)) != 0;
                 towerDots[i].GetComponent<Image>().color = on ? new Color(0.8f, 0.55f, 1f) : new Color(0.5f, 0.5f, 0.55f);
+                towerDots[i].gameObject.SetActive(on || IsExplored(World.Ground(Story.Towers[i])));
             }
             // Objetivo de la misión, pegado al borde si está lejos
             Vector3 t = World.Ground(g.Quest.target);
@@ -130,10 +232,12 @@ public static class MapUI
         raw.texture = Texture;
         UIFactory.Stretch(raw.rectTransform);
         raw.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.8f, 0.3f, 0.7f);
+        FogOverlay(raw.rectTransform);
 
         for (int i = 0; i < Story.Regions.Length; i++)
         {
             var reg = Story.Regions[i];
+            if (!IsExplored(World.Ground(reg.center))) continue;
             var l = UIFactory.Rect(holder, "Region");
             l.anchorMin = l.anchorMax = ToUV(World.Ground(reg.center));
             l.sizeDelta = new Vector2(240, 40);
@@ -142,10 +246,10 @@ public static class MapUI
             t.gameObject.AddComponent<Outline>().effectColor = Color.black;
         }
         for (int i = 0; i < Story.Towers.Length; i++)
-            Dot(holder, World.Ground(Story.Towers[i]), (g.save.towers & (1 << i)) != 0 ? new Color(0.8f, 0.55f, 1f) : new Color(0.45f, 0.45f, 0.5f), 18);
+            if (IsExplored(World.Ground(Story.Towers[i]))) Dot(holder, World.Ground(Story.Towers[i]), (g.save.towers & (1 << i)) != 0 ? new Color(0.8f, 0.55f, 1f) : new Color(0.45f, 0.45f, 0.5f), 18);
         for (int i = 0; i < Story.Bosses.Length; i++)
-            if ((g.save.bosses & (1 << i)) == 0) Dot(holder, World.Ground(Story.Bosses[i].arena), new Color(0.9f, 0.15f, 0.2f), 22);
-        foreach (var d in Story.Dungeons) Dot(holder, World.Ground(d.pos), d.color, 18);
+            if ((g.save.bosses & (1 << i)) == 0 && IsExplored(World.Ground(Story.Bosses[i].arena))) Dot(holder, World.Ground(Story.Bosses[i].arena), new Color(0.9f, 0.15f, 0.2f), 22);
+        foreach (var d in Story.Dungeons) if (IsExplored(World.Ground(d.pos))) Dot(holder, World.Ground(d.pos), d.color, 18);
         Dot(holder, World.Ground(g.Quest.target), new Color(1f, 0.8f, 0.2f), 24);
         Dot(holder, g.player.transform.position, Cody.Skin, 26);
 
@@ -153,7 +257,7 @@ public static class MapUI
         UIFactory.SetAnchors(legend, 0.66f, 0.05f, 0.99f, 0.95f);
         var txt = UIFactory.Label(legend,
             "Verde: Cody\nDorado: objetivo de la misión\nMorado: torres Route 53 (gris = sin descubrir)\nRojo: jefes por derrotar\nAzul y rojo claro: mazmorras\n\n" +
-            "Cofres abiertos: " + g.save.chests.Count + "/" + World.ChestSpots.Count + "\nJefes derrotados: " + g.save.Count(g.save.bosses) + "/6",
+            "Mapa explorado: " + Mathf.RoundToInt(ExploredPercent()) + " %\nLas zonas oscuras se descubren al explorarlas.\n\nCofres abiertos: " + g.save.chests.Count + "/" + World.ChestSpots.Count + "\nJefes derrotados: " + g.save.Count(g.save.bosses) + "/6",
             26, TextAnchor.UpperLeft, Color.white);
         txt.lineSpacing = 1.2f;
     }

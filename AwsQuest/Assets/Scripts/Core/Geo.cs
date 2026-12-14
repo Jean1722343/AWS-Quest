@@ -176,7 +176,7 @@ public class Billboard : MonoBehaviour
         {
             // Los textos flotantes se ocultan si la cámara está pegada o muy lejos.
             float d = Vector3.Distance(cam.transform.position, transform.position);
-            r.enabled = d > 4f && d < 75f;
+            r.enabled = d > 4f && d < 75f && (Game.I == null || Game.I.cam == null || !Game.I.cam.titleMode);
         }
     }
 }

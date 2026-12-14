@@ -6,6 +6,7 @@
 #include "Lighting.cginc"
 #include "AutoLight.cginc"
 
+sampler2D _MainTex;
 fixed4 _Color;
 fixed4 _ShadeColor;
 fixed4 _RimColor;
@@ -19,9 +20,11 @@ struct appdata
     float4 vertex : POSITION;
     float3 normal : NORMAL;
     fixed4 color : COLOR;
+    float2 uv : TEXCOORD0;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
+#ifndef UNITY_PASS_SHADOWCASTER
 struct v2f
 {
     float4 pos : SV_POSITION;
@@ -30,6 +33,7 @@ struct v2f
     fixed4 col : COLOR;
     SHADOW_COORDS(2)
     UNITY_FOG_COORDS(3)
+    float2 uv : TEXCOORD4;
 };
 
 // Balanceo con el viento: se mueve más cuanto más alto está el vértice respecto al origen del objeto.
@@ -52,6 +56,7 @@ v2f vert(appdata v)
     o.pos = mul(UNITY_MATRIX_VP, float4(wp, 1));
     o.wn = UnityObjectToWorldNormal(v.normal);
     o.col = v.color;
+    o.uv = v.uv;
     TRANSFER_SHADOW(o);
     UNITY_TRANSFER_FOG(o, o.pos);
     return o;
@@ -67,7 +72,7 @@ fixed4 frag(v2f i) : SV_Target
     float ndl = dot(n, l);
     float lit = smoothstep(0.0, 0.06, ndl) * smoothstep(0.25, 0.55, atten);
 
-    fixed3 albedo = _Color.rgb * lerp(fixed3(1, 1, 1), i.col.rgb, _UseVC);
+    fixed3 albedo = _Color.rgb * lerp(fixed3(1, 1, 1), i.col.rgb, _UseVC) * tex2D(_MainTex, i.uv).rgb;
     fixed3 c = lerp(albedo * _ShadeColor.rgb, albedo * _LightColor0.rgb, lit);
     c += albedo * ShadeSH9(float4(n, 1)) * 0.38;
 
@@ -84,6 +89,8 @@ fixed4 frag(v2f i) : SV_Target
     UNITY_APPLY_FOG(i.fogCoord, col);
     return col;
 }
+
+#endif
 
 // Sombras proyectadas.
 struct v2s { V2F_SHADOW_CASTER; };

@@ -33,6 +33,55 @@ public class Cody : MonoBehaviour
     public int CurrentEmote { get { return state == State.Emote ? emote : -1; } }
     public int AnimCode { get { return (int)state; } }
 
+    static Mesh bodyMesh, headMesh, jawMesh;
+
+    static Color Paint(Vector3 p, bool bodyPart)
+    {
+        if (!bodyPart) return Skin;
+        // Panza amarilla con rayas al frente
+        float front = Mathf.InverseLerp(0.12f, 0.32f, p.z - Mathf.Abs(p.x) * 0.35f);
+        if (p.y < 1.25f && front > 0f)
+        {
+            Color bellyCol = Mathf.Repeat(p.y * 5.2f + 0.3f, 1f) < 0.16f ? Stripe : Belly;
+            return Color.Lerp(Skin, bellyCol, Mathf.SmoothStep(0f, 1f, front));
+        }
+        // Manchas oscuras en la espalda
+        Vector3[] spots = { new Vector3(0.5f, 0.55f, -0.25f), new Vector3(-0.48f, 0.78f, -0.28f), new Vector3(0.34f, 1.15f, -0.32f), new Vector3(-0.2f, 0.35f, -0.5f) };
+        foreach (var sp in spots) if (Vector3.Distance(p, sp) < 0.11f) return DarkSkin;
+        return Skin;
+    }
+
+    static void BuildMeshes()
+    {
+        bodyMesh = Sdf.Build(p =>
+        {
+            float lower = Sdf.Ellipsoid(p, new Vector3(0, 0.45f, 0), new Vector3(0.7f, 0.66f, 0.6f));
+            float chest = Sdf.Ellipsoid(p, new Vector3(0, 1.05f, 0.04f), new Vector3(0.52f, 0.5f, 0.48f));
+            float belly = Sdf.Ellipsoid(p, new Vector3(0, 0.5f, 0.18f), new Vector3(0.56f, 0.58f, 0.5f));
+            float neck = Sdf.Ellipsoid(p, new Vector3(0, 1.38f, 0.06f), new Vector3(0.36f, 0.2f, 0.36f));
+            return Sdf.SMin(Sdf.SMin(Sdf.SMin(lower, chest, 0.28f), belly, 0.15f), neck, 0.12f);
+        }, p => Paint(p, true), new Vector3(-0.8f, -0.25f, -0.75f), new Vector3(0.8f, 1.65f, 0.8f), 0.045f);
+
+        headMesh = Sdf.Build(p =>
+        {
+            float cranium = Sdf.Ellipsoid(p, new Vector3(0, 0.12f, 0), new Vector3(0.48f, 0.38f, 0.45f));
+            float snout = Sdf.Ellipsoid(p, new Vector3(0, 0.06f, 0.62f), new Vector3(0.38f, 0.21f, 0.64f));
+            float tip = Sdf.Ellipsoid(p, new Vector3(0, 0.13f, 1.08f), new Vector3(0.27f, 0.15f, 0.22f));
+            float nose = Mathf.Min(Sdf.Sphere(p, new Vector3(0.13f, 0.25f, 1.13f), 0.09f), Sdf.Sphere(p, new Vector3(-0.13f, 0.25f, 1.13f), 0.09f));
+            float brows = Mathf.Min(Sdf.Ellipsoid(p, new Vector3(0.24f, 0.34f, 0.1f), new Vector3(0.2f, 0.15f, 0.17f)),
+                                    Sdf.Ellipsoid(p, new Vector3(-0.24f, 0.34f, 0.1f), new Vector3(0.2f, 0.15f, 0.17f)));
+            float d = Sdf.SMin(cranium, snout, 0.18f);
+            d = Sdf.SMin(d, tip, 0.1f);
+            d = Sdf.SMin(d, nose, 0.05f);
+            return Sdf.SMin(d, brows, 0.1f);
+        }, p => Paint(p, false), new Vector3(-0.6f, -0.35f, -0.55f), new Vector3(0.6f, 0.75f, 1.35f), 0.035f);
+
+        jawMesh = Sdf.Build(p =>
+        {
+            return Sdf.Ellipsoid(p, new Vector3(0, -0.05f, 0.45f), new Vector3(0.36f, 0.13f, 0.56f));
+        }, p => p.y > 0.0f ? Belly : Skin, new Vector3(-0.45f, -0.25f, -0.2f), new Vector3(0.45f, 0.15f, 1.1f), 0.03f);
+    }
+
     /// <summary>Construye a Cody. accent = color del pañuelo (distingue a los jugadores en multijugador).</summary>
     public static Cody Build(Transform root, Color accent, bool showAccessory = true)
     {
@@ -54,19 +103,10 @@ public class Cody : MonoBehaviour
         model = Geo.Pivot(transform, "Model", Vector3.zero);
         body = Geo.Pivot(model, "Body", new Vector3(0, 0.55f, 0));
 
-        // Cuerpo en forma de pera, panza amarilla con rayas y manchas oscuras.
-        Geo.Ball(body, new Vector3(0, 0.45f, 0), new Vector3(1.35f, 1.3f, 1.15f), skin);
-        Geo.Ball(body, new Vector3(0, 1.05f, 0.05f), new Vector3(1.05f, 0.95f, 0.95f), skin);
-        Geo.Ball(body, new Vector3(0, 0.45f, 0.24f), new Vector3(1.05f, 1.1f, 0.8f), belly);
-        for (int i = 0; i < 4; i++)
-        {
-            float y = 0.1f + i * 0.2f;
-            float w = 0.85f - Mathf.Abs(i - 1.5f) * 0.12f;
-            Geo.Box(body, new Vector3(0, y, 0.6f - Mathf.Abs(i - 1.5f) * 0.03f), new Vector3(w, 0.04f, 0.12f), stripe, new Vector3(-8 + i * 6, 0, 0));
-        }
-        Geo.Ball(body, new Vector3(0.52f, 0.55f, -0.25f), new Vector3(0.2f, 0.14f, 0.08f), dark, new Vector3(0, 60, 0));
-        Geo.Ball(body, new Vector3(-0.5f, 0.75f, -0.3f), new Vector3(0.16f, 0.12f, 0.07f), dark, new Vector3(0, -60, 0));
-        Geo.Ball(body, new Vector3(0.38f, 1.15f, -0.35f), new Vector3(0.14f, 0.1f, 0.06f), dark, new Vector3(0, 40, 0));
+        // Cuerpo, panza y cabeza: mallas orgánicas de una sola pieza (ver Sdf.cs)
+        if (bodyMesh == null) BuildMeshes();
+        Material vc = Mat.CharacterVC(0.022f);
+        Geo.Mesh(bodyMesh, body, "Cuerpo", Vector3.zero, Vector3.one, vc);
 
         // Púas en la espalda
         for (int i = 0; i < 5; i++)
@@ -78,14 +118,9 @@ public class Cody : MonoBehaviour
 
         // Cabeza: cráneo redondo, hocico largo, mandíbula articulada, ojos grandes con párpados.
         head = Geo.Pivot(body, "Head", new Vector3(0, 1.45f, 0.08f));
-        Geo.Ball(head, new Vector3(0, 0.12f, 0), new Vector3(0.95f, 0.75f, 0.9f), skin);
-        Geo.Ball(head, new Vector3(0, 0.08f, 0.62f), new Vector3(0.78f, 0.42f, 1.25f), skin);
-        Geo.Ball(head, new Vector3(0, 0.22f, 1.12f), new Vector3(0.5f, 0.24f, 0.36f), skin);
+        Geo.Mesh(headMesh, head, "Cabeza", Vector3.zero, Vector3.one, vc);
         for (int s = -1; s <= 1; s += 2)
-        {
-            Geo.Ball(head, new Vector3(s * 0.13f, 0.3f, 1.16f), new Vector3(0.16f, 0.14f, 0.16f), skin);
-            Geo.Ball(head, new Vector3(s * 0.13f, 0.36f, 1.2f), new Vector3(0.06f, 0.04f, 0.06f), black);
-        }
+            Geo.Ball(head, new Vector3(s * 0.13f, 0.33f, 1.2f), new Vector3(0.07f, 0.04f, 0.07f), black);
         // Dientes del maxilar superior (sonrisa pícara)
         for (int i = 0; i < 5; i++)
             for (int s = -1; s <= 1; s += 2)
@@ -94,18 +129,17 @@ public class Cody : MonoBehaviour
                 Geo.ConeObj(head, new Vector3(s * (0.33f - i * 0.03f), -0.08f, z), new Vector3(0.1f, 0.14f, 0.1f), tooth, new Vector3(180, 0, 0));
             }
         jaw = Geo.Pivot(head, "Jaw", new Vector3(0, -0.1f, 0.15f));
-        Geo.Ball(jaw, new Vector3(0, -0.05f, 0.45f), new Vector3(0.72f, 0.26f, 1.05f), skin);
-        Geo.Ball(jaw, new Vector3(0, 0.02f, 0.42f), new Vector3(0.6f, 0.14f, 0.9f), belly);
+        Geo.Mesh(jawMesh, jaw, "Mandíbula", Vector3.zero, Vector3.one, vc);
 
         for (int s = -1; s <= 1; s += 2)
         {
-            var eye = Geo.Pivot(head, s < 0 ? "EyeL" : "EyeR", new Vector3(s * 0.24f, 0.48f, 0.18f));
-            Geo.Ball(eye, Vector3.zero, new Vector3(0.42f, 0.46f, 0.38f), white);
-            Geo.Ball(eye, new Vector3(-s * 0.02f, -0.02f, 0.17f), new Vector3(0.18f, 0.2f, 0.08f), black);
-            Geo.Ball(eye, new Vector3(-s * 0.05f, 0.04f, 0.2f), new Vector3(0.05f, 0.05f, 0.02f), white);
+            var eye = Geo.Pivot(head, s < 0 ? "EyeL" : "EyeR", new Vector3(s * 0.23f, 0.52f, 0.2f));
+            Geo.Ball(eye, Vector3.zero, new Vector3(0.44f, 0.5f, 0.4f), white);
+            Geo.Ball(eye, new Vector3(-s * 0.03f, -0.03f, 0.18f), new Vector3(0.2f, 0.22f, 0.08f), black);
+            Geo.Ball(eye, new Vector3(-s * 0.06f, 0.04f, 0.215f), new Vector3(0.06f, 0.06f, 0.02f), white);
             var lid = Geo.Pivot(eye, "Lid", Vector3.zero);
-            Geo.Ball(lid, new Vector3(0, 0.1f, 0.02f), new Vector3(0.46f, 0.3f, 0.42f), skin);
-            Geo.Box(lid, new Vector3(0, 0.25f, 0.06f), new Vector3(0.36f, 0.06f, 0.2f), dark, new Vector3(0, 0, s * 12));
+            Geo.Ball(lid, new Vector3(0, 0.17f, 0.02f), new Vector3(0.47f, 0.2f, 0.43f), skin);
+            Geo.Box(lid, new Vector3(0, 0.29f, 0.06f), new Vector3(0.38f, 0.07f, 0.2f), dark, new Vector3(0, 0, s * 14));
             if (s < 0) eyeLidL = lid; else eyeLidR = lid;
         }
 
@@ -164,6 +198,13 @@ public class Cody : MonoBehaviour
 
         renderers = GetComponentsInChildren<Renderer>(true);
         block = new MaterialPropertyBlock();
+    }
+
+    /// <summary>Cambia el color del pañuelo (clase del jugador).</summary>
+    public void SetAccent(Color c)
+    {
+        if (accessory == null) return;
+        foreach (var r in accessory.GetComponentsInChildren<Renderer>()) r.sharedMaterial = Mat.Character(c, 0.015f);
     }
 
     // ------------------------------------------------------------------ Órdenes de animación
@@ -228,7 +269,7 @@ public class Cody : MonoBehaviour
         Vector3 legLRot = new Vector3(s * 40f * move, 0, 0);
         Vector3 legRRot = new Vector3(-s * 40f * move, 0, 0);
         float tailWag = Mathf.Sin(t * 2.5f) * 12f + Mathf.Sin(walkPhase) * 15f * move;
-        float lid = 0.15f;
+        float lid = 0.05f;
 
         float p = stateLength > 0f ? Mathf.Clamp01(stateTime / stateLength) : 0f;
         switch (state)

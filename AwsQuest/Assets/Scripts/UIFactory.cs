@@ -146,7 +146,19 @@ public static class UIFactory
         var colors = btn.colors;
         colors.selectedColor = new Color(1f, 0.95f, 0.6f);
         colors.highlightedColor = new Color(1f, 0.95f, 0.75f);
+        colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
         btn.colors = colors;
+        // Estilo: esquinas redondeadas, brillo superior y sombra
+        img.sprite = Icons.Rounded;
+        img.type = Image.Type.Sliced;
+        var shine = Box(img.transform, "Brillo", new Color(1f, 1f, 1f, 0.14f));
+        shine.sprite = Icons.Rounded;
+        shine.type = Image.Type.Sliced;
+        shine.raycastTarget = false;
+        SetAnchors(shine.rectTransform, 0.02f, 0.5f, 0.98f, 0.96f);
+        var shadow = img.gameObject.AddComponent<Shadow>();
+        shadow.effectColor = new Color(0f, 0f, 0f, 0.45f);
+        shadow.effectDistance = new Vector2(0, -5);
         btn.onClick.AddListener(AudioFx.Click);
         btn.onClick.AddListener(onClick);
         text = Label(img.transform, label, size, TextAnchor.MiddleCenter, Color.white, 14f);

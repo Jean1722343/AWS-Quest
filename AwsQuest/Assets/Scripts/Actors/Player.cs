@@ -38,11 +38,13 @@ public class Player : MonoBehaviour
             float h = 100f + (S.level - 1) * 18f;
             foreach (var id in S.armors) { var a = Story.Armor(id); if (a != null) h += a.hp; }
             if (S.guild == "devops") h += 30f;
-            return h;
+            h += Story.Class(S.playerClass).hp;
+            return Mathf.Max(60f, h);
         }
     }
 
-    public float MaxCap { get { return 60f + (S.level - 1) * 4f + S.capacityBonus; } }
+    public float MaxCap { get { return 60f + (S.level - 1) * 4f + S.capacityBonus + Story.Class(S.playerClass).cap; } }
+    public Story.ClassDef Class { get { return Story.Class(S.playerClass); } }
 
     public float Defense
     {
@@ -51,7 +53,8 @@ public class Player : MonoBehaviour
             float d = 0f;
             foreach (var id in S.armors) { var a = Story.Armor(id); if (a != null) d += a.defense; }
             if (S.guild == "seguridad") d += 0.1f;
-            return Mathf.Min(d, 0.6f);
+            d += Class.defense;
+            return Mathf.Min(d, 0.65f);
         }
     }
 
@@ -59,7 +62,7 @@ public class Player : MonoBehaviour
     {
         get
         {
-            float s = 7.2f;
+            float s = 7.2f * (1f + Class.speed);
             foreach (var id in S.armors) { var a = Story.Armor(id); if (a != null) s *= 1f + a.speed; }
             return s;
         }
@@ -71,7 +74,7 @@ public class Player : MonoBehaviour
         {
             float p = 1f + (S.level - 1) * 0.12f;
             if (S.guild == "arquitectos") p *= 1.12f;
-            return p;
+            return p * (1f + Class.power);
         }
     }
 
@@ -132,7 +135,7 @@ public class Player : MonoBehaviour
         if (!Alive) { Gravity(dt); return; }
 
         // Capacidad (maná) y vida se regeneran fuera de combate
-        cap = Mathf.Min(MaxCap, cap + dt * (S.guild == "arquitectos" ? 7f : 5.5f));
+        cap = Mathf.Min(MaxCap, cap + dt * (S.guild == "arquitectos" ? 7f : 5.5f) * (1f + Class.regen));
         if (regenDelay <= 0f) hp = Mathf.Min(MaxHp, hp + dt * MaxHp * 0.015f);
 
         UpdateShield(dt);
@@ -214,8 +217,9 @@ public class Player : MonoBehaviour
             bool inFront = Vector3.Dot(d.normalized, transform.forward) > (comboStep == 2 ? -1f : 0.2f);
             if (dist < reach && (inFront || dist < 0.8f))
             {
-                bool crit = Random.value < 0.15f;
-                u.Hit(dmg * (crit ? 1.8f : 1f), transform.position, comboStep == 2 ? 7f : 3f, crit);
+                bool crit = Random.value < 0.15f + Class.crit;
+                float melee = S.playerClass == "vibecoder" ? 1.2f : 1f;
+                u.Hit(dmg * melee * (crit ? 1.8f : 1f), transform.position, comboStep == 2 ? 7f : 3f, crit);
                 any = true;
             }
         }
@@ -276,7 +280,7 @@ public class Player : MonoBehaviour
             return;
         }
         cap -= def.cost;
-        cooldowns[spell] = def.cooldown;
+        cooldowns[spell] = def.cooldown * (1f - Class.cooldown);
 
         // ¿Combinación?
         ComboDef combo = null;
@@ -339,6 +343,7 @@ public class Player : MonoBehaviour
         FaceTarget(22f);
         int chains = 0;
         float mult = 1f;
+        if (S.playerClass == "backend") chains = 1;
         if (combo != null && combo.first == "s3") { chains = 4; mult = 2f; }
         if (combo != null && combo.first == "dynamo") { chains = 12; mult = 1.5f; }
         var hit = new HashSet<Unit>();
@@ -485,7 +490,7 @@ public class Player : MonoBehaviour
 
     void CastIAM(float power)
     {
-        shieldHp = (60f + S.level * 9f) * power;
+        shieldHp = (60f + S.level * 9f) * power * (S.playerClass == "seguridad" ? 2f : 1f);
         shieldTime = 6f;
         if (shieldFx == null)
         {

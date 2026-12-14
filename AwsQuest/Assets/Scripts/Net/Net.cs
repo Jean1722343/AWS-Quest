@@ -22,7 +22,7 @@ public class Net : MonoBehaviour
     {
         public string action, t, id, n, msg;
         public float x, z, r;
-        public int a, e, l, c;
+        public int a, e, l, c, k, goal, total;
     }
 
     public string Status = "desconectado";
@@ -88,6 +88,8 @@ public class Net : MonoBehaviour
             rp.Receive(m.n, m.l, new Vector3(m.x, 0, m.z), m.r, m.a, m.e);
         }
         else if (m.t == "leave") Remove(m.id);
+        else if (m.t == "world" && Game.I != null) Game.I.OnWorldProgress(m.k, m.goal);
+        else if (m.t == "worldwin" && Game.I != null) Game.I.OnWorldWin(m.goal);
         else if (m.t == "event" && Game.I != null && !string.IsNullOrEmpty(m.msg)) Game.I.Toast(m.msg);
     }
 
@@ -121,6 +123,19 @@ public class Net : MonoBehaviour
         Send(JsonUtility.ToJson(m));
     }
 
+    public void SendKill()
+    {
+        if (connected) Send("{\"action\":\"kill\"}");
+    }
+
+    /// <summary>Jugador remoto más cercano dentro del radio (para el bono de equipo).</summary>
+    public string NearbyTeammate(Vector3 p, float radius)
+    {
+        foreach (var kv in others)
+            if (kv.Value != null && Vector3.Distance(kv.Value.transform.position, p) < radius) return kv.Value.PlayerName;
+        return null;
+    }
+
     public void SendEvent(string text)
     {
         if (!connected) return;
@@ -140,6 +155,7 @@ public class Net : MonoBehaviour
         connecting = false;
         Status = "conectado a AWS (API Gateway WebSocket)";
         SendState(true);
+        Send("{\"action\":\"world\"}");
     }
 
     void Disconnected()
@@ -252,6 +268,7 @@ public class Net : MonoBehaviour
 public class RemotePlayer : MonoBehaviour
 {
     public float lastSeen;
+    public string PlayerName = "Arquitecto";
     Cody rig;
     TextMesh tag;
     Vector3 target;
@@ -278,6 +295,7 @@ public class RemotePlayer : MonoBehaviour
     public void Receive(string name, int level, Vector3 pos, float rot, int a, int e)
     {
         lastSeen = Time.unscaledTime;
+        if (!string.IsNullOrEmpty(name)) PlayerName = name;
         target = World.Ground(pos.x, pos.z);
         targetRot = rot;
         anim = a;

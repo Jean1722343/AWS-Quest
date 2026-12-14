@@ -10,7 +10,8 @@ public class CameraRig : MonoBehaviour
     public float yaw, pitch = 22f, distance = 10f;
     public Vector2 dragInput;     // grados por fotograma desde el HUD
     public Transform focus;       // jefe activo (encuadre)
-    float autoTimer;
+    public bool titleMode;        // pantalla de título: la cámara presenta a Cody
+    float autoTimer, currentDist;
     Vector3 smoothTarget;
 
     public static CameraRig Create()
@@ -40,11 +41,23 @@ public class CameraRig : MonoBehaviour
     {
         if (target == null) return;
         float dt = Time.unscaledDeltaTime;
+        if (titleMode)
+        {
+            float t = Time.unscaledTime * 0.15f;
+            Vector3 face = target.forward;
+            Vector3 head = target.position + Vector3.up * 1.6f;
+            Vector3 side = Vector3.Cross(Vector3.up, face);
+            Vector3 camPos = head + face * 5.2f + side * (1.6f + Mathf.Sin(t) * 0.8f) + Vector3.up * (0.5f + Mathf.Sin(t * 0.7f) * 0.2f);
+            transform.position = Vector3.Lerp(transform.position, camPos, 1f - Mathf.Exp(-dt * 2f));
+            // Cody queda a la derecha de la pantalla, el menú a la izquierda
+            transform.rotation = Quaternion.LookRotation(head + side * 2.1f - transform.position);
+            return;
+        }
 
         if (dragInput.sqrMagnitude > 0.0001f)
         {
-            yaw += dragInput.x;
-            pitch = Mathf.Clamp(pitch - dragInput.y, 5f, 65f);
+            yaw += Mathf.Clamp(dragInput.x, -25f, 25f);
+            pitch = Mathf.Clamp(pitch - Mathf.Clamp(dragInput.y, -15f, 15f), 5f, 65f);
             autoTimer = 2.5f;
             dragInput = Vector2.zero;
         }
@@ -66,9 +79,13 @@ public class CameraRig : MonoBehaviour
             d.y = 0;
             if (d.sqrMagnitude > 1f) yaw = Mathf.LerpAngle(yaw, Quaternion.LookRotation(d).eulerAngles.y, dt * 2f);
         }
-        else if (autoTimer <= 0f && Player.I != null && Player.I.moveInput.sqrMagnitude > 0.3f)
+        else if (autoTimer <= 0f && Player.I != null)
         {
-            yaw = Mathf.LerpAngle(yaw, target.eulerAngles.y, dt * 0.8f);
+            // Solo se recoloca detrás de Cody cuando avanza recto hacia delante (nunca al ir de lado),
+            // así la cámara no da bandazos al cambiar de dirección.
+            Vector2 mi = Player.I.moveInput;
+            if (mi.y > 0.7f && Mathf.Abs(mi.x) < 0.25f)
+                yaw = Mathf.LerpAngle(yaw, target.eulerAngles.y, dt * 0.35f);
         }
 
         smoothTarget = Vector3.Lerp(smoothTarget, target.position, 1f - Mathf.Exp(-dt * 10f));
@@ -77,14 +94,18 @@ public class CameraRig : MonoBehaviour
         Vector3 pivot = smoothTarget + Vector3.up * 2f;
         Vector3 pos = pivot - rot * Vector3.forward * dist;
 
-        // Evitar meter la cámara dentro del terreno o de edificios
-        float ground = World.Height(pos.x, pos.z) + 1f;
-        if (pos.y < ground) pos.y = ground;
+        // Evitar meter la cámara dentro de edificios o árboles, acercándola con suavidad
         RaycastHit hit;
         Vector3 dir = pos - pivot;
-        if (Physics.SphereCast(pivot, 0.3f, dir.normalized, out hit, dir.magnitude, ~0, QueryTriggerInteraction.Collide)
+        float wanted = dir.magnitude;
+        if (Physics.SphereCast(pivot, 0.35f, dir.normalized, out hit, dir.magnitude, ~0, QueryTriggerInteraction.Collide)
             && hit.collider.GetComponentInParent<Player>() == null)
-            pos = pivot + dir.normalized * Mathf.Max(1.5f, hit.distance - 0.2f);
+            wanted = Mathf.Max(2.5f, hit.distance - 0.2f);
+        float speed = wanted < currentDist ? 8f : 2.5f;
+        currentDist = Mathf.Lerp(currentDist <= 0f ? wanted : currentDist, wanted, 1f - Mathf.Exp(-dt * speed));
+        pos = pivot + dir.normalized * currentDist;
+        float ground = World.Height(pos.x, pos.z) + 1f;
+        if (pos.y < ground) pos.y = Mathf.Lerp(pos.y, ground, 1f - Mathf.Exp(-dt * 20f));
 
         if (shake > 0f)
         {

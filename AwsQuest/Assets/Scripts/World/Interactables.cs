@@ -34,39 +34,28 @@ public class Npc : Interactable
         return n;
     }
 
+    Props.Rig person;
+
     void Build()
     {
         phase = Random.value * 10f;
-        Color skin = new Color(1f, 0.86f, 0.72f);
         body = Geo.Pivot(transform, "Body", Vector3.zero);
-        Geo.Caps(body, new Vector3(0, 1f, 0), new Vector3(1f, 0.95f, 0.85f), Mat.Character(def.color, 0.025f));
-        Geo.Box(body, new Vector3(0, 0.7f, 0), new Vector3(1.05f, 0.18f, 0.9f), Mat.Character(def.color * 0.6f, 0.01f));
-        for (int s = -1; s <= 1; s += 2)
-            Geo.Caps(body, new Vector3(s * 0.55f, 1.15f, 0.05f), new Vector3(0.25f, 0.45f, 0.25f), Mat.Character(def.color * 0.85f, 0.02f), new Vector3(0, 0, s * 12));
-        head = Geo.Pivot(body, "Head", new Vector3(0, 2.25f, 0));
-        Geo.Ball(head, Vector3.zero, Vector3.one * 0.85f, Mat.Character(skin, 0.025f));
-        for (int s = -1; s <= 1; s += 2)
+        int index = 0;
+        foreach (char ch in def.id) index += ch;
+        person = Props.Person(body, index, 2.4f);
+        if (person != null)
         {
-            Geo.Ball(head, new Vector3(s * 0.17f, 0.05f, 0.36f), new Vector3(0.16f, 0.2f, 0.1f), Mat.Character(new Color(0.1f, 0.1f, 0.15f), 0f));
-            Geo.Ball(head, new Vector3(s * 0.28f, -0.1f, 0.3f), new Vector3(0.12f, 0.07f, 0.05f), Mat.Character(new Color(1f, 0.6f, 0.6f), 0f));
+            head = person.head != null ? person.head : body;
+            // Distintivo del servicio que enseña: un aro de su color a los pies
+            var ring = Geo.Mesh(Geo.FlatQuad, transform, "Aura", new Vector3(0, 0.12f, 0), Vector3.one * 2.4f, Mat.DecalInstance(new Color(def.color.r, def.color.g, def.color.b, 0.8f), Mat.Ring));
+            ring.AddComponent<Spinner>().speed = new Vector3(0, 40, 0);
         }
-        Material hat = Mat.Character(def.color * 0.7f, 0.02f);
-        switch (def.hat)
+        else
         {
-            case 0: // sombrero de ala
-                Geo.Cyl(head, new Vector3(0, 0.38f, 0), new Vector3(1.3f, 0.04f, 1.3f), hat);
-                Geo.Cyl(head, new Vector3(0, 0.58f, 0), new Vector3(0.7f, 0.2f, 0.7f), hat);
-                break;
-            case 1: // capucha de mago
-                Geo.ConeObj(head, new Vector3(0, 0.2f, -0.05f), new Vector3(1f, 1.2f, 1f), hat, new Vector3(-10, 0, 0));
-                break;
-            case 2: // casco
-                Geo.Ball(head, new Vector3(0, 0.15f, -0.02f), new Vector3(0.95f, 0.75f, 0.95f), Mat.Character(new Color(0.7f, 0.72f, 0.78f), 0.02f));
-                Geo.Box(head, new Vector3(0, 0.55f, 0), new Vector3(0.1f, 0.3f, 0.7f), hat);
-                break;
-            default: // corona / tricornio
-                Geo.Cyl(head, new Vector3(0, 0.42f, 0), new Vector3(0.7f, 0.15f, 0.7f), Mat.Character(new Color(0.95f, 0.78f, 0.3f), 0.02f));
-                break;
+            Color skin = new Color(1f, 0.86f, 0.72f);
+            Geo.Caps(body, new Vector3(0, 1f, 0), new Vector3(1f, 0.95f, 0.85f), Mat.Character(def.color, 0.025f));
+            head = Geo.Pivot(body, "Head", new Vector3(0, 2.25f, 0));
+            Geo.Ball(head, Vector3.zero, Vector3.one * 0.85f, Mat.Character(skin, 0.025f));
         }
         var nameTag = Geo.Label(transform, def.name, new Vector3(0, 3.35f, 0), 0.075f, Color.white);
         nameTag.fontStyle = FontStyle.Bold;
@@ -88,7 +77,8 @@ public class Npc : Interactable
     void Update()
     {
         float t = Time.time + phase;
-        body.localScale = new Vector3(1f, 1f + Mathf.Sin(t * 2f) * 0.02f, 1f);
+        body.localScale = new Vector3(1f, 1f + Mathf.Sin(t * 2f) * 0.015f, 1f);
+        if (person != null) person.Idle(t);
         if (marker.text.Length > 0) marker.transform.localPosition = new Vector3(0, 4f + Mathf.Sin(t * 3f) * 0.15f, 0);
         var p = Player.I;
         if (p != null)
@@ -97,7 +87,8 @@ public class Npc : Interactable
             d.y = 0;
             if (d.magnitude < 10f && d.sqrMagnitude > 0.1f)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(d), Time.deltaTime * 4f);
-            head.localRotation = Quaternion.Euler(Mathf.Sin(t) * 4f, 0, Mathf.Sin(t * 0.7f) * 5f);
+            if (person == null) head.localRotation = Quaternion.Euler(Mathf.Sin(t) * 4f, 0, Mathf.Sin(t * 0.7f) * 5f);
+            else if (d.magnitude < 6f) person.Wave(t);
         }
     }
 }
