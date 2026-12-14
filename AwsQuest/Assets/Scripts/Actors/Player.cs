@@ -205,7 +205,7 @@ public class Player : MonoBehaviour
                 dustTimer -= dt * input.magnitude;
                 if (dustTimer <= 0f) { dustTimer = 0.25f; VFX.Dust(transform.position, 2); }
             }
-            rig.SetMove(input.magnitude);
+            rig.SetMove(input.magnitude * (sprinting ? 1f : 0.8f));
         }
         else rig.SetMove(0f);
 
@@ -214,6 +214,7 @@ public class Player : MonoBehaviour
         if (World.IsDeepWater(next.x, next.z)) move = Vector3.zero;
 
         Gravity(dt);
+        rig.SetAir(!cc.isGrounded && verticalSpeed > -6f && verticalSpeed != -2f);
         cc.Move((move + Vector3.up * verticalSpeed) * dt);
 
         // Red de seguridad: nunca por debajo del terreno

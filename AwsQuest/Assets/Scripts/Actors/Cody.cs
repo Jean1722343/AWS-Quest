@@ -211,6 +211,11 @@ public class Cody : MonoBehaviour
 
     public void SetMove(float speed01) { move = Mathf.Clamp01(speed01); }
 
+    // Movimiento más natural: velocidad suavizada, inclinación en las curvas, miradas y salto
+    float moveS, lookYaw, lookGoal, lookTimer = 2f, bank, lastYaw, airT;
+    bool air;
+    public void SetAir(bool inAir) { air = inAir; }
+
     void Enter(State s, float length)
     {
         state = s;
@@ -252,24 +257,55 @@ public class Cody : MonoBehaviour
         stateTime += dt;
         if (state != State.Normal && state != State.Down && stateTime >= stateLength) Enter(State.Normal, 0f);
 
-        walkPhase += dt * Mathf.Lerp(0f, 13f, move);
+        moveS = Mathf.Lerp(moveS, move, 1f - Mathf.Exp(-dt * 7f));
+        float mv = moveS;
+        walkPhase += dt * Mathf.Lerp(0f, 12f, mv) * (mv > 0.85f ? 1.15f : 1f);
         float t = Time.time;
         float s = Mathf.Sin(walkPhase);
-        float bounce = Mathf.Abs(Mathf.Sin(walkPhase)) * move;
+        float c2 = Mathf.Cos(walkPhase);
+        float bounce = Mathf.Abs(Mathf.Sin(walkPhase)) * mv;
+        float run = Mathf.Clamp01((mv - 0.85f) / 0.15f);
 
-        // Valores por defecto (reposo + caminar)
-        Vector3 modelPos = new Vector3(0, bounce * 0.15f, 0);
+        // Inclinación en las curvas según la velocidad de giro
+        float yaw = transform.eulerAngles.y;
+        float yawVel = dt > 0f ? Mathf.DeltaAngle(lastYaw, yaw) / dt : 0f;
+        lastYaw = yaw;
+        bank = Mathf.Lerp(bank, Mathf.Clamp(-yawVel * 0.04f, -14f, 14f) * mv, 1f - Mathf.Exp(-dt * 6f));
+
+        // Miradas ocasionales en reposo
+        lookTimer -= dt;
+        if (lookTimer <= 0f) { lookTimer = 2f + Random.value * 3.5f; lookGoal = Random.value < 0.35f ? 0f : Random.Range(-28f, 28f); }
+        lookYaw = Mathf.Lerp(lookYaw, lookGoal * (1f - mv), 1f - Mathf.Exp(-dt * 3f));
+        float breathe = Mathf.Sin(t * 1.9f);
+        float sway = Mathf.Sin(t * 0.75f);
+
+        // Valores por defecto (reposo + caminar/correr)
+        Vector3 modelPos = new Vector3(sway * 0.03f * (1f - mv), bounce * (0.13f + run * 0.08f), 0);
         Vector3 modelRot = Vector3.zero;
-        Vector3 bodyRot = new Vector3(move * 10f, 0, s * 4f * move);
-        Vector3 bodyScale = new Vector3(1f, 1f + Mathf.Sin(t * 2.2f) * 0.015f, 1f);
-        Vector3 headRot = new Vector3(-move * 6f, Mathf.Sin(t * 0.7f) * 6f * (1 - move), 0);
-        float jawOpen = 0f;
-        Vector3 armLRot = new Vector3(-s * 45f * move, 0, -8f);
-        Vector3 armRRot = new Vector3(s * 45f * move, 0, 8f);
-        Vector3 legLRot = new Vector3(s * 40f * move, 0, 0);
-        Vector3 legRRot = new Vector3(-s * 40f * move, 0, 0);
-        float tailWag = Mathf.Sin(t * 2.5f) * 12f + Mathf.Sin(walkPhase) * 15f * move;
+        Vector3 bodyRot = new Vector3(mv * 8f + run * 12f + breathe * 1.2f * (1f - mv), s * 7f * mv, c2 * 3f * mv + bank + sway * 2f * (1f - mv));
+        Vector3 bodyScale = new Vector3(1f - breathe * 0.012f, 1f + breathe * 0.025f, 1f - breathe * 0.012f);
+        Vector3 headRot = new Vector3(-mv * 5f - run * 8f + breathe * 1.5f * (1f - mv), lookYaw - s * 6f * mv, -bank * 0.4f);
+        float jawOpen = run * 6f;
+        float armSwing = 40f + run * 25f;
+        Vector3 armLRot = new Vector3(-Mathf.Sin(walkPhase - 0.4f) * armSwing * mv - run * 15f, 0, -8f - mv * 6f + breathe * 2f);
+        Vector3 armRRot = new Vector3(Mathf.Sin(walkPhase - 0.4f) * armSwing * mv - run * 15f, 0, 8f + mv * 6f - breathe * 2f);
+        float legSwing = 38f + run * 14f;
+        Vector3 legLRot = new Vector3(s * legSwing * mv - Mathf.Max(0f, c2) * 18f * mv, 0, 0);
+        Vector3 legRRot = new Vector3(-s * legSwing * mv - Mathf.Max(0f, -c2) * 18f * mv, 0, 0);
+        float tailWag = Mathf.Sin(t * 2.2f) * 10f + Mathf.Sin(walkPhase) * 18f * mv - bank * 1.5f;
         float lid = 0.05f;
+
+        // En el aire: piernas recogidas y brazos arriba
+        airT = Mathf.MoveTowards(airT, air ? 1f : 0f, dt * 6f);
+        if (airT > 0f && state == State.Normal)
+        {
+            legLRot = Vector3.Lerp(legLRot, new Vector3(-45f, 0, -6f), airT);
+            legRRot = Vector3.Lerp(legRRot, new Vector3(-30f, 0, 6f), airT);
+            armLRot = Vector3.Lerp(armLRot, new Vector3(-150f, 0, -35f), airT);
+            armRRot = Vector3.Lerp(armRRot, new Vector3(-150f, 0, 35f), airT);
+            bodyScale = Vector3.Lerp(bodyScale, new Vector3(0.94f, 1.08f, 0.94f), airT);
+            jawOpen = Mathf.Lerp(jawOpen, 18f, airT);
+        }
 
         float p = stateLength > 0f ? Mathf.Clamp01(stateTime / stateLength) : 0f;
         switch (state)
@@ -339,6 +375,10 @@ public class Cody : MonoBehaviour
         if (blinkTimer < 0.12f) lid = 1f;
 
         float k = 1f - Mathf.Exp(-dt * 18f);
+        float kLimb = 1f - Mathf.Exp(-dt * 11f);   // brazos y cola con algo de retraso: movimiento secundario
+        float kTail = 1f - Mathf.Exp(-dt * 7f);
+        bool action = state != State.Normal;
+        if (action) kLimb = kTail = k;
         model.localPosition = Vector3.Lerp(model.localPosition, modelPos, k);
         model.localRotation = (state == State.Dodge || state == State.Attack || state == State.Down || state == State.Emote)
             ? Quaternion.Euler(modelRot) : Quaternion.Slerp(model.localRotation, Quaternion.Euler(modelRot), k);
@@ -346,14 +386,14 @@ public class Cody : MonoBehaviour
         body.localScale = Vector3.Lerp(body.localScale, bodyScale, k);
         head.localRotation = Quaternion.Slerp(head.localRotation, Quaternion.Euler(headRot), k);
         jaw.localRotation = Quaternion.Slerp(jaw.localRotation, Quaternion.Euler(jawOpen, 0, 0), k);
-        armL.localRotation = Quaternion.Slerp(armL.localRotation, Quaternion.Euler(armLRot), k);
-        armR.localRotation = Quaternion.Slerp(armR.localRotation, Quaternion.Euler(armRRot), k);
+        armL.localRotation = Quaternion.Slerp(armL.localRotation, Quaternion.Euler(armLRot), kLimb);
+        armR.localRotation = Quaternion.Slerp(armR.localRotation, Quaternion.Euler(armRRot), kLimb);
         legL.localRotation = Quaternion.Slerp(legL.localRotation, Quaternion.Euler(legLRot), k);
         legR.localRotation = Quaternion.Slerp(legR.localRotation, Quaternion.Euler(legRRot), k);
         for (int i = 0; i < tail.Length; i++)
         {
-            float lag = Mathf.Sin(t * 2.5f - i * 0.6f) * 6f;
-            tail[i].localRotation = Quaternion.Slerp(tail[i].localRotation, Quaternion.Euler(-4f + i * 3f, tailWag * 0.35f + lag, 0), k);
+            float lag = Mathf.Sin(t * 2.2f - i * 0.7f) * 6f + Mathf.Sin(walkPhase - i * 0.8f) * 10f * mv;
+            tail[i].localRotation = Quaternion.Slerp(tail[i].localRotation, Quaternion.Euler(-4f + i * 3f + bounce * 6f, tailWag * 0.35f + lag, 0), kTail);
         }
         float lidAngle = Mathf.Lerp(-10f, 70f, lid);
         eyeLidL.localRotation = Quaternion.Euler(lidAngle, 0, 0);
