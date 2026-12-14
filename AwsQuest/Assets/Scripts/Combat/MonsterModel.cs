@@ -30,6 +30,7 @@ public class MonsterModel : MonoBehaviour
                 }
                 r.sharedMaterials = mats;
             }
+        Props.FixSkinned(go);
         var m = go.AddComponent<MonsterModel>();
         m.anim = go.GetComponentInChildren<Animation>();
         if (m.anim != null)
@@ -44,6 +45,7 @@ public class MonsterModel : MonoBehaviour
             }
             if (m.idle == null) foreach (AnimationState s in m.anim) { m.idle = s.name; break; }
             if (m.move == null) m.move = m.idle;
+            Props.FitSkinned(go, m.anim, m.idle, height, parent.position);
             if (m.idle != null) m.anim.Play(m.idle);
         }
         return m;

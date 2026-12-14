@@ -190,8 +190,7 @@ public class Villager : Interactable
         go.transform.position = World.Ground(home + new Vector2((float)v.rng.NextDouble() * 12f - 6f, (float)v.rng.NextDouble() * 12f - 6f));
         v.body = Geo.Pivot(go.transform, "Body", Vector3.zero);
         // Aldeanos con piel texturizada; si no están los modelos, los de Quaternius o los propios
-        v.person = Props.Textured(v.body, seed, 2.1f + (float)v.rng.NextDouble() * 0.3f)
-                   ?? Folk.Build(v.body, seed, shirt, 2.1f + (float)v.rng.NextDouble() * 0.3f, v.rng.NextDouble() < 0.3 ? 0 : -1);
+        v.person = Folk.Build(v.body, seed, shirt, 2.1f + (float)v.rng.NextDouble() * 0.3f, v.rng.NextDouble() < 0.3 ? 0 : -1);
         bool female = v.person != null && v.person.root != null && Props.IsFemale(v.person.root.name);
         if (v.person == null)
         {

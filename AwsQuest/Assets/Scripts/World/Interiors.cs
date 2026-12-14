@@ -228,7 +228,7 @@ public static class Interior
         resident.transform.position = Origin + new Vector3(-1.6f, 0, 0.6f);
         resident.transform.rotation = Quaternion.Euler(0, 160f, 0);
         var body = Geo.Pivot(resident.transform, "Body", Vector3.zero);
-        var rig = Props.Textured(body, house.seed + 11, 2.2f) ?? Folk.Build(body, house.seed + 11, Color.HSVToRGB((float)rng.NextDouble(), 0.5f, 0.8f), 2.2f);
+        var rig = Folk.Build(body, house.seed + 11, Color.HSVToRGB((float)rng.NextDouble(), 0.5f, 0.8f), 2.2f);
         if (rig != null) resident.AddComponent<RigIdle>().rig = rig;
         string line = ResidentLines[house.seed % ResidentLines.Length];
         string owner = Owners[house.seed % Owners.Length];

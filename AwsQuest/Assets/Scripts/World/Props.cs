@@ -46,10 +46,65 @@ public static class Props
         }
         linear = false;
         foliage = false;
+        FixSkinned(go);
         return go;
     }
 
     static bool linear, foliage;
+    static readonly Dictionary<Material, Material> skinnedMats = new Dictionary<Material, Material>();
+
+    /// <summary>
+    /// Las mallas con esqueleto (SkinnedMeshRenderer) no admiten GPU instancing: con él activado los
+    /// vértices se dibujan con matrices vacías y el modelo desaparece. Se usan copias sin instancing.
+    /// </summary>
+    /// <summary>
+    /// Escala y apoya en el suelo un modelo animado midiendo su esqueleto ya en pose (las animaciones de
+    /// estos FBX cambian la escala de los huesos, así que los límites de la malla en reposo no sirven).
+    /// </summary>
+    public static void FitSkinned(GameObject go, Animation anim, string clip, float height, Vector3 ground)
+    {
+        if (anim != null && clip != null && anim[clip] != null)
+        {
+            anim.Play(clip);
+            anim[clip].time = 0f;
+            anim.Sample();
+        }
+        var smr = go.GetComponentInChildren<SkinnedMeshRenderer>();
+        if (smr == null || smr.bones == null || smr.bones.Length == 0) return;
+        System.Func<Bounds> measure = () =>
+        {
+            Bounds b = new Bounds(smr.bones[0].position, Vector3.zero);
+            foreach (var t in smr.bones) if (t != null) b.Encapsulate(t.position);
+            return b;
+        };
+        var bb = measure();
+        if (bb.size.y < 0.0001f) return;
+        go.transform.localScale *= height / (bb.size.y * 1.12f);
+        bb = measure();
+        go.transform.position += new Vector3(ground.x - bb.center.x, ground.y - bb.min.y + height * 0.03f, ground.z - bb.center.z);
+        smr.updateWhenOffscreen = false;
+        smr.localBounds = new Bounds(smr.localBounds.center, smr.localBounds.size * 2f);
+    }
+
+    public static void FixSkinned(GameObject go)
+    {
+        foreach (var r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            var mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                if (mats[i] == null || !mats[i].enableInstancing) continue;
+                Material m;
+                if (!skinnedMats.TryGetValue(mats[i], out m))
+                {
+                    m = new Material(mats[i]) { enableInstancing = false };
+                    skinnedMats[mats[i]] = m;
+                }
+                mats[i] = m;
+            }
+            r.sharedMaterials = mats;
+        }
+    }
     /// <summary>Si se asigna, permite recolorear materiales por nombre (p. ej. el tejado de cada región).</summary>
     public static System.Func<string, Color, Color> Recolor;
     static readonly Dictionary<string, Material> recolored = new Dictionary<string, Material>();
@@ -202,6 +257,7 @@ public static class Props
         if (b.size.y > 0.01f) go.transform.localScale *= height / b.size.y;
         Settle(go, parent.position);
         go.name = female ? "Aldeana feminine" : "Aldeano";
+        FixSkinned(go);
         var rig = new Rig { root = go.transform, anim = go.GetComponentInChildren<Animation>() };
         if (rig.anim == null) rig.anim = go.AddComponent<Animation>();
         if (idleClipK == null) idleClipK = FirstClip("KenneyChars/idle");
@@ -209,6 +265,7 @@ public static class Props
         if (idleClipK != null) { rig.anim.AddClip(idleClipK, "idle"); rig.idleClip = "idle"; rig.anim["idle"].wrapMode = WrapMode.Loop; }
         if (walkClipK != null) { rig.anim.AddClip(walkClipK, "walk"); rig.walkClip = "walk"; rig.anim["walk"].wrapMode = WrapMode.Loop; }
         rig.anim.cullingType = AnimationCullingType.BasedOnRenderers;
+        FitSkinned(go, rig.anim, rig.idleClip, height, parent.position);
         if (rig.idleClip != null) { rig.anim.Play(rig.idleClip); rig.anim[rig.idleClip].time = Random.value * 2f; }
         return rig;
     }
@@ -216,25 +273,22 @@ public static class Props
     /// <summary>Personaje animado de Quaternius, escalado a la altura indicada, con piel y ropa recoloreadas.</summary>
     public static Rig Character(Transform parent, string model, float height, Color skin, Color? clothes)
     {
+        // Piel y ropa se recolorean durante la conversión (por el nombre original del material)
+        Recolor = (n, c) =>
+        {
+            string l = n.ToLowerInvariant();
+            if (l.StartsWith("skin")) return skin;
+            if (clothes.HasValue && (l.StartsWith("shirt") || l.StartsWith("clothes"))) return Color.Lerp(c, clothes.Value, 0.7f);
+            return c;
+        };
         var go = Spawn("Quaternius/People/" + model, parent, parent.position, parent.eulerAngles.y, 1f, true);
+        Recolor = null;
         if (go == null) return null;
         var b = WorldBounds(go);
         if (b.size.y > 0.01f) go.transform.localScale *= height / b.size.y;
         Settle(go, parent.position);
-        foreach (var r in go.GetComponentsInChildren<Renderer>())
-        {
-            var mats = r.sharedMaterials;
-            for (int i = 0; i < mats.Length; i++)
-            {
-                string n = mats[i].name.ToLowerInvariant();
-                if (n.StartsWith("skin")) mats[i] = Mat.Character(skin, 0.012f);
-                else if (clothes.HasValue && (n.StartsWith("shirt") || n.StartsWith("clothes")))
-                    mats[i] = Mat.Character(Color.Lerp(mats[i].color, clothes.Value, 0.7f), 0.012f);
-            }
-            r.sharedMaterials = mats;
-            var smr = r as SkinnedMeshRenderer;
-            if (smr != null) smr.updateWhenOffscreen = false;
-        }
+
+        FixSkinned(go);
         var rig = new Rig { root = go.transform, anim = go.GetComponentInChildren<Animation>() };
         if (rig.anim != null)
         {
@@ -247,6 +301,7 @@ public static class Props
                 else if (n.EndsWith("|victory")) rig.waveClip = s.name;
             }
             if (rig.waveClip != null) rig.anim[rig.waveClip].wrapMode = WrapMode.Loop;
+            FitSkinned(go, rig.anim, rig.idleClip, height, parent.position);
             if (rig.idleClip != null) { rig.anim.Play(rig.idleClip); rig.anim[rig.idleClip].time = Random.value * 2f; }
         }
         return rig;
