@@ -69,6 +69,8 @@ public class Ambience : MonoBehaviour
 
     Transform beacon, beaconGem, arrow;
     Material arrowMat;
+    readonly Transform[] trail = new Transform[5];
+    readonly Material[] trailMats = new Material[5];
 
     void BuildQuestMarker()
     {
@@ -87,6 +89,14 @@ public class Ambience : MonoBehaviour
         var a = Geo.Mesh(Geo.FlatQuad, transform, "Flecha", Vector3.zero, Vector3.one * 1.8f, arrowMat);
         a.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         arrow = a.transform;
+        // Rastro de flechas que fluye hacia el objetivo
+        for (int k = 0; k < trail.Length; k++)
+        {
+            trailMats[k] = Mat.DecalInstance(new Color(1f, 0.85f, 0.3f, 0.8f), Icons.Get("arrow").texture);
+            var tq = Geo.Mesh(Geo.FlatQuad, transform, "Rastro", Vector3.zero, Vector3.one * 1.3f, trailMats[k]);
+            tq.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail[k] = tq.transform;
+        }
     }
 
     void UpdateQuestMarker()
@@ -103,6 +113,21 @@ public class Ambience : MonoBehaviour
         beacon.position = target;
         beaconGem.localPosition = new Vector3(0, 6f + Mathf.Sin(Time.time * 2f) * 0.6f, 0);
         arrow.gameObject.SetActive(!done && dist > 6f && !g.Paused);
+        bool showTrail = !done && dist > 8f && !g.Paused && !Interior.Inside && !g.CinematicActive;
+        float flow = Mathf.Repeat(Time.time * 1.6f, 1f);
+        for (int k = 0; k < trail.Length; k++)
+        {
+            trail[k].gameObject.SetActive(showTrail);
+            if (!showTrail || dist < 0.1f) continue;
+            float along = 4.5f + (k + flow) * 2.6f;
+            if (along > dist - 3f) { trail[k].gameObject.SetActive(false); continue; }
+            Vector3 dir = d / dist;
+            Vector3 tp = p + dir * along;
+            trail[k].position = new Vector3(tp.x, World.Height(tp.x, tp.z) + 0.16f, tp.z);
+            trail[k].rotation = Quaternion.LookRotation(dir);
+            float fade = Mathf.Clamp01(1f - (k + flow) / trail.Length) * Mathf.Clamp01((k + flow) * 2f);
+            trailMats[k].SetColor("_Color", new Color(1f, 0.85f, 0.3f, 0.85f * fade));
+        }
         if (dist > 0.1f)
         {
             Vector3 dir = d / dist;

@@ -121,6 +121,7 @@ public class Game : MonoBehaviour
         sun.shadowStrength = 0.6f;
         sunGo.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
         RenderSettings.sun = sun;
+        sunGo.AddComponent<DayNight>();
         RenderSettings.skybox = Mat.Sky();
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
         RenderSettings.ambientSkyColor = new Color(0.6f, 0.75f, 1f);
