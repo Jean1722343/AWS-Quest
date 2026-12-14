@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">
+  <meta name="description" content="AWS Quest: Las Crónicas de Cody. RPG de mundo abierto para aprender los servicios de AWS.">
+  <meta name="theme-color" content="#0b1220">
+  <title>AWS Quest: Las Crónicas de Cody</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b1220; overflow: hidden; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #fff; }
+    #unity-canvas { width: 100%; height: 100%; display: block; background: #0b1220; touch-action: none; }
+    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+               background: radial-gradient(circle at 50% 40%, #1d2b4a, #0b1220); text-align: center; padding: 20px; box-sizing: border-box; }
+    #loading h1 { margin: 0; font-size: clamp(40px, 9vw, 96px); color: #ff9900; text-shadow: 0 5px 0 #3a1f00; letter-spacing: 1px; }
+    #loading h2 { margin: 0; font-size: clamp(20px, 4vw, 36px); font-weight: 700; }
+    #loading p { margin: 0; opacity: .8; max-width: 640px; }
+    #bar { width: min(72vw, 540px); height: 14px; border-radius: 7px; background: #ffffff22; overflow: hidden; }
+    #fill { height: 100%; width: 0; background: linear-gradient(90deg, #ff9900, #ffd166); transition: width .2s; }
+    #apk { padding: 12px 20px; border-radius: 10px; background: #ff9900; color: #111; text-decoration: none; font-weight: 800; }
+    #status { font-size: 14px; opacity: .7; }
+    #rotate { display: none; position: fixed; inset: 0; z-index: 20; background: #0b1220ee; align-items: center; justify-content: center;
+              font-size: 22px; text-align: center; padding: 24px; }
+    @media (orientation: portrait) and (max-width: 900px) { #rotate { display: flex; } }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="loading">
+    <h1>AWS Quest</h1>
+    <h2>Las Crónicas de Cody</h2>
+    <p>Un RPG de mundo abierto para aprender los servicios de AWS. Servido por Amazon CloudFront y S3; multijugador con API Gateway, Lambda y DynamoDB.</p>
+    <div id="bar"><div id="fill"></div></div>
+    <div id="status">Cargando...</div>
+    <a id="apk" href="descargas/AwsQuest.apk">Descargar para Android (APK)</a>
+  </div>
+  <div id="rotate">Gira el celular para jugar en horizontal</div>
+  <script>
+    var canvas = document.querySelector("#unity-canvas");
+    var config = {
+      dataUrl: "Build/3020f1ce96970bc7a6b3547c3fe199bb.data.br",
+      frameworkUrl: "Build/3f515ca4a54d35badc4da6f54e8ccd6c.framework.js.br",
+      codeUrl: "Build/7c3277b316c4efc04c71356cfe633092.wasm.br",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "AWSQuest",
+      productName: "AWS Quest",
+      productVersion: "2.0",
+    };
+    if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) config.devicePixelRatio = Math.min(window.devicePixelRatio, 1.5);
+    var script = document.createElement("script");
+    script.src = "Build/1b4ad478ceb4d2fc9d50bb38d658fdd8.loader.js";
+    script.onload = function () {
+      createUnityInstance(canvas, config, function (progress) {
+        document.querySelector("#fill").style.width = (100 * progress) + "%";
+        document.querySelector("#status").textContent = "Cargando " + Math.round(100 * progress) + " %";
+      }).then(function () {
+        document.querySelector("#loading").remove();
+      }).catch(function (message) {
+        document.querySelector("#status").textContent = "No se pudo cargar el juego: " + message;
+      });
+    };
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>
