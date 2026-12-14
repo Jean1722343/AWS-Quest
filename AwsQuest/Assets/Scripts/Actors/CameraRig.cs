@@ -22,7 +22,8 @@ public class CameraRig : MonoBehaviour
     /// (ni para ponerse detrás de Cody ni para buscar al jefe) hasta que pase ese tiempo sin más acciones.
     /// </summary>
     public void Quiet(float seconds = 2.6f) { quiet = Mathf.Max(quiet, seconds); }
-    float quiet;
+    float quiet, bossZoom = 1f;
+    bool seeking;
 
     /// <summary>Zoom con dos dedos (o la rueda): acerca o aleja la cámara y lo recuerda.</summary>
     public void Zoom(float amount)
@@ -104,13 +105,15 @@ public class CameraRig : MonoBehaviour
             dragInput = Vector2.zero;
         }
 #if ENABLE_LEGACY_INPUT_MANAGER
-        if (Input.GetMouseButton(1))
+        // Solo con un ratón de verdad: en pantallas táctiles, dos dedos (moverte y pulsar un botón a la vez)
+        // contaban como «clic derecho» y la cámara giraba sin control
+        if (Game.MouseOk && Input.GetMouseButton(1))
         {
             yawGoal += Input.GetAxis("Mouse X") * 4f;
             pitchGoal = Mathf.Clamp(pitchGoal - Input.GetAxis("Mouse Y") * 3f, 5f, 60f);
             autoTimer = 2.5f;
         }
-        if (Mathf.Abs(Input.mouseScrollDelta.y) > 0.01f) Zoom(Input.mouseScrollDelta.y);
+        if (Game.MouseOk && Mathf.Abs(Input.mouseScrollDelta.y) > 0.01f) Zoom(Input.mouseScrollDelta.y);
 #endif
         autoTimer -= dt;
         quiet -= dt;
@@ -129,8 +132,9 @@ public class CameraRig : MonoBehaviour
                 float off = Mathf.Abs(Mathf.DeltaAngle(yawGoal, want));
                 // Deprisa si el jefe está fuera de la pantalla, despacio si ya se ve
                 // En plena acción solo gira si el jefe se ha salido de la pantalla, y despacio
-                if (!calm) yawGoal = Mathf.MoveTowardsAngle(yawGoal, want, dt * Mathf.Lerp(12f, 90f, Mathf.Clamp01((off - 12f) / 50f)));
-                else if (off > 48f) yawGoal = Mathf.MoveTowardsAngle(yawGoal, want, dt * 35f);
+                // El jefe solo arrastra la cámara cuando se sale de la pantalla; en cuanto vuelve a verse, la deja quieta
+                if (off > 52f) seeking = true; else if (off < 28f) seeking = false;
+                if (seeking) yawGoal = Mathf.MoveTowardsAngle(yawGoal, want, dt * (calm ? 40f : 70f));
             }
         }
         else if (focus == null && autoTimer <= 0f && !calm && FollowMode && pl != null && pl.moveInput.sqrMagnitude > 0.3f)
@@ -173,14 +177,18 @@ public class CameraRig : MonoBehaviour
         // para que Cody y el jefe quepan siempre en pantalla
         float dist = distance;
         Vector3 shift = Vector3.zero;
+        float zoomGoal = 1f;
         if (focus != null)
         {
+            // El encuadre sigue centrado en Cody (antes se desplazaba hacia el jefe y mareaba): solo se abre un poco,
+            // y despacio, para que quepan los dos
             Vector3 toBoss = focus.position - tp;
             toBoss.y = 0f;
-            float sep = toBoss.magnitude;
-            shift = Vector3.ClampMagnitude(toBoss * 0.28f, 5.5f);
-            dist = distance * Mathf.Lerp(1.15f, 1.75f, Mathf.InverseLerp(6f, 30f, sep));
+            zoomGoal = Mathf.Lerp(1.12f, 1.45f, Mathf.InverseLerp(8f, 30f, toBoss.magnitude));
         }
+        else seeking = false;
+        bossZoom = Mathf.Lerp(bossZoom, zoomGoal, 1f - Mathf.Exp(-dt * 1.2f));
+        dist *= bossZoom;
         focusShift = Vector3.Lerp(focusShift, shift, 1f - Mathf.Exp(-dt * 3f));
         // Vista rasante: la cámara se acerca para no arrastrarse por el suelo; vista picada: se aleja un poco
         dist *= Mathf.Lerp(0.78f, 1f, Mathf.InverseLerp(5f, 20f, pitch)) * Mathf.Lerp(1f, 1.12f, Mathf.InverseLerp(40f, 60f, pitch));

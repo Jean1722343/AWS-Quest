@@ -397,6 +397,16 @@ public class DiagramParts : MonoBehaviour
     }
 }
 
+/// <summary>Latido suave: indica que un elemento se puede tocar.</summary>
+public class TapPulse : MonoBehaviour
+{
+    public float amount = 0.05f, speed = 5f;
+    float phase;
+    void Awake() { phase = Random.value * 6f; }
+    void Update() { transform.localScale = Vector3.one * (1f + Mathf.Sin(Time.unscaledTime * speed + phase) * amount); }
+    void OnDisable() { transform.localScale = Vector3.one; }
+}
+
 /// <summary>Paquetes de datos que recorren las flechas del diagrama, paso a paso.</summary>
 public class DiagramFlow : MonoBehaviour
 {

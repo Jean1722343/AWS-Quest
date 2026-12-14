@@ -57,9 +57,10 @@ public class Game : MonoBehaviour
     {
         I = this;
         // Fluidez: usar la frecuencia de la pantalla (hasta 120 fps) en vez de quedarse en 60
-        int hz = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
-        QualitySettings.vSyncCount = 0;
-        Application.targetFrameRate = Mathf.Clamp(hz <= 0 ? 60 : hz, 60, 120);
+        ApplyFps();
+#if ENABLE_LEGACY_INPUT_MANAGER
+        Input.simulateMouseWithTouches = false;   // los dedos no son un ratón: dos dedos a la vez contaban como clic derecho
+#endif
         QualitySettings.shadowCascades = 1;
         QualitySettings.skinWeights = SkinWeights.TwoBones;
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
@@ -730,7 +731,7 @@ public class Game : MonoBehaviour
     {
         float udt = Time.unscaledDeltaTime;
         if (Paused) Time.timeScale = 0f;
-        else if (hitStop > 0f) { hitStop -= udt; Time.timeScale = 0.08f; }
+        else if (hitStop > 0f) { hitStop -= udt; Time.timeScale = 0.25f; }
         else Time.timeScale = 1f;
 
         Fps = Mathf.Lerp(Fps, 1f / Mathf.Max(0.0001f, udt), 0.05f);
@@ -856,7 +857,7 @@ public class Game : MonoBehaviour
         player.moveInput = Paused ? Vector2.zero : Vector2.ClampMagnitude(move, 1f);
 #if ENABLE_LEGACY_INPUT_MANAGER
         if (Paused) return;
-        if (Input.GetKeyDown(KeyCode.J) || Input.GetMouseButtonDown(0) && !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()) player.Attack();
+        if (Input.GetKeyDown(KeyCode.J) || MouseOk && Input.GetMouseButtonDown(0) && !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()) player.Attack();
         if (Input.GetKeyDown(KeyCode.Space)) player.Jump();
         if (Input.GetKeyDown(KeyCode.K) || Input.GetKeyDown(KeyCode.C)) player.Dodge();
         if (Input.GetKeyDown(KeyCode.LeftShift)) player.sprinting = player.cap > 5f;
@@ -947,6 +948,15 @@ public class Game : MonoBehaviour
     {
         if (tutStep < 0 || Paused) return;
         tutTimer += Time.deltaTime;
+        // Que ningún paso se quede atascado: en el de curarse la vida no se recupera sola y siempre hay un Snapshot;
+        // en el del bucket nunca faltan Objetos S3. Si aun así el jugador tarda, sale una pista y luego «Saltar paso».
+        if (tutStep == 6 && player.PotionsUsed == tutBase)
+        {
+            player.hp = Mathf.Min(player.hp, player.MaxHp * 0.45f);
+            if (save.potions < 1) save.potions = 1;
+        }
+        if (tutStep == 5 && save.ammo < 3) save.ammo = 6;
+        ui.TutorialHelp(tutTimer, tutStep < Story.TutorialHints.Length ? Story.TutorialHints[tutStep] : null);
         bool done = false;
         Vector3 pp = player.transform.position;
         switch (tutStep)
@@ -969,6 +979,15 @@ public class Game : MonoBehaviour
         }
     }
 
+    /// <summary>Botón «Saltar paso» del entrenamiento (aparece si el jugador se queda atascado).</summary>
+    public void TutorialSkipStep()
+    {
+        if (tutStep < 0) return;
+        if (tutStep == 6) player.hp = player.MaxHp;
+        Toast("Paso saltado: puedes practicarlo cuando quieras");
+        TutorialStep(tutStep + 1);
+    }
+
     /// <summary>Para las pruebas automáticas: completa el entrenamiento.</summary>
     public void SkipTutorial()
     {
@@ -980,6 +999,7 @@ public class Game : MonoBehaviour
     {
         Vector3 pp = player.transform.position;
 
+        GuideReminder();
         // Regiones: cartel de nombre y música
         int region = World.RegionAt(pp);
         if (region != lastRegion)
@@ -992,7 +1012,11 @@ public class Game : MonoBehaviour
             bool inVillage = Vector2.Distance(new Vector2(pp.x, pp.z), new Vector2(0, -100)) < 35f
                              || Vector2.Distance(new Vector2(pp.x, pp.z), new Vector2(-102, -42)) < 25f
                              || Vector2.Distance(new Vector2(pp.x, pp.z), new Vector2(54, -20)) < 22f;
-            AudioFx.Music(DungeonActive ? "boss" : inVillage ? "village" : "explore");
+            // Música: batalla si hay enemigos atacando; si no, la de la aldea o la de la región en la que estás
+            bool inBattle = Time.time - Enemy.LastCombat < 5f && Time.time > 5f;
+            string regionTrack = region >= 0 && region < RegionTracks.Length ? RegionTracks[region] : "explore";
+            AudioFx.Music(DungeonActive ? "boss" : inBattle ? "battle" : inVillage ? "village" : regionTrack);
+            AudioFx.Prepare("battle");
         }
 
         // Torres Route 53
@@ -1029,7 +1053,7 @@ public class Game : MonoBehaviour
                 {
                     s.enemy = Enemy.Create(s.def, s.pos);
                     s.enemy.slot = slots.IndexOf(s);
-                    s.timer = 40f;
+                    s.timer = RespawnTime;
                 }
             }
             else if (d > 135f && !s.enemy.isBoss)
@@ -1049,7 +1073,39 @@ public class Game : MonoBehaviour
         TutorialTriggers(pp);
     }
 
-    public void HitStop(float t) { hitStop = Mathf.Max(hitStop, t); }
+    /// <summary>Pausa de impacto. Solo en los golpes fuertes y muy corta: en los normales se notaba como un tirón.</summary>
+    public void HitStop(float t) { if (t >= 0.06f) hitStop = Mathf.Max(hitStop, Mathf.Min(t, 0.09f) * 0.5f); }
+
+    public static readonly string[] FpsNames = { "30", "60", "Máxima" };
+    /// <summary>Límite de fotogramas (Ajustes > Fluidez). En celulares, 60 por defecto: es más estable que perseguir los 120.</summary>
+    public static int FpsLevel
+    {
+        get { return Mathf.Clamp(PlayerPrefs.GetInt("fpscap", Application.isMobilePlatform ? 1 : 2), 0, 2); }
+        set { PlayerPrefs.SetInt("fpscap", Mathf.Clamp(value, 0, 2)); ApplyFps(); }
+    }
+
+    public static void ApplyFps()
+    {
+        int hz = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
+        QualitySettings.vSyncCount = 0;
+        int level = FpsLevel;
+        Application.targetFrameRate = level == 0 ? 30 : level == 1 ? 60 : Mathf.Clamp(hz <= 0 ? 60 : hz, 60, 120);
+    }
+
+    static float lastTouch = -10f;
+    /// <summary>Hay un ratón de verdad en uso (no dedos en una pantalla táctil).</summary>
+    public static bool MouseOk
+    {
+        get
+        {
+#if ENABLE_LEGACY_INPUT_MANAGER
+            if (Input.touchCount > 0) lastTouch = Time.unscaledTime;
+            return Input.touchCount == 0 && Time.unscaledTime - lastTouch > 1f && !Application.isMobilePlatform;
+#else
+            return false;
+#endif
+        }
+    }
 
     void TutorialTriggers(Vector3 pp)
     {
@@ -1387,6 +1443,67 @@ public class Game : MonoBehaviour
         }
     }
 
+    /// <summary>Qué hay que hacer ahora, paso a paso y con palabras sencillas (ventana «¿Qué hago ahora?»).</summary>
+    public string TrackSteps
+    {
+        get
+        {
+            const string follow = "1. Sigue la flecha dorada del suelo (o la brújula del panel de misión) hasta el rayo de luz.\n";
+            int t = Tracked;
+            if (t >= 0)
+            {
+                var side = Story.Sides[t];
+                string giver = Story.Npc(side.giver).name;
+                if (save.sideState[t] == 0) return follow + "2. Acércate a " + giver + " y toca el botón naranja «Hablar» para aceptar la misión.";
+                if (save.sideState[t] == 2) return follow + "2. Habla con " + giver + ": ya cumpliste, te dará la recompensa.";
+                switch (side.kind)
+                {
+                    case SideKind.Collect: return follow + "2. Recoge cada objeto brillante acercándote y tocando el botón naranja. La flecha siempre apunta al más cercano.\n3. Cuando los tengas todos, vuelve con " + giver + ".";
+                    case SideKind.Kills: return "1. Busca enemigos (los puntos rojos del minimapa).\n2. Derrótalos con la espada; rueda con el botón azul cuando brillen.\n3. Al completar la cuenta, vuelve con " + giver + ".";
+                    case SideKind.Chests: return follow + "2. Abre cada cofre acercándote y tocando el botón naranja. La flecha te lleva al siguiente.\n3. Al completar la cuenta, vuelve con " + giver + ".";
+                    case SideKind.Visit: return follow + "2. Llega a cada lugar marcado. Cuando los visites todos, vuelve con " + giver + ".";
+                    default: return follow + "2. Habla con " + giver + " y responde sus preguntas: si fallas, puedes volver a intentarlo.";
+                }
+            }
+            var q = Quest;
+            string who = Story.Npc(q.arg) != null ? Story.Npc(q.arg).name : "el personaje";
+            switch (q.kind)
+            {
+                case QuestKind.Talk: return follow + "2. Acércate a " + who + " y toca el botón naranja «Hablar».";
+                case QuestKind.Tutorial: return "Sigue el panel de entrenamiento de arriba: el botón que hay que tocar tiene un aro y el rótulo «TOCA AQUÍ».\nSi un paso se te resiste, espera unos segundos: sale una pista y después el botón «Saltar paso».";
+                case QuestKind.Chest: return follow + "2. Acércate al cofre y toca el botón naranja «Abrir».";
+                case QuestKind.Kills: return follow + "2. Derrota " + q.amount + " enemigos (llevas " + save.stageKills + "): espada para golpear, botón azul para rodar y esquivar.\n3. Si te queda poca vida, usa el botón verde del frasco.";
+                case QuestKind.Learn: return follow + "2. Habla con " + who + ": te explica el servicio con un diagrama, paso a paso (toca «Siguiente paso»).\n3. Al final responde tocando una caja del diagrama y aprueba la prueba de certificación.";
+                case QuestKind.Boss: return follow + "2. Derrota al jefe: cuando brille va a atacar, rueda con el botón azul y contraataca después.\n3. Usa tus hechizos (botones de colores) y la Definitiva cuando esté cargada.";
+                case QuestKind.Visit: return follow + "2. Solo tienes que llegar al lugar marcado.";
+                case QuestKind.Gate: return follow + "2. Acércate a la puerta: se abre si ya tienes todo lo que pide la misión.";
+                default: return "¡Completaste la historia! Puedes seguir con las misiones secundarias, las mazmorras, el gremio, el Coliseo y el Taller de Arquitectura (Menú > Misiones).";
+            }
+        }
+    }
+
+    float guideBest = float.MaxValue, guideSince, guideLast = -100f;
+    string guideFor = "";
+
+    /// <summary>Si pasas un rato sin acercarte al objetivo, un aviso recuerda hacia dónde ir.</summary>
+    void GuideReminder()
+    {
+        if (player == null || TrackDone || Paused || TutorialActive || DungeonActive || CinematicActive || (boss != null && boss.engaged)) { guideSince = Time.time; return; }
+        Vector3 to = TrackTarget - player.transform.position;
+        to.y = 0f;
+        float dist = to.magnitude;
+        string key = TrackTitle + Tracked;
+        if (key != guideFor) { guideFor = key; guideBest = dist; guideSince = Time.time; return; }
+        if (dist < guideBest - 3f || dist < 14f) { guideBest = Mathf.Min(guideBest, dist); guideSince = Time.time; return; }
+        if (Time.time - Enemy.LastCombat < 8f) { guideSince = Time.time; return; }
+        if (Time.time - guideSince > 50f && Time.time - guideLast > 100f)
+        {
+            guideLast = guideSince = Time.time;
+            guideBest = dist;
+            Toast("¿No sabes a dónde ir? Sigue la flecha dorada: tu objetivo está a " + Mathf.RoundToInt(dist) + " m. Toca el panel de misión para ver los pasos.");
+        }
+    }
+
     /// <summary>A dónde apunta la flecha: el objetivo de la historia o, en una secundaria, lo pendiente más cercano.</summary>
     public Vector3 TrackTarget
     {
@@ -1615,6 +1732,12 @@ public class Game : MonoBehaviour
         ui.Hint(11, "Bucear", "Buceando tienes 10 segundos de aire (las burbujas). En el fondo del lago vive el Calamar del Cold Start: solo puedes golpearlo buceando. Toca Saltar otra vez para subir a respirar.");
     }
 
+    /// <summary>Pista de música de cada región, en el orden de Story.Regions.</summary>
+    static readonly string[] RegionTracks = { "village", "forest", "lake", "peaks", "citadel", "fortress" };
+
+    /// <summary>Segundos que tarda en volver un enemigo derrotado.</summary>
+    const float RespawnTime = 22f;
+
     static int StableHash(string s)
     {
         unchecked
@@ -1638,14 +1761,14 @@ public class Game : MonoBehaviour
         s.enemy = Enemy.Create(s.def, pos);
         s.enemy.home = s.pos;
         s.enemy.slot = i;
-        s.timer = 40f;
+        s.timer = RespawnTime;
         return s.enemy;
     }
 
     /// <summary>Otro jugador mató al enemigo de ese hueco: aquí tampoco reaparece hasta que pase su tiempo.</summary>
     public void SlotKilled(int i)
     {
-        if (slots[i].enemy == null) slots[i].timer = Mathf.Max(slots[i].timer, 40f);
+        if (slots[i].enemy == null) slots[i].timer = Mathf.Max(slots[i].timer, RespawnTime);
     }
 
     public void OnEnemyKilled(Enemy e)

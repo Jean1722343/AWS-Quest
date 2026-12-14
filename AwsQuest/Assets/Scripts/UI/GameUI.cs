@@ -126,6 +126,18 @@ public class GameUI : MonoBehaviour
         var gem = UIFactory.Box(quest, "Gem", Gold);
         gem.sprite = Icons.Get("diamond");
         UIFactory.Place(gem.rectTransform, new Vector2(0, 1), new Vector2(16, -16), new Vector2(30, 30));
+        var guideBtn = quest.gameObject.AddComponent<Button>();
+        guideBtn.transition = Selectable.Transition.None;
+        guideBtn.onClick.AddListener(() => { AudioFx.Click(); ShowGuide(); });
+        var ask = UIFactory.Box(quest, "Ayuda", new Color(1f, 0.75f, 0.3f, 0.95f));
+        ask.sprite = UIFactory.Circle;
+        ask.raycastTarget = false;
+        UIFactory.Place(ask.rectTransform, new Vector2(1, 0), new Vector2(-44, 10), new Vector2(34, 34));
+        var askText = UIFactory.Label(ask.transform, "?", 26, TextAnchor.MiddleCenter, new Color(0.1f, 0.08f, 0.02f));
+        askText.fontStyle = FontStyle.Bold;
+        askText.raycastTarget = false;
+        var askHint = Txt(quest, "¿Qué hago?", 19, TextAnchor.MiddleRight, new Color(1f, 0.88f, 0.55f), 0.55f, 0.02f, 0.91f, 0.25f, true);
+        askHint.raycastTarget = false;
         questTitle = Txt(quest, "", 27, TextAnchor.MiddleLeft, Gold, 0.1f, 0.72f, 0.98f, 0.97f, true);
         questDesc = Txt(quest, "", 23, TextAnchor.UpperLeft, new Color(1f, 1f, 1f, 0.92f), 0.1f, 0.25f, 0.98f, 0.7f);
         compass = UIFactory.Rect(quest, "Arrow");
@@ -591,6 +603,7 @@ public class GameUI : MonoBehaviour
         if (hurtAlpha < lowHp) hurtVignette.color = new Color(0.9f, 0.05f, 0.05f, lowHp);
 
         if (DialogueActive) UpdateDialogue();
+        UpdatePortrait();
         if (hintPanel.activeSelf && Time.unscaledTime > hintUntil) hintPanel.SetActive(false);
         UpdateTutorialHighlight();
         controls.SetActive((!game.Paused || ControlLayout.Editing) && !game.PadActive);
@@ -848,8 +861,23 @@ public class GameUI : MonoBehaviour
 
     // ------------------------------------------------------------------ Entrenamiento interactivo
 
-    GameObject tutPanel;
-    Text tutTitle, tutText, tutCount;
+    GameObject tutPanel, tutSkip;
+    Text tutTitle, tutText, tutCount, tutHand;
+    bool tutHinted;
+
+    /// <summary>Si el jugador tarda en un paso: primero una pista concreta y después el botón «Saltar paso».</summary>
+    public void TutorialHelp(float seconds, string hint)
+    {
+        if (tutPanel == null || !tutPanel.activeSelf) return;
+        if (!tutHinted && seconds > 11f && !string.IsNullOrEmpty(hint))
+        {
+            tutHinted = true;
+            tutText.text = "<color=#FFD866>Pista:</color> " + hint;
+            tutPanel.transform.localScale = Vector3.one * 1.08f;
+            AudioFx.Play("idea", 0.4f);
+        }
+        if (tutSkip != null && tutSkip.activeSelf != seconds > 22f) tutSkip.SetActive(seconds > 22f);
+    }
     RectTransform tutHighlight;
     string tutButton;
 
@@ -875,16 +903,33 @@ public class GameUI : MonoBehaviour
             tutCount = Txt(bg.transform, "", 22, TextAnchor.UpperLeft, new Color(1f, 0.75f, 0.3f), 0.03f, 0.68f, 0.6f, 0.94f, true);
             tutTitle = Txt(bg.transform, "", 34, TextAnchor.MiddleLeft, Color.white, 0.03f, 0.4f, 0.97f, 0.72f, true);
             tutText = Txt(bg.transform, "", 24, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.03f, 0.04f, 0.97f, 0.42f);
+            tutText.supportRichText = true;
             tutPanel = bg.gameObject;
+            var skip = AddButton(bg.rectTransform, "Saltar paso", new Color(0.3f, 0.33f, 0.45f), 0.76f, 0.66f, 0.975f, 0.94f, () => game.TutorialSkipStep(), 22);
+            tutSkip = skip.gameObject;
+            tutSkip.SetActive(false);
             var ring = UIFactory.Box(overlay.transform, "Resaltado", new Color(1f, 0.8f, 0.25f, 0.95f));
             ring.sprite = Icons.Get("ring");
             ring.raycastTarget = false;
             tutHighlight = ring.rectTransform;
+            // Rótulo sobre el botón que hay que tocar
+            tutHand = UIFactory.Label(ring.transform, "TOCA AQUÍ", 26, TextAnchor.MiddleCenter, new Color(1f, 0.87f, 0.35f));
+            tutHand.fontStyle = FontStyle.Bold;
+            tutHand.raycastTarget = false;
+            tutHand.horizontalOverflow = HorizontalWrapMode.Overflow;
+            tutHand.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
+            var hr = tutHand.rectTransform;
+            hr.anchorMin = new Vector2(0.5f, 1f); hr.anchorMax = new Vector2(0.5f, 1f);
+            hr.pivot = new Vector2(0.5f, 0f);
+            hr.anchoredPosition = new Vector2(0, 6);
+            hr.sizeDelta = new Vector2(260, 40);
         }
         tutPanel.SetActive(true);
         tutCount.text = "ENTRENAMIENTO  ·  PASO " + (step + 1) + " DE " + total;
         tutTitle.text = title;
         tutText.text = text;
+        tutHinted = false;
+        if (tutSkip != null) tutSkip.SetActive(false);
         tutButton = string.IsNullOrEmpty(button) ? null : button;
         tutHighlight.gameObject.SetActive(tutButton != null);
         var f = tutPanel.GetComponent<Fader>();
@@ -1037,6 +1082,14 @@ public class GameUI : MonoBehaviour
         inner.rectTransform.pivot = new Vector2(0.5f, 0.5f);
         dialogInitial = UIFactory.Label(inner.transform, "", 112, TextAnchor.MiddleCenter, Color.white);
         dialogInitial.fontStyle = FontStyle.Bold;
+        // Retrato en vivo de quien habla (una cámara pequeña lo enfoca); si no está a la vista, queda su inicial
+        inner.gameObject.AddComponent<Mask>();
+        var face = new GameObject("Cara", typeof(RectTransform)).AddComponent<RawImage>();
+        face.transform.SetParent(inner.transform, false);
+        UIFactory.Stretch(face.rectTransform);
+        face.raycastTarget = false;
+        face.enabled = false;
+        portraitImg = face;
 
         // Etiqueta con el nombre, montada sobre el borde, con barras de voz
         dialogTag = UIFactory.Box(panel.transform, "NameTag", Story.AwsOrange);
@@ -1076,6 +1129,95 @@ public class GameUI : MonoBehaviour
     }
 
     Text dialogName2;
+
+    // ------------------------------------------------------------------ Retrato de quien habla
+
+    RawImage portraitImg;
+    Camera portraitCam;
+    RenderTexture portraitTex;
+    Transform portraitTarget, portraitHead;
+    float portraitHeight;
+
+    /// <summary>Hueso o pivote de la cabeza de un personaje (el primero cuyo nombre contenga «head»), o null.</summary>
+    static Transform FindHead(Transform root)
+    {
+        var queue = new Queue<Transform>();
+        queue.Enqueue(root);
+        while (queue.Count > 0)
+        {
+            var t = queue.Dequeue();
+            if (t != root && t.name.ToLowerInvariant().Contains("head")) return t;
+            for (int i = 0; i < t.childCount; i++) queue.Enqueue(t.GetChild(i));
+        }
+        return null;
+    }
+
+    /// <summary>Busca en el mundo al personaje que habla: Cody, un personaje con nombre, un aldeano o el jefe.</summary>
+    Transform FindSpeaker(string who)
+    {
+        if (string.IsNullOrEmpty(who)) return null;
+        if (who == "Cody") return Player.I != null ? Player.I.transform : null;
+        if (game.boss != null && game.boss.def != null && who.StartsWith(game.boss.def.name)) return game.boss.transform;
+        foreach (var n in FindObjectsByType<Npc>(FindObjectsSortMode.None)) if (n.def != null && n.def.name == who) return n.transform;
+        foreach (var v in FindObjectsByType<Villager>(FindObjectsSortMode.None)) if (v.name == who || v.Label == "Hablar con " + who) return v.transform;
+        return null;
+    }
+
+    void SetPortrait(string who)
+    {
+        portraitTarget = FindSpeaker(who);
+        if (portraitTarget == null) return;
+        portraitHead = FindHead(portraitTarget);
+        // Altura del personaje (sin contar rótulos ni efectos), para encuadrarle la cara
+        float top = portraitTarget.position.y;
+        foreach (var r in portraitTarget.GetComponentsInChildren<Renderer>())
+        {
+            if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue;
+            if (r.GetComponent<TextMesh>() != null || r.bounds.size.sqrMagnitude > 300f) continue;
+            top = Mathf.Max(top, r.bounds.max.y);
+        }
+        portraitHeight = Mathf.Clamp(top - portraitTarget.position.y, 1.4f, 9f);
+        if (portraitCam == null)
+        {
+            portraitTex = new RenderTexture(256, 256, 16);
+            portraitTex.antiAliasing = 2;
+            var go = new GameObject("Cámara de retrato");
+            portraitCam = go.AddComponent<Camera>();
+            portraitCam.clearFlags = CameraClearFlags.SolidColor;
+            portraitCam.backgroundColor = new Color(0.1f, 0.14f, 0.24f, 1f);
+            portraitCam.cullingMask = ~(1 << 5);
+            portraitCam.fieldOfView = 30f;
+            portraitCam.nearClipPlane = 0.2f;
+            portraitCam.farClipPlane = 40f;
+            portraitCam.targetTexture = portraitTex;
+            portraitCam.enabled = false;
+            portraitImg.texture = portraitTex;
+        }
+    }
+
+    void UpdatePortrait()
+    {
+        bool show = DialogueActive && portraitTarget != null && portraitCam != null;
+        if (portraitImg != null && portraitImg.enabled != show) portraitImg.enabled = show;
+        if (dialogInitial != null && dialogInitial.enabled == show) dialogInitial.enabled = !show;
+        if (portraitCam == null) return;
+        if (portraitCam.enabled != show) portraitCam.enabled = show;
+        if (!show) return;
+        // De frente y un poco de lado, a la altura de la cara
+        float h = portraitHeight;
+        Vector3 focus = portraitTarget.position + Vector3.up * h * 0.78f;
+        float dist = h * 1.25f + 0.7f;
+        if (portraitHead != null)
+        {
+            // Con la cabeza localizada, el encuadre es de cara y hombros
+            h = Mathf.Clamp(portraitHead.position.y - portraitTarget.position.y, 1f, 8f);
+            focus = portraitHead.position + Vector3.up * h * 0.1f;
+            dist = h * 0.85f + 0.9f;
+        }
+        Vector3 fwd = portraitTarget.forward, side = portraitTarget.right;
+        portraitCam.transform.position = focus + (fwd * 0.92f + side * 0.38f).normalized * dist + Vector3.up * h * 0.05f;
+        portraitCam.transform.LookAt(focus);
+    }
 
     /// <summary>Diálogo con voz grabada: la clave va primero (cómodo cuando el final es una función larga).</summary>
     public void DialogueV(string voice, string who, Color color, string[] text, Action done) { Dialogue(who, color, text, done, voice); }
@@ -1127,6 +1269,7 @@ public class GameUI : MonoBehaviour
         dialogTop.color = Color.Lerp(tone, Color.white, 0.25f);
         dialogRing.color = Color.Lerp(tone, Color.white, 0.2f);
         dialogInitial.text = string.IsNullOrEmpty(who) ? "" : who.Substring(0, 1).ToUpper();
+        SetPortrait(who);
         dialogProgress.text = (lineIndex + 1) + " / " + lines.Length;
         if (lineIndex == 0) dialogOpenT = 0f;
         typeT = 0f;
@@ -1242,8 +1385,12 @@ public class GameUI : MonoBehaviour
         modalRoot.SetActive(false);
     }
 
+    /// <summary>La ventana abierta es un menú que se puede cerrar sin perder nada (no un examen ni una confirmación).</summary>
+    public bool ModalClosable { get; private set; }
+
     RectTransform OpenModal(string title, float w = 1500, float h = 900, bool closable = true)
     {
+        ModalClosable = closable;
         showingTitle = false;
         if (modalPanel != null) Destroy(modalPanel.gameObject);
         modalRoot.SetActive(true);
@@ -1356,6 +1503,34 @@ public class GameUI : MonoBehaviour
         AddButton(c, no, new Color(0.35f, 0.35f, 0.42f), 0.52f, 0f, 0.82f, 0.18f, () => { CloseModal(); if (onNo != null) onNo(); });
     }
 
+    // ------------------------------------------------------------------ Guía: qué hay que hacer ahora
+
+    /// <summary>Ventana «¿Qué hago ahora?»: la misión que sigues explicada paso a paso, con accesos al mapa y a las misiones.</summary>
+    public void ShowGuide()
+    {
+        if (game.Paused || game.CinematicActive) return;
+        var c = OpenModal("¿Qué hago ahora?", 1400, 800);
+        bool side = game.Tracked >= 0;
+        Vector3 to = game.TrackTarget - game.player.transform.position;
+        to.y = 0f;
+        var card = UIFactory.Area(c, "Misión", new Color(1f, 1f, 1f, 0.07f), 0f, 0.72f, 1f, 1f);
+        card.sprite = Icons.Rounded;
+        card.type = Image.Type.Sliced;
+        IconTile(card.transform, "diamond", side ? new Color(0.3f, 0.6f, 0.95f) : Story.AwsOrange, 0.012f, 0.16f, 0.085f, 0.84f);
+        Txt(card.transform, (side ? "MISIÓN SECUNDARIA" : "HISTORIA PRINCIPAL") + (game.TrackDone ? "" : "  ·  a " + Mathf.RoundToInt(to.magnitude) + " m"), 21, TextAnchor.MiddleLeft,
+            side ? new Color(0.55f, 0.85f, 1f) : Gold, 0.1f, 0.66f, 0.98f, 0.94f, true);
+        Txt(card.transform, game.TrackTitle, 34, TextAnchor.MiddleLeft, Color.white, 0.1f, 0.34f, 0.98f, 0.7f, true);
+        var desc = Txt(card.transform, game.TrackDesc, 23, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f), 0.1f, 0.04f, 0.98f, 0.36f);
+        desc.resizeTextForBestFit = true; desc.resizeTextMinSize = 15; desc.resizeTextMaxSize = 23;
+        Txt(c, "PASO A PASO", 22, TextAnchor.MiddleLeft, Gold, 0.01f, 0.63f, 0.5f, 0.7f, true);
+        var steps = Txt(c, game.TrackSteps, 28, TextAnchor.UpperLeft, Color.white, 0.01f, 0.2f, 0.99f, 0.63f);
+        steps.lineSpacing = 1.15f;
+        steps.resizeTextForBestFit = true; steps.resizeTextMinSize = 18; steps.resizeTextMaxSize = 28;
+        AddButton(c, "Ver en el mapa", new Color(0.25f, 0.45f, 0.85f), 0.02f, 0f, 0.32f, 0.14f, () => OpenMenu(1), 28);
+        AddButton(c, "Mis misiones", new Color(0.3f, 0.32f, 0.42f), 0.35f, 0f, 0.65f, 0.14f, () => OpenMenu(0), 28);
+        AddButton(c, "Entendido", Story.AwsOrange, 0.68f, 0f, 0.98f, 0.14f, CloseModal, 28);
+    }
+
     // ------------------------------------------------------------------ Coliseo
 
     /// <summary>Ventana del Coliseo: a quién puedes retar y por cuántos créditos.</summary>
@@ -1363,10 +1538,13 @@ public class GameUI : MonoBehaviour
     {
         var s = game.save;
         var c = OpenModal("Coliseo de Nubaria", 1500, 900);
-        Txt(c, "Reta a otro jugador de tu sala que esté dentro del coliseo. Cada uno pone la apuesta al empezar y el ganador se lleva las dos: quien pierde le paga al otro.\n" +
-               "Los dos luchan con 100 puntos de vida y cada golpe quita lo mismo sea cual sea el nivel. Gana quien deja al rival sin vida, o quien tenga más al acabar los 2 minutos. " +
-               "Rodar esquiva los golpes. Salir de la arena o desconectarse es rendirse.",
+        var how = Txt(c, "<color=#FFC860><b>Cómo retar:</b></color>  1) Los dos jugadores entran al coliseo, en la misma sala.  2) Toca la apuesta (25, 50 o 100 ¢) junto al nombre de tu rival.  " +
+               "3) A tu rival le sale el aviso y toca Aceptar: empieza la cuenta atrás.\n" +
+               "<color=#FFC860><b>Reglas:</b></color>  cada uno pone la apuesta y el ganador se lleva las dos. Los dos luchan con 100 puntos de vida y cada golpe quita lo mismo sea cual sea el nivel. " +
+               "Gana quien deja al rival sin vida, o quien tenga más al acabar los 2 minutos. Rodar esquiva los golpes. Salir de la arena o desconectarse es rendirse.",
             24, TextAnchor.UpperLeft, new Color(0.9f, 0.93f, 1f), 0f, 0.74f, 1f, 1f);
+        how.supportRichText = true;
+        how.resizeTextForBestFit = true; how.resizeTextMinSize = 16; how.resizeTextMaxSize = 24;
         var rec = UIFactory.Area(c, "Marcador", new Color(1f, 1f, 1f, 0.07f), 0f, 0.62f, 1f, 0.72f);
         rec.sprite = Icons.Rounded;
         rec.type = Image.Type.Sliced;
@@ -1499,8 +1677,15 @@ public class GameUI : MonoBehaviour
         var text = Txt(c, "", 28, TextAnchor.UpperLeft, Color.white, 0.03f, 0.12f, 0.97f, 0.25f);
         text.resizeTextForBestFit = true; text.resizeTextMinSize = 18; text.resizeTextMaxSize = 28;
         int total = parts.edges.Count + 2;   // visión general + un paso por flecha + pregunta
-        int step = 0;
+        int step = 0, wrong = 0;
         bool solved = false;
+        // En la pregunta final se responde tocando el diagrama: un rótulo lo dice y las cajas laten para que se vea que se tocan
+        var tapHint = Txt(area.transform, "TOCA EN EL DIAGRAMA LA CAJA CORRECTA", 30, TextAnchor.MiddleCenter, new Color(1f, 0.87f, 0.35f), 0.15f, 0.89f, 0.85f, 0.995f, true);
+        tapHint.raycastTarget = false;
+        tapHint.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
+        tapHint.gameObject.AddComponent<TapPulse>().amount = 0.035f;
+        tapHint.gameObject.SetActive(false);
+        GameObject clue = null;
         Button prev = null, next = null;
         Action refresh = null;
         refresh = () =>
@@ -1508,7 +1693,15 @@ public class GameUI : MonoBehaviour
             bool question = step == total - 1;
             parts.Reveal(question ? parts.edges.Count - 1 : step - 1);
             flow.Focus = question ? -1 : step == 0 ? -2 : step - 1;
-            stepLabel.text = question ? "PONTE A PRUEBA" : step == 0 ? "VISIÓN GENERAL" : "PASO " + step + " DE " + parts.edges.Count;
+            stepLabel.text = question ? "PONTE A PRUEBA  ·  RESPONDE TOCANDO UNA CAJA DEL DIAGRAMA" : step == 0 ? "VISIÓN GENERAL  ·  TOCA «SIGUIENTE PASO»" : "PASO " + step + " DE " + parts.edges.Count;
+            tapHint.gameObject.SetActive(question && !solved);
+            if (clue != null && (!question || solved)) { Destroy(clue); clue = null; }
+            foreach (var node in parts.nodes)
+            {
+                var beat = node.GetComponent<TapPulse>();
+                if (beat == null) beat = node.gameObject.AddComponent<TapPulse>();
+                beat.enabled = question && !solved;
+            }
             if (!question) text.text = step == 0 ? lesson.intro : lesson.steps[Mathf.Min(step - 1, lesson.steps.Length - 1)];
             else if (!solved) text.text = lesson.question;
             prev.gameObject.SetActive(step > 0 && !solved);
@@ -1533,7 +1726,24 @@ public class GameUI : MonoBehaviour
                 else
                 {
                     AudioFx.Wrong();
+                    wrong++;
                     text.text = "<color=#FF9A7A>Casi.</color> Ese es «" + d.nodes[i].Replace("\n", " ") + "». " + lesson.question;
+                    if (wrong >= 2)
+                    {
+                        // A la segunda, una pista: un aro amarillo sobre la caja correcta
+                        text.text += "  <color=#FFD866>Pista: es la caja marcada con el aro amarillo.</color>";
+                        if (clue == null)
+                        {
+                            var ring = UIFactory.Box(area.transform, "Pista", new Color(1f, 0.85f, 0.3f, 0.95f));
+                            ring.sprite = Icons.Get("ring");
+                            ring.raycastTarget = false;
+                            ring.rectTransform.anchorMin = ring.rectTransform.anchorMax = Vector2.zero;
+                            ring.rectTransform.anchoredPosition = parts.positions[lesson.answer] + new Vector2(0, 12f);
+                            ring.rectTransform.sizeDelta = new Vector2(170, 170);
+                            ring.gameObject.AddComponent<MapPulse>();
+                            clue = ring.gameObject;
+                        }
+                    }
                 }
             });
         };
@@ -1686,6 +1896,8 @@ public class GameUI : MonoBehaviour
     /// <summary>Menú principal a pantalla completa: barra lateral con iconos y contenido en tarjetas.</summary>
     public void OpenMenu(int tab)
     {
+        ModalClosable = true;
+        if (tab != 6) settingsScroll = 0f;
         showingTitle = false;
         if (modalPanel != null) Destroy(modalPanel.gameObject);
         modalRoot.SetActive(true);
@@ -2448,41 +2660,123 @@ public class GameUI : MonoBehaviour
         Txt(bx, "En equipo: +25 % de XP, botín compartido de jefes y Snapshot EBS que cura a los que estén cerca.", 17, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.65f), 0.04f, 0.01f, 0.96f, 0.13f);
     }
 
+    RectTransform settingsRows;
+    float settingsScroll;
+
+    /// <summary>Vuelve a dibujar los ajustes sin perder el punto por el que ibas.</summary>
+    void RefreshSettings()
+    {
+        if (settingsRows != null) settingsScroll = settingsRows.anchoredPosition.y;
+        AudioFx.Click();
+        OpenMenu(6);
+    }
+
+    /// <summary>Un ajuste: icono, nombre, para qué sirve y sus opciones (la activa, resaltada).</summary>
+    void SettingRow(RectTransform rows, ref float y, string icon, Color tint, string title, string desc, string[] options, int current, Action<int> pick)
+    {
+        var r = MissionBlock(rows, ref y, 108, new Color(1f, 1f, 1f, 0.06f));
+        IconTile(r, icon, tint, 0.012f, 0.14f, 0.066f, 0.86f);
+        Txt(r, title, 28, TextAnchor.MiddleLeft, Color.white, 0.082f, 0.5f, 0.5f, 0.96f, true);
+        var d = Txt(r, desc, 21, TextAnchor.MiddleLeft, new Color(0.8f, 0.86f, 1f, 0.85f), 0.082f, 0.06f, 0.53f, 0.52f);
+        d.resizeTextForBestFit = true; d.resizeTextMinSize = 14; d.resizeTextMaxSize = 21;
+        float w = 0.44f / Mathf.Max(2, options.Length);
+        float x0 = 0.99f - w * options.Length;
+        for (int k = 0; k < options.Length; k++)
+        {
+            int choice = k;
+            bool on = k == current;
+            var b = AddButton(r, options[k], on ? Story.AwsOrange : new Color(0.2f, 0.23f, 0.33f), x0 + k * w, 0.2f, x0 + (k + 1) * w - 0.008f, 0.8f, () => { pick(choice); RefreshSettings(); }, 24);
+            if (on) b.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.92f, 0.6f, 0.9f);
+        }
+    }
+
     void SettingsTab(RectTransform body)
     {
-        AddButton(body, "Sonido: " + (AudioFx.SoundOn ? "Sí" : "No"), new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.82f, 0.32f, 0.98f, () => { AudioFx.SoundOn = !AudioFx.SoundOn; AudioFx.RefreshSettings(); OpenMenu(6); });
-        AddButton(body, "Música: " + (AudioFx.MusicOn ? "Sí" : "No"), new Color(0.25f, 0.3f, 0.5f), 0.35f, 0.82f, 0.65f, 0.98f, () => { AudioFx.MusicOn = !AudioFx.MusicOn; AudioFx.RefreshSettings(); OpenMenu(6); });
+        var s = game.save;
+        var rows = ScrollList(body, 0f, 0f, 1f, 1f, 1, 2000);
+        settingsRows = rows;
+        float y = 0f;
+        Color blue = new Color(0.3f, 0.5f, 0.9f), green = new Color(0.25f, 0.65f, 0.45f), violet = new Color(0.55f, 0.4f, 0.9f);
+
+        // ---- Aspecto de Cody
+        MissionHeader(rows, ref y, "ASPECTO DE CODY", "Los demás jugadores te ven así", Story.AwsOrange);
+        var skins = MissionBlock(rows, ref y, 190, new Color(1f, 1f, 1f, 0.06f));
+        int n = Cody.Skins.Length;
+        for (int i = 0; i < n; i++)
+        {
+            int idx = i;
+            var def = Cody.Skins[i];
+            bool on = i == Cody.Selected;
+            float x0 = 0.012f + i * (0.976f / n), x1 = x0 + 0.976f / n - 0.012f;
+            var b = AddButton(skins, "", def.skin, x0, 0.34f, x1, 0.92f, () =>
+            {
+                Cody.Selected = idx;
+                // Cody cambia de aspecto al momento (el del juego, el del inventario y el de la pantalla de título)
+                foreach (var c in FindObjectsByType<Cody>(FindObjectsSortMode.None)) if (c.GetComponentInParent<RemotePlayer>() == null) c.SetSkin(idx);
+                Toast("Aspecto de Cody: " + def.name);
+                RefreshSettings();
+            }, 20);
+            UIFactory.Area(b.transform, "Escamas", def.dark, 0.08f, 0.72f, 0.92f, 0.9f).raycastTarget = false;
+            var belly = UIFactory.Area(b.transform, "Panza", def.belly, 0.25f, 0.1f, 0.75f, 0.5f);
+            belly.sprite = Icons.RoundedSmall;
+            belly.type = Image.Type.Sliced;
+            belly.raycastTarget = false;
+            if (on)
+            {
+                var o = b.gameObject.AddComponent<Outline>();
+                o.effectColor = Gold;
+                o.effectDistance = new Vector2(4, -4);
+            }
+            Txt(skins, def.name, on ? 23 : 21, TextAnchor.MiddleCenter, on ? Gold : new Color(1, 1, 1, 0.85f), x0 - 0.01f, 0.04f, x1 + 0.01f, 0.32f, on);
+        }
+
+        // ---- Sonido y voz
+        MissionHeader(rows, ref y, "SONIDO Y VOZ", "", blue);
+        SettingRow(rows, ref y, "stream", blue, "Efectos de sonido", "Golpes, hechizos, avisos y voces de los personajes.", new[] { "No", "Sí" }, AudioFx.SoundOn ? 1 : 0,
+            v => { AudioFx.SoundOn = v == 1; AudioFx.RefreshSettings(); });
+        SettingRow(rows, ref y, "orb", blue, "Música", "Cada región tiene su tema; cambia cuando hay batalla.", new[] { "No", "Sí" }, AudioFx.MusicOn ? 1 : 0,
+            v => { AudioFx.MusicOn = v == 1; AudioFx.RefreshSettings(); });
+        SettingRow(rows, ref y, "user", blue, "Micrófono del chat de voz", "Seguido: se oye continuo y natural. Por voz: solo se envía cuando hablas (gasta menos datos).",
+            new[] { "Por voz", "Seguido" }, VoiceChat.Continuous ? 1 : 0, v => { VoiceChat.Continuous = v == 1; });
+
+        // ---- Cámara
+        MissionHeader(rows, ref y, "CÁMARA", "", green);
+        SettingRow(rows, ref y, "map", green, "Seguimiento", "Suave: se coloca sola detrás de Cody al correr. Libre: solo la mueves tú.", new[] { "Libre", "Suave" }, CameraRig.FollowMode ? 1 : 0,
+            v => { CameraRig.FollowMode = v == 1; });
+        SettingRow(rows, ref y, "arrow", green, "Sensibilidad", "Cuánto gira la cámara al arrastrar el dedo.", CameraRig.SensNames, CameraRig.SensLevel, v => { CameraRig.SensLevel = v; });
+
+        // ---- Gráficos
+        MissionHeader(rows, ref y, "GRÁFICOS Y FLUIDEZ", "Ahora: " + Mathf.RoundToInt(Game.Fps) + " fotogramas por segundo", violet);
+        SettingRow(rows, ref y, "bolt", violet, "Fluidez", "Límite de fotogramas. Si el juego va a tirones o el celular se calienta, baja a 30.", Game.FpsNames, Game.FpsLevel, v => { Game.FpsLevel = v; });
         bool shadows = QualitySettings.shadows != ShadowQuality.Disable;
-        AddButton(body, "Sombras: " + (shadows ? "Sí" : "No"), new Color(0.25f, 0.3f, 0.5f), 0.68f, 0.82f, 0.98f, 0.98f, () =>
-        {
-            QualitySettings.shadows = shadows ? ShadowQuality.Disable : ShadowQuality.HardOnly;
-            PlayerPrefs.SetInt("shadows", shadows ? 0 : 1);
-            OpenMenu(6);
-        });
-        string help = "Controles táctiles: joystick a la izquierda; arrastra en la mitad derecha para girar la cámara.\n" +
-                      "Atacar (combo de 3 golpes) · Rodar (invulnerable) · S3 dispara Objetos S3 · λ EC2 DDB CF IAM son hechizos.\n" +
-                      "Teclado: WASD, J atacar, F patada, Espacio saltar, K rodar, Shift correr, L disparar, 1-5 hechizos, Q curar, E interactuar, Tab menú.\n\n" +
-                      "Multijugador: " + (Net.I != null ? Net.I.Status : "desactivado");
-        var helpText = Txt(body, help, 23, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.35f, 0.46f, 0.98f, 0.8f);
-        helpText.resizeTextForBestFit = true; helpText.resizeTextMinSize = 14; helpText.resizeTextMaxSize = 23;
-        AddButton(body, "Cámara: " + (CameraRig.FollowMode ? "Seguimiento suave" : "Libre"), new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.28f, 0.32f, 0.44f, () => { CameraRig.FollowMode = !CameraRig.FollowMode; OpenMenu(6); }, 26);
-        AddButton(body, "Sensibilidad: " + CameraRig.SensNames[CameraRig.SensLevel], new Color(0.25f, 0.3f, 0.5f), 0.35f, 0.28f, 0.65f, 0.44f, () => { CameraRig.SensLevel = (CameraRig.SensLevel + 1) % 3; OpenMenu(6); }, 26);
-        AddButton(body, "FPS: " + Mathf.RoundToInt(Game.Fps) + " (límite " + Application.targetFrameRate + ")", new Color(0.2f, 0.22f, 0.3f), 0.68f, 0.28f, 0.98f, 0.44f, () => OpenMenu(6), 24);
-        AddButton(body, "Amenaza: " + Game.ThreatNames[Mathf.Clamp(game.save.threat, 0, 2)], game.save.threat == 2 ? new Color(0.7f, 0.2f, 0.25f) : game.save.threat == 1 ? new Color(0.75f, 0.45f, 0.15f) : new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.46f, 0.32f, 0.62f, () =>
-        {
-            game.save.threat = (game.save.threat + 1) % 3;
-            Toast(game.save.threat == 0 ? "Amenaza normal" : game.save.threat == 1 ? "Amenaza Incidente: enemigos +40 %, botín +30 %" : "Amenaza Caos: enemigos +90 %, botín +70 %");
-            game.SaveNow();
-            OpenMenu(6);
-        });
-        AddButton(body, "Efectos visuales: " + (PostFX.Enabled ? "Altos" : "Bajos"), new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.64f, 0.32f, 0.8f, () =>
-        {
-            PostFX.Enabled = !PostFX.Enabled;
-            PlayerPrefs.SetInt("postfx", PostFX.Enabled ? 1 : 0);
-            OpenMenu(6);
-        });
-        AddButton(body, "Personalizar controles táctiles", Story.AwsOrange, 0.02f, 0.02f, 0.28f, 0.16f, EditControls);
-        AddButton(body, "Guardar y volver al título", new Color(0.5f, 0.3f, 0.3f), 0.62f, 0.02f, 0.98f, 0.16f, () => { CloseModal(); game.QuitToTitle(); });
+        SettingRow(rows, ref y, "cloud", violet, "Sombras", "Quitarlas hace que el juego vaya más ligero.", new[] { "No", "Sí" }, shadows ? 1 : 0,
+            v => { QualitySettings.shadows = v == 1 ? ShadowQuality.HardOnly : ShadowQuality.Disable; PlayerPrefs.SetInt("shadows", v); });
+        SettingRow(rows, ref y, "burst", violet, "Efectos visuales", "Brillos y color de la imagen. En Bajos el juego va más ligero.", new[] { "Bajos", "Altos" }, PostFX.Enabled ? 1 : 0,
+            v => { PostFX.Enabled = v == 1; PlayerPrefs.SetInt("postfx", v); });
+
+        // ---- Juego
+        Color red = new Color(0.85f, 0.35f, 0.3f);
+        MissionHeader(rows, ref y, "JUEGO", "Multijugador: " + (Net.I != null ? Net.I.Status : "desactivado"), red);
+        SettingRow(rows, ref y, "shield", red, "Amenaza", "Normal · Incidente: enemigos +40 % y botín +30 % · Caos: enemigos +90 % y botín +70 %.", Game.ThreatNames, Mathf.Clamp(s.threat, 0, 2),
+            v => { s.threat = v; game.SaveNow(); });
+        var ctl = MissionBlock(rows, ref y, 108, new Color(1f, 1f, 1f, 0.06f));
+        IconTile(ctl, "menu", red, 0.012f, 0.14f, 0.066f, 0.86f);
+        Txt(ctl, "Controles táctiles", 28, TextAnchor.MiddleLeft, Color.white, 0.082f, 0.5f, 0.5f, 0.96f, true);
+        Txt(ctl, "Mueve y cambia de tamaño el joystick y los botones a tu gusto.", 21, TextAnchor.MiddleLeft, new Color(0.8f, 0.86f, 1f, 0.85f), 0.082f, 0.06f, 0.6f, 0.52f);
+        AddButton(ctl, "Personalizar", Story.AwsOrange, 0.74f, 0.2f, 0.982f, 0.8f, EditControls, 24);
+        var help = MissionBlock(rows, ref y, 200, new Color(1f, 1f, 1f, 0.04f));
+        var helpText = Txt(help, "<b>Táctil:</b> joystick a la izquierda; arrastra por la derecha para girar la cámara y pellizca con dos dedos para acercarla. " +
+                      "Espada: combo de 3 golpes · Bota: patada · Flechas azules: rodar (invulnerable) · Cubo: Objetos S3 · λ, EC2, DDB, CF e IAM: hechizos.\n" +
+                      "<b>Teclado:</b> WASD mover, J atacar, F patada, Espacio saltar, K rodar, Shift correr, L disparar, 1-5 hechizos, Q curar, E interactuar, Tab menú.\n" +
+                      "<b>Mando:</b> A saltar · X atacar · B rodar (mantener: correr) · Y interactuar · Start menú.",
+            22, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.015f, 0.06f, 0.985f, 0.94f);
+        helpText.supportRichText = true;
+        helpText.resizeTextForBestFit = true; helpText.resizeTextMinSize = 14; helpText.resizeTextMaxSize = 22;
+        var quit = MissionBlock(rows, ref y, 100, new Color(0, 0, 0, 0), false);
+        AddButton(quit, "Guardar y volver al título", new Color(0.5f, 0.3f, 0.3f), 0.3f, 0.08f, 0.7f, 0.92f, () => { CloseModal(); game.QuitToTitle(); }, 26);
+
+        rows.sizeDelta = new Vector2(0, y + 10f);
+        rows.anchoredPosition = new Vector2(0, Mathf.Clamp(settingsScroll, 0f, Mathf.Max(0f, y - 600f)));
     }
 
     // ------------------------------------------------------------------ Pantalla de título
