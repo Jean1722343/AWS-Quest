@@ -37,9 +37,9 @@
   <script>
     var canvas = document.querySelector("#unity-canvas");
     var config = {
-      dataUrl: "Build/3ed30ebebb72c3eb8cdcbf2a5e205849.data.br",
+      dataUrl: "Build/74920f5a5ffda0539eb2653c910b8d2f.data.br",
       frameworkUrl: "Build/3f515ca4a54d35badc4da6f54e8ccd6c.framework.js.br",
-      codeUrl: "Build/43ce2697698d2bc7aeda3f6aa7fcbbbf.wasm.br",
+      codeUrl: "Build/e07a329fbdeb1a9d5707d94414bc0c0c.wasm.br",
       streamingAssetsUrl: "StreamingAssets",
       companyName: "AWSQuest",
       productName: "AWS Quest",
@@ -47,7 +47,7 @@
     };
     if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) config.devicePixelRatio = Math.min(window.devicePixelRatio, 1.5);
     var script = document.createElement("script");
-    script.src = "Build/d1cf4dff9d39673930fbdb5e4f4e2a1c.loader.js";
+    script.src = "Build/b885e8cd1ce5621d812c7e168c044b11.loader.js";
     script.onload = function () {
       createUnityInstance(canvas, config, function (progress) {
         document.querySelector("#fill").style.width = (100 * progress) + "%";
