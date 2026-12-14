@@ -29,6 +29,7 @@ public class GameManager : MonoBehaviour
     DialogueUI dialogue;
     BattleUI battle;
     LeaderboardUI leaderboard;
+    TitleUI title;
     GameObject controls;
     VirtualJoystick joystick;
     Button actionBtn;
@@ -42,7 +43,7 @@ public class GameManager : MonoBehaviour
         get
         {
             return (dialogue != null && dialogue.Active) || (battle != null && battle.Active)
-                   || (leaderboard != null && leaderboard.Active);
+                   || (leaderboard != null && leaderboard.Active) || (title != null && title.Active);
         }
     }
 
@@ -60,14 +61,41 @@ public class GameManager : MonoBehaviour
         Application.targetFrameRate = 60;
         Screen.orientation = ScreenOrientation.LandscapeLeft;
 
+        gameObject.AddComponent<AudioFx>();
         Load();
         BuildUI();
         BuildWorld();
         RefreshHud();
+        title.Show(HasProgress());
+    }
 
-        bool newGame = true;
-        for (int i = 0; i < Count; i++) if (talked[i]) newGame = false;
-        if (newGame) dialogue.Show("Dino", new Color(0.30f, 0.75f, 0.35f), GameData.Intro);
+    bool HasProgress()
+    {
+        for (int i = 0; i < Count; i++) if (talked[i]) return true;
+        return false;
+    }
+
+    void StartPlaying()
+    {
+        if (!HasProgress()) dialogue.Show("Dino", new Color(0.30f, 0.75f, 0.35f), GameData.Intro);
+    }
+
+    /// <summary>Borra el progreso (conserva el nombre y el id del ranking) y vuelve a empezar.</summary>
+    void NewGame()
+    {
+        foreach (var key in new[] { "level", "xp", "score", "talked", "badges", "boss" }) PlayerPrefs.DeleteKey(key);
+        PlayerPrefs.Save();
+        Load();
+        for (int i = 0; i < Count; i++)
+        {
+            if (enemies[i] != null) Destroy(enemies[i]);
+            enemies[i] = null;
+        }
+        if (boss != null) Destroy(boss);
+        boss = null;
+        player.Teleport(new Vector3(0f, 0.1f, 0f));
+        RefreshHud();
+        StartPlaying();
     }
 
     // ---------------------------------------------------------------- Guardado
@@ -118,7 +146,7 @@ public class GameManager : MonoBehaviour
         return n;
     }
 
-    /// <summary>Puntos para el ranking: 10 por acierto, 100 por insignia y 500 por el jefe.</summary>
+    /// <summary>Puntos para el ranking. Solo se suman al ganar un combate, así no se pueden acumular repitiendo.</summary>
     public void AddScore(int points)
     {
         score += points;
@@ -372,6 +400,8 @@ public class GameManager : MonoBehaviour
         battle.Build();
         leaderboard = gameObject.AddComponent<LeaderboardUI>();
         leaderboard.Build();
+        title = gameObject.AddComponent<TitleUI>();
+        title.Build(StartPlaying, NewGame, () => leaderboard.Open());
     }
 
     void ShowToast(string message)
@@ -492,7 +522,7 @@ public class GameManager : MonoBehaviour
         Color dinoColor = new Color(0.30f, 0.75f, 0.35f);
         if (!win)
         {
-            Save();
+            AudioFx.Defeat();
             hp = maxHp;
             player.Teleport(new Vector3(0f, 0.1f, 0f));
             RefreshHud();
@@ -505,10 +535,15 @@ public class GameManager : MonoBehaviour
         hp = Mathf.Min(maxHp, hp + 30);
         var lines = new List<string>();
 
+        int points = battle.Hits * 10 + (isBoss ? 500 : 100);
+        bool perfect = battle.Misses == 0;
+        if (perfect) points += 50;
+        AddScore(points);
+        if (leveled) AudioFx.LevelUp(); else AudioFx.Victory();
+
         if (isBoss)
         {
             bossDefeated = true;
-            AddScore(500);
             Destroy(boss);
             boss = null;
             lines.Add("¡" + GameData.BossName + " ha sido derrotada! El Reino de la Nube vuelve a estar disponible.");
@@ -518,7 +553,6 @@ public class GameManager : MonoBehaviour
         {
             var info = GameData.Services[index];
             badge[index] = true;
-            AddScore(100);
             Destroy(enemies[index]);
             enemies[index] = null;
             lines.Add("¡Victoria! Conseguiste la insignia de " + info.serviceName + ".");
@@ -528,6 +562,7 @@ public class GameManager : MonoBehaviour
                 lines.Add("¡Tienes las seis insignias! Algo enorme se mueve al norte: " + GameData.BossName + " te espera en la Zona de Desastre.");
             }
         }
+        lines.Add("+" + points + " puntos" + (perfect ? " (¡combate perfecto, +50!)" : "") + ".");
         if (leveled) lines.Add("¡Subiste al nivel " + level + "! Tu vida máxima ahora es " + maxHp + ".");
 
         Save();

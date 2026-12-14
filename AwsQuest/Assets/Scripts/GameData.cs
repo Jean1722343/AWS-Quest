@@ -67,7 +67,19 @@ public static class GameData
                   "99.999999999 % (11 nueves)", "90 %", "99 %", "50 %"),
                 Q("¿Qué puedes alojar directamente en un bucket de S3?",
                   "S3 puede servir HTML, CSS, JS e imágenes como un sitio web estático.",
-                  "Un sitio web estático", "Un servidor Windows", "Una base de datos SQL", "Una red privada")
+                  "Un sitio web estático", "Un servidor Windows", "Una base de datos SQL", "Una red privada"),
+                Q("¿Qué clase de almacenamiento de S3 es la más barata para archivar datos durante años?",
+                  "S3 Glacier Deep Archive es la clase más económica, pensada para datos que casi nunca se leen.",
+                  "S3 Glacier Deep Archive", "S3 Standard", "S3 Express One Zone", "Un disco EBS"),
+                Q("¿Qué función de S3 conserva las versiones anteriores de un objeto?",
+                  "Con el control de versiones (versioning) puedes recuperar un objeto borrado o sobrescrito.",
+                  "El control de versiones", "Auto Scaling", "Las réplicas de lectura", "El balanceador de carga"),
+                Q("¿Quién puede acceder a un bucket nuevo de S3 por defecto?",
+                  "Los buckets nuevos son privados y tienen activado el bloqueo de acceso público.",
+                  "Solo su propietario: es privado", "Cualquiera en internet", "Todos los clientes de AWS", "Cualquier usuario de la misma región"),
+                Q("¿Qué mueve objetos a clases más baratas o los borra automáticamente con el tiempo?",
+                  "Las reglas de ciclo de vida (lifecycle) automatizan transiciones y expiraciones de objetos.",
+                  "Las reglas de ciclo de vida", "Las políticas de IAM", "Las alarmas de CloudWatch", "Los grupos de seguridad")
             }
         },
         new ServiceInfo
@@ -97,7 +109,19 @@ public static class GameData
                   "Una imagen o plantilla para lanzar instancias", "Un tipo de factura", "Un usuario administrador", "Un disco de respaldo físico"),
                 Q("¿Qué agrega o quita instancias automáticamente según la demanda?",
                   "Auto Scaling ajusta el número de instancias para seguir la demanda.",
-                  "Auto Scaling", "Amazon S3", "AWS IAM", "Amazon Route 53")
+                  "Auto Scaling", "Amazon S3", "AWS IAM", "Amazon Route 53"),
+                Q("¿Qué controla el tráfico de red que entra y sale de una instancia EC2?",
+                  "Un grupo de seguridad (security group) es un firewall virtual con reglas de entrada y salida.",
+                  "Un grupo de seguridad", "Un bucket de S3", "Una tabla de DynamoDB", "Una función Lambda"),
+                Q("¿Qué opción de EC2 usa capacidad sobrante con grandes descuentos, pero puede interrumpirse?",
+                  "Las instancias de spot cuestan mucho menos, pero AWS puede recuperarlas con un aviso de dos minutos.",
+                  "Instancias de spot", "Instancias bajo demanda", "Hosts dedicados", "Instancias reservadas"),
+                Q("¿Qué servicio ofrece discos de bloques para las instancias EC2?",
+                  "Amazon EBS (Elastic Block Store) ofrece volúmenes de bloques que se conectan a las instancias.",
+                  "Amazon EBS", "Amazon S3 Glacier", "Amazon SQS", "Amazon Route 53"),
+                Q("¿Qué reparte el tráfico entrante entre varias instancias?",
+                  "Elastic Load Balancing distribuye las peticiones entre instancias sanas.",
+                  "Elastic Load Balancing", "AWS IAM", "Amazon EBS", "Amazon DynamoDB")
             }
         },
         new ServiceInfo
@@ -127,7 +151,19 @@ public static class GameData
                   "15 minutos", "15 segundos", "24 horas", "No tiene límite"),
                 Q("¿Qué hace que una función Lambda se ejecute?",
                   "Lambda reacciona a eventos: una petición HTTP, un archivo subido a S3, un mensaje, etc.",
-                  "Un evento, como subir un archivo a S3", "Encender una instancia a mano", "Reiniciar la base de datos", "Comprar un dominio")
+                  "Un evento, como subir un archivo a S3", "Encender una instancia a mano", "Reiniciar la base de datos", "Comprar un dominio"),
+                Q("¿En qué lenguajes puedes escribir funciones Lambda?",
+                  "Lambda admite Python, Node.js, Java, .NET, Ruby y otros mediante runtimes personalizados.",
+                  "Python, Node.js, Java y otros", "Solo JavaScript", "Solo C++", "Solo SQL"),
+                Q("¿Qué servicio se usa para publicar una función Lambda como API HTTP?",
+                  "Amazon API Gateway recibe las peticiones HTTP y llama a la función. ¡El ranking de este juego funciona así!",
+                  "Amazon API Gateway", "Amazon EBS", "Amazon S3 Glacier", "AWS Snowball"),
+                Q("¿Qué es un arranque en frío (cold start) en Lambda?",
+                  "Es el retraso extra cuando Lambda crea un entorno nuevo para ejecutar la función.",
+                  "El retraso al crear un entorno nuevo para la función", "Un error de falta de memoria", "Apagar la cuenta de AWS", "Un tipo de base de datos"),
+                Q("¿Dónde quedan los registros (logs) de una función Lambda?",
+                  "Lambda envía automáticamente sus registros a Amazon CloudWatch Logs.",
+                  "En Amazon CloudWatch Logs", "En S3 Glacier", "En la factura de AWS", "En AWS IAM")
             }
         },
         new ServiceInfo
@@ -157,7 +193,19 @@ public static class GameData
                   "AWS, es totalmente administrada", "Tú, instalando parches", "Un proveedor externo", "Nadie, no usa servidores físicos"),
                 Q("¿Qué rendimiento ofrece DynamoDB?",
                   "DynamoDB ofrece latencias de milisegundos de un solo dígito a cualquier escala.",
-                  "Milisegundos de un solo dígito a cualquier escala", "Varios segundos por consulta", "Solo es rápida con pocos datos", "Depende de la hora del día")
+                  "Milisegundos de un solo dígito a cualquier escala", "Varios segundos por consulta", "Solo es rápida con pocos datos", "Depende de la hora del día"),
+                Q("¿Qué modo de capacidad de DynamoDB cobra por cada lectura y escritura sin planificar nada?",
+                  "En modo bajo demanda (on-demand) pagas por petición y la tabla escala sola.",
+                  "Bajo demanda (on-demand)", "Capacidad aprovisionada", "Instancias de spot", "Hosts dedicados"),
+                Q("¿Qué permite consultar una tabla por un atributo distinto de la clave primaria?",
+                  "Un índice secundario global (GSI) define otra clave de consulta. El ranking de este juego usa uno.",
+                  "Un índice secundario global (GSI)", "Un bucket de S3", "Un grupo de seguridad", "Una AMI"),
+                Q("¿Para qué sirve el TTL (Time to Live) en DynamoDB?",
+                  "El TTL borra automáticamente los elementos cuando llega su fecha de expiración.",
+                  "Borrar elementos automáticamente cuando expiran", "Cifrar la tabla", "Cambiar la clave primaria", "Acelerar las escrituras"),
+                Q("¿Qué función de DynamoDB replica una tabla en varias regiones?",
+                  "Las tablas globales (global tables) mantienen réplicas activas en varias regiones.",
+                  "Las tablas globales", "Los índices locales", "Las reglas de ciclo de vida", "Las AMI")
             }
         },
         new ServiceInfo
@@ -187,7 +235,19 @@ public static class GameData
                   "Menor latencia para los usuarios", "Más espacio en disco", "Código sin errores", "Contraseñas más seguras"),
                 Q("¿Cuál de estos puede ser el origen de una distribución de CloudFront?",
                   "CloudFront puede tomar el contenido de un bucket de S3 o de un servidor HTTP.",
-                  "Un bucket de S3", "Una política de IAM", "Una factura de AWS", "Un usuario raíz")
+                  "Un bucket de S3", "Una política de IAM", "Una factura de AWS", "Un usuario raíz"),
+                Q("¿Qué protocolo seguro puede servir CloudFront con certificados gratuitos de ACM?",
+                  "CloudFront sirve contenido por HTTPS usando certificados de AWS Certificate Manager.",
+                  "HTTPS", "FTP", "Telnet", "SMTP"),
+                Q("¿Cuánto tiempo guarda CloudFront un archivo en caché?",
+                  "El TTL de la caché (y las cabeceras del origen) deciden cuánto dura cada copia.",
+                  "El tiempo que indique el TTL de la caché", "Para siempre", "Nunca guarda copias", "Exactamente un año"),
+                Q("¿Qué haces para que CloudFront deje de servir una versión vieja de un archivo?",
+                  "Una invalidación elimina el archivo de la caché de las ubicaciones de borde.",
+                  "Crear una invalidación", "Borrar la cuenta de AWS", "Reiniciar una instancia EC2", "Cambiar de región"),
+                Q("¿Qué servicio protege a CloudFront de ataques web como la inyección SQL?",
+                  "AWS WAF filtra peticiones maliciosas antes de que lleguen a tu aplicación.",
+                  "AWS WAF", "Amazon SQS", "Amazon EBS", "AWS Batch")
             }
         },
         new ServiceInfo
@@ -217,7 +277,19 @@ public static class GameData
                   "JSON", "HTML", "CSV", "Imágenes PNG"),
                 Q("¿Qué usas para dar permisos temporales a una instancia EC2?",
                   "Un rol de IAM entrega credenciales temporales, sin guardar claves en el servidor.",
-                  "Un rol de IAM", "Las claves del usuario raíz", "Un bucket público", "Una contraseña en el código")
+                  "Un rol de IAM", "Las claves del usuario raíz", "Un bucket público", "Una contraseña en el código"),
+                Q("¿Qué deberías activar para proteger el usuario raíz de tu cuenta?",
+                  "La autenticación multifactor (MFA) pide un segundo factor además de la contraseña.",
+                  "La autenticación multifactor (MFA)", "Compartir la contraseña con el equipo", "Desactivar los registros", "Publicar sus claves de acceso"),
+                Q("Si una política permite una acción y otra la deniega explícitamente, ¿qué ocurre?",
+                  "En IAM, una denegación explícita siempre gana sobre cualquier permiso.",
+                  "Gana la denegación explícita", "Gana el permiso", "Gana la política más nueva", "Gana la política más larga"),
+                Q("¿Qué es un grupo de IAM?",
+                  "Un grupo reúne usuarios para darles los mismos permisos de una sola vez.",
+                  "Un conjunto de usuarios que comparten permisos", "Un grupo de servidores", "Un conjunto de buckets", "Una región de AWS"),
+                Q("¿IAM es un servicio global o regional?",
+                  "IAM es global: usuarios, grupos, roles y políticas valen en todas las regiones.",
+                  "Global", "Regional", "Depende de la zona de disponibilidad", "Solo existe en us-east-1")
             }
         }
     };

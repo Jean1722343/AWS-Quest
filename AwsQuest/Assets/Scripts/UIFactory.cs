@@ -143,6 +143,7 @@ public static class UIFactory
         var img = Box(parent, "Button", bg);
         var btn = img.gameObject.AddComponent<Button>();
         btn.targetGraphic = img;
+        btn.onClick.AddListener(AudioFx.Click);
         btn.onClick.AddListener(onClick);
         text = Label(img.transform, label, size, TextAnchor.MiddleCenter, Color.white, 14f);
         text.resizeTextForBestFit = true;

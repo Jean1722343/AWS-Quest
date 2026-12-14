@@ -17,6 +17,10 @@ public class BattleUI : MonoBehaviour
     Question current;
     readonly int[] order = { 0, 1, 2, 3 };
     int enemyHp, enemyMax, enemyDamage, streak;
+
+    /// <summary>Aciertos y fallos del último combate.</summary>
+    public int Hits { get; private set; }
+    public int Misses { get; private set; }
     Action<bool> onEnd;
 
     public bool Active { get { return root != null && root.activeSelf; } }
@@ -112,6 +116,8 @@ public class BattleUI : MonoBehaviour
         enemyHp = enemyMax = enemyHits;
         enemyDamage = damage;
         streak = 0;
+        Hits = 0;
+        Misses = 0;
         onEnd = onFinished;
         enemyName.text = enemy;
         enemyTag.color = new Color(enemyColor.r, enemyColor.g, enemyColor.b, 0.9f);
@@ -162,7 +168,8 @@ public class BattleUI : MonoBehaviour
         if (order[slot] == current.correct)
         {
             streak++;
-            gm.AddScore(10);
+            Hits++;
+            AudioFx.Correct();
             bool critical = streak % 2 == 0;
             enemyHp -= critical ? 2 : 1;
             feedbackText.text = (critical ? "¡Correcto! ¡Golpe crítico por racha!" : "¡Correcto! Dino ataca.") + "\n" + current.explain;
@@ -171,6 +178,8 @@ public class BattleUI : MonoBehaviour
         else
         {
             streak = 0;
+            Misses++;
+            AudioFx.Wrong();
             gm.hp -= enemyDamage;
             feedbackText.text = "Incorrecto. Era: " + current.options[current.correct] + ".\n" + current.explain;
             feedbackText.color = new Color(1f, 0.7f, 0.65f);
