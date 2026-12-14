@@ -37,6 +37,7 @@ public static class Props
         go.transform.localScale = prefab.transform.localScale * scale;
         foreach (var anim in go.GetComponentsInChildren<Animator>()) Object.Destroy(anim);
         linear = path.StartsWith("Quaternius/") || path.StartsWith("Monsters/");
+        foliage = path.StartsWith("Quaternius/Nature/");
         foreach (var r in go.GetComponentsInChildren<Renderer>())
         {
             var mats = r.sharedMaterials;
@@ -44,10 +45,11 @@ public static class Props
             r.sharedMaterials = mats;
         }
         linear = false;
+        foliage = false;
         return go;
     }
 
-    static bool linear;
+    static bool linear, foliage;
     /// <summary>Si se asigna, permite recolorear materiales por nombre (p. ej. el tejado de cada región).</summary>
     public static System.Func<string, Color, Color> Recolor;
     static readonly Dictionary<string, Material> recolored = new Dictionary<string, Material>();
@@ -85,6 +87,8 @@ public static class Props
         Texture tex = src.HasProperty("_MainTex") ? src.mainTexture : null;
         string n = src.name.ToLowerInvariant();
         float wind = n.Contains("leaf") ? 0.9f : 0f;
+        // Árboles de Quaternius: todo lo que no es tronco ni roca se mece con el viento
+        if (foliage && !(n.Contains("wood") || n.Contains("trunk") || n.Contains("bark") || n.Contains("rock") || n.Contains("stone") || n.Contains("brown"))) wind = 0.8f;
         if (n.Contains("water")) return Mat.Toon(new Color(0.45f, 0.8f, 1f), 0, new Color(0.1f, 0.25f, 0.35f));
         m = outline ? Mat.Character(c, 0.012f) : Mat.Toon(c, wind);
         if (tex != null)

@@ -984,20 +984,45 @@ public static class World
             t.localScale = Vector3.one * s;
             string[] pool;
             float lakeDist = Vector2.Distance(p, Story.LakeCenter);
+            bool kenney = region == 5;
+            // Árboles frondosos de Quaternius por región (la fortaleza conserva sus árboles oscuros)
             if (region == 5) pool = new[] { "tree_oak_dark", "tree_default_dark", "tree_detailed_dark", "tree_cone_dark" };
-            else if (lakeDist < Story.LakeRadius + 22f) pool = new[] { "tree_palmTall", "tree_palmBend", "tree_palmDetailedTall", "tree_oak" };
-            else if (region == 1) pool = new[] { "tree_pineDefaultA", "tree_pineDefaultB", "tree_pineRoundA", "tree_cone", "tree_default", "tree_detailed" };
-            else if (region == 3) pool = new[] { "tree_pineDefaultA", "tree_pineRoundA", "tree_pineGroundA", "tree_cone_dark" };
-            else if (region == 4) pool = new[] { "tree_oak_fall", "tree_detailed_fall", "tree_fat_fall", "tree_oak" };
-            else pool = new[] { "tree_oak", "tree_default", "tree_detailed", "tree_fat", "tree_oak_fall", "tree_cone" };
-            var model = Props.Spawn("Nature/" + pool[rng.Next(pool.Length)], t, t.position, (float)rng.NextDouble() * 360f, 4.4f);
+            else if (lakeDist < Story.LakeRadius + 22f) pool = new[] { "PalmTree_1", "PalmTree_2", "Willow_1", "Willow_2", "Willow_3" };
+            else if (region == 1) pool = new[] { "PineTree_1", "PineTree_2", "PineTree_3", "PineTree_4", "PineTree_5", "CommonTree_1", "CommonTree_2", "CommonTree_3" };
+            else if (region == 3) pool = new[] { "PineTree_Snow_1", "PineTree_Snow_2", "PineTree_Snow_3", "PineTree_1", "PineTree_2" };
+            else if (region == 4) pool = new[] { "CommonTree_Autumn_1", "CommonTree_Autumn_2", "CommonTree_Autumn_3", "BirchTree_1", "BirchTree_2", "BirchTree_3" };
+            else pool = new[] { "CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_4", "CommonTree_5", "BirchTree_1", "BirchTree_2", "Willow_1", "CommonTree_Autumn_1" };
+            string pick = pool[rng.Next(pool.Length)];
+            var model = kenney ? Props.Spawn("Nature/" + pick, t, t.position, (float)rng.NextDouble() * 360f, 4.4f)
+                               : Props.Spawn("Quaternius/Nature/" + pick, t, t.position, (float)rng.NextDouble() * 360f, 1f);
+            if (model != null && !kenney)
+            {
+                float target = pick.StartsWith("Pine") ? 11f : pick.StartsWith("Willow") ? 8.5f : pick.StartsWith("Palm") ? 10f : 10f;
+                var tb = Props.WorldBounds(model);
+                model.transform.localScale *= target * (0.85f + (float)rng.NextDouble() * 0.35f) / Mathf.Max(0.01f, tb.size.y);
+                Props.Settle(model, t.position);
+                // Arbusto o flores al pie de algunos árboles
+                if (rng.NextDouble() < 0.4)
+                {
+                    string[] under = { "Bush_1", "Bush_2", "BushBerries_1", "Flowers", "Plant_1", "Plant_2", "Plant_3" };
+                    var o = new Vector2((float)rng.NextDouble() * 4f - 2f, (float)rng.NextDouble() * 4f - 2f) + new Vector2(2.2f, 0);
+                    var bp = Ground(p + o);
+                    var b = Props.Spawn("Quaternius/Nature/" + under[rng.Next(under.Length)], t, bp, (float)rng.NextDouble() * 360f, 1f);
+                    if (b != null)
+                    {
+                        var bb = Props.WorldBounds(b);
+                        b.transform.localScale *= (1f + (float)rng.NextDouble() * 0.8f) / Mathf.Max(0.01f, bb.size.y);
+                        Props.Settle(b, bp);
+                    }
+                }
+            }
             if (model == null)
             {
                 var m = leaves[rng.Next(2)];
                 Geo.Cyl(t, new Vector3(0, 1.4f, 0), new Vector3(0.5f, 1.4f, 0.5f), trunk);
                 Geo.Ball(t, new Vector3(0, 3.6f, 0), new Vector3(3.6f, 3f, 3.6f), m);
             }
-            else model.transform.localScale = Vector3.one * 4.4f;
+            else if (kenney) model.transform.localScale = Vector3.one * 4.4f;
             var cap = t.gameObject.AddComponent<CapsuleCollider>();
             cap.radius = 0.5f;
             cap.height = 4f;
@@ -1021,11 +1046,16 @@ public static class World
             t.position = Ground(p);
             float s = 0.6f + (float)rng.NextDouble() * 2.2f;
             string[] rockPool = Height(p.x, p.y) > 16f
-                ? new[] { "stone_tallA", "stone_tallB", "stone_largeA", "stone_largeB", "stone_largeC" }
-                : new[] { "rock_largeA", "rock_largeB", "rock_largeC", "rock_largeD", "rock_largeE", "rock_tallA", "rock_tallB", "rock_tallC", "rock_tallD", "rock_smallA", "rock_smallB" };
-            var rock = Props.Spawn("Nature/" + rockPool[rng.Next(rockPool.Length)], t, t.position - Vector3.up * 0.1f, (float)rng.NextDouble() * 360f, 2.2f + s * 2f);
+                ? new[] { "Rock_1", "Rock_2", "Rock_3", "Rock_Moss_1" }
+                : new[] { "Rock_Moss_1", "Rock_Moss_2", "Rock_Moss_3", "Rock_Moss_4", "Rock_1", "Rock_2", "TreeStump_Moss" };
+            var rock = Props.Spawn("Quaternius/Nature/" + rockPool[rng.Next(rockPool.Length)], t, t.position - Vector3.up * 0.1f, (float)rng.NextDouble() * 360f, 1f);
+            if (rock != null)
+            {
+                var rb = Props.WorldBounds(rock);
+                rock.transform.localScale *= (0.8f + s * 1.3f) / Mathf.Max(0.01f, rb.size.y);
+                Props.Settle(rock, t.position - Vector3.up * 0.15f);
+            }
             if (rock == null) rock = Geo.Ball(t, Vector3.zero, new Vector3(s * 1.4f, s, s * 1.1f), rocks[rng.Next(2)]);
-            else rock.transform.localScale = Vector3.one * (2.2f + s * 2f);
             if (s > 1.2f) Props.Solid(rock, 0.8f);
             placed++;
         }
