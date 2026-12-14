@@ -35,6 +35,14 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 
 ## Características
 
+- **Historia de origen cinemática**: el reino flotante visto desde lejos, los cinco Núcleos de Servicio, Lord Downtime surgiendo del abismo y sus generales, narrada con voz.
+- **Reino flotante**: Nubaria cuelga del cielo sobre un mar de nubes, rodeada de islotes que se mecen.
+- **Entrenamiento interactivo** de 7 pasos con la Maestra Ada: caminar, girar la cámara, saltar, combo, rodar, subir Objetos S3 a un bucket (PUT) y restaurar un Snapshot EBS, con el botón resaltado en pantalla.
+- **Casas con interior**: entra en las casas de cada pueblo, descansa en la cama (Auto Scaling te restaura), lee la guía de arquitectura y habla con sus habitantes.
+- **Aldeanos que conversan**: todos tienen diálogo; las líneas sin grabación usan una voz sintetizada propia, con un tono por personaje.
+- **Taller de Arquitectura** (crafteo): 12 cartas de servicios que se combinan en 8 arquitecturas reales (sitio web global, API sin servidores, alta disponibilidad, perímetro seguro...) con mejoras permanentes y su diagrama.
+- **Diagramas al estilo de AWS**: grupos AWS Cloud y Región, iconos por categoría, pasos numerados y datos animados recorriendo las flechas.
+- **Carteles holográficos** con el icono de cada servicio sobre su pueblo.
 - **Mundo abierto** de 400 × 400 m: montañas nevadas, un lago con olas, bosques que se mecen con el viento, seis pueblos, cristales de datos y una fortaleza final.
 - **Cody en 3D**, inspirado en la mascota de Código Facilito, con animación procedural: correr, combo de 3 golpes (zarpazo, mordisco y giro de cola), rodar con invulnerabilidad, lanzar hechizos, recibir golpes y caer.
 - **6 emotes y bailes**: Hola, Sígueme, Baile del Deploy, ¡Idea! (con su foco, como en el logo), Celebrar y Floss en la nube. Los demás jugadores los ven en tiempo real.
@@ -78,6 +86,7 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 | ![Villa Bucket](docs/capturas/village.png) | ![Lord Downtime](docs/capturas/boss.png) |
 | ![Lago de Datos](docs/capturas/lake.png) | ![Emote ¡Idea!](docs/capturas/emote.png) |
 | ![Diagrama de combinación](docs/capturas/diagram.png) | ![Salón de Gremios](docs/capturas/guild.png) |
+| ![Taller de Arquitectura](docs/capturas/taller.png) | ![Cinemática de origen](docs/capturas/cinematica.png) |
 
 ## Controles
 
@@ -85,13 +94,15 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 |---|---|---|---|
 | Moverse | Joystick izquierdo | Stick izquierdo | WASD |
 | Cámara | Arrastrar en la mitad derecha | Stick derecho | Clic derecho + ratón |
-| Atacar (combo) | Atacar | A / ✕ | J o clic |
-| Rodar | Rodar | B / ○ | Espacio |
-| Disparar Objetos S3 | S3 | X / □ | L |
+| Saltar | Flecha blanca | A / ✕ | Espacio |
+| Correr | Rayo amarillo (gasta capacidad) | Mantener B / ○ | Shift |
+| Atacar (combo) | Atacar | X / □ | J o clic |
+| Rodar | Rodar | B / ○ | K |
+| Disparar Objetos S3 | S3 | Cruceta derecha | L |
 | Interactuar | Botón naranja contextual | Y / △ | E |
 | Hechizos λ, EC2, DDB, CF, IAM | Botones de colores | RB, RT, LB, LT y cruceta arriba (R1, R2, L1, L2 en PlayStation) | 1 a 5 |
 | Curarse (Snapshot EBS) | EBS | Cruceta abajo | Q |
-| Emotes | Emotes | Cruceta izquierda y derecha, Select | — |
+| Emotes | Emotes | Cruceta izquierda, Select | — |
 | Menú | Menú | Start / Options | Tab |
 
 Al usar un mando, los controles táctiles se ocultan y los menús se navegan con la cruceta.
@@ -172,7 +183,7 @@ backend/
 
 ## Pruebas
 
-- **Partida completa automatizada** en Unity: recorre los 20 capítulos, derrota a los 6 jefes, completa las 6 misiones secundarias, una mazmorra y un contrato de gremio, y prueba la tienda, las combinaciones, el Amuleto Multi-AZ, la caída y reaparición de Cody y el guardado (33 comprobaciones).
+- **Partida completa automatizada** en Unity: recorre los 21 capítulos (incluidos los 7 pasos del entrenamiento), derrota a los 6 jefes, completa las 6 misiones secundarias, una mazmorra y un contrato de gremio, y prueba la tienda, las combinaciones, el Taller de Arquitectura, entrar y salir de las casas, el Amuleto Multi-AZ, la caída y reaparición de Cody y el guardado (48 comprobaciones).
 - **Capturas automáticas** de título, pueblo, combate, jefe, lago, montañas, emotes, menús, diagramas, examen y gremio.
 - **Backend**: pruebas locales de las dos Lambdas (validación de datos, mejor puntuación, difusión y conexiones caídas), plantilla validada con `cfn-lint` y prueba real contra AWS con dos clientes WebSocket.
 
@@ -180,4 +191,6 @@ backend/
 
 - Cody es la mascota de Código Facilito; aparece aquí como homenaje para su hackathon.
 - Voces del narrador, de la Maestra Ada, de los jefes y de Lord Downtime generadas con ElevenLabs.
-- Modelos, mundo, shaders, música y efectos de sonido creados por código para este proyecto.
+- Modelos 3D CC0: [Quaternius](https://quaternius.com) (Ultimate Animated Character Pack, Medieval Village Pack y Animated Monster Pack) y [Kenney](https://kenney.nl) (Nature Kit, Fantasy Town Kit y Castle Kit).
+- Iconos de servicios dibujados por código al estilo de los iconos de arquitectura de AWS (no son los archivos oficiales).
+- Mundo, Cody, shaders (cel shading, agua, cielo, holograma y posprocesado), música y efectos de sonido creados por código para este proyecto.
