@@ -986,6 +986,7 @@ public class GameUI : MonoBehaviour
 
     RectTransform OpenModal(string title, float w = 1500, float h = 900, bool closable = true)
     {
+        showingTitle = false;
         if (modalPanel != null) Destroy(modalPanel.gameObject);
         modalRoot.SetActive(true);
         if (emotePanel != null) emotePanel.SetActive(false);
@@ -1021,7 +1022,12 @@ public class GameUI : MonoBehaviour
         if (modalPanel != null) Destroy(modalPanel.gameObject);
         modalPanel = null;
         modalRoot.SetActive(false);
+        // Si la ventana se abrió desde la pantalla de título (ranking, ajustes, inventario...), volver al título
+        if (titleReopen != null && !showingTitle) titleReopen();
     }
+
+    Action titleReopen;
+    bool showingTitle;
 
     Button AddButton(RectTransform parent, string label, Color c, float x0, float y0, float x1, float y1, Action a, int size = 30)
     {
@@ -1229,6 +1235,7 @@ public class GameUI : MonoBehaviour
     /// <summary>Menú principal a pantalla completa: barra lateral con iconos y contenido en tarjetas.</summary>
     public void OpenMenu(int tab)
     {
+        showingTitle = false;
         if (modalPanel != null) Destroy(modalPanel.gameObject);
         modalRoot.SetActive(true);
         if (emotePanel != null) emotePanel.SetActive(false);
@@ -1514,6 +1521,8 @@ public class GameUI : MonoBehaviour
 
     public void ShowTitle(bool hasSave, Action play, Action newGame)
     {
+        titleReopen = () => ShowTitle(hasSave, play, newGame);
+        showingTitle = true;
         if (modalPanel != null) Destroy(modalPanel.gameObject);
         modalRoot.SetActive(true);
         modalRoot.GetComponent<Image>().color = new Color(0, 0, 0, 0f);
@@ -1539,7 +1548,14 @@ public class GameUI : MonoBehaviour
         Txt(panel.transform, "Un RPG de mundo abierto para aprender los servicios de AWS", 30, TextAnchor.MiddleLeft, new Color(1f, 0.93f, 0.8f), 0.055f, 0.54f, 0.6f, 0.6f);
 
         float y = 0.42f;
-        var main = GlassButton(panel.rectTransform, hasSave ? "Continuar" : "Comenzar aventura", true, 0.055f, y, 0.36f, y + 0.09f, () => { CloseModal(); if (game.cam != null) game.cam.titleMode = false; play(); });
+        var main = GlassButton(panel.rectTransform, hasSave ? "Continuar" : "Comenzar aventura", true, 0.055f, y, 0.36f, y + 0.09f, () =>
+        {
+            titleReopen = null;
+            CloseModal();
+            if (game.cam != null) game.cam.titleMode = false;
+            play();
+        });
+        showingTitle = false;
         y -= 0.105f;
         if (hasSave)
         {
@@ -1632,19 +1648,45 @@ public class GameUI : MonoBehaviour
         d.type = Image.Type.Sliced;
         Txt(d.transform, cl.name, 44, TextAnchor.MiddleLeft, cl.color + new Color(0.3f, 0.3f, 0.3f), 0.06f, 0.86f, 0.96f, 0.97f, true);
         Txt(d.transform, cl.role, 28, TextAnchor.MiddleLeft, Gold, 0.06f, 0.79f, 0.96f, 0.86f);
-        Txt(d.transform, cl.description, 26, TextAnchor.UpperLeft, Color.white, 0.06f, 0.62f, 0.94f, 0.78f);
+        Txt(d.transform, cl.description, 24, TextAnchor.UpperLeft, Color.white, 0.06f, 0.66f, 0.94f, 0.79f);
+
+        // Diagrama de habilidades: radar con las cinco estadísticas
+        var radarHolder = UIFactory.Rect(d.transform, "Radar");
+        UIFactory.SetAnchors(radarHolder, 0.06f, 0.27f, 0.56f, 0.64f);
+        var vals = new float[5];
+        for (int st = 0; st < 5; st++) vals[st] = cl.stats[st] / 5f;
+        Radar.Build(radarHolder, vals, 120f, new Color(cl.color.r * 0.75f, cl.color.g * 0.75f, cl.color.b * 0.75f, 1f), cl.color + new Color(0.35f, 0.35f, 0.35f));
         for (int st = 0; st < 5; st++)
         {
-            float y = 0.54f - st * 0.075f;
-            Txt(d.transform, Story.StatNames[st], 26, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.9f), 0.06f, y, 0.34f, y + 0.06f);
-            var track = UIFactory.Area(d.transform, "Pista", new Color(0, 0, 0, 0.45f), 0.36f, y + 0.012f, 0.94f, y + 0.048f);
-            track.sprite = Icons.RoundedSmall;
-            track.type = Image.Type.Sliced;
-            var fill = UIFactory.Area(track.transform, "Valor", cl.color + new Color(0.15f, 0.15f, 0.15f), 0f, 0f, cl.stats[st] / 5f, 1f);
-            fill.sprite = Icons.RoundedSmall;
-            fill.type = Image.Type.Sliced;
+            float ang = Mathf.PI / 2f - st * Mathf.PI * 2f / 5f;
+            float cx = 0.5f + Mathf.Cos(ang) * 0.4f, cy = 0.5f + Mathf.Sin(ang) * 0.46f;
+            Txt(radarHolder, Story.StatNames[st] + "  " + cl.stats[st], 20, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.92f), cx - 0.2f, cy - 0.06f, cx + 0.2f, cy + 0.06f, true);
         }
-        Txt(d.transform, cl.perks, 24, TextAnchor.MiddleLeft, Gold, 0.06f, 0.14f, 0.94f, 0.24f);
+
+        // Árbol de habilidades: las ventajas de la clase conectadas como nodos
+        var perks = cl.perks.Split('·');
+        var tree = UIFactory.Rect(d.transform, "Arbol");
+        UIFactory.SetAnchors(tree, 0.58f, 0.27f, 0.96f, 0.64f);
+        Txt(tree, "ÁRBOL DE HABILIDADES", 18, TextAnchor.MiddleCenter, Gold, 0f, 0.9f, 1f, 1f, true);
+        int np = perks.Length;
+        for (int k = 0; k < np; k++)
+        {
+            float y1 = 0.8f - k * (0.78f / Mathf.Max(1, np - 1 + 0.0001f)) * (np > 1 ? 1f : 0f);
+            if (k + 1 < np)
+            {
+                float y2 = 0.8f - (k + 1) * (0.78f / Mathf.Max(1, np - 1));
+                var link = UIFactory.Area(tree, "Enlace", new Color(cl.color.r, cl.color.g, cl.color.b, 0.7f), 0.105f, y2, 0.125f, y1);
+                link.raycastTarget = false;
+            }
+            var node = UIFactory.Box(tree, "Nodo", cl.color + new Color(0.1f, 0.1f, 0.1f));
+            node.sprite = Icons.Get("orb");
+            node.raycastTarget = false;
+            node.rectTransform.anchorMin = node.rectTransform.anchorMax = new Vector2(0.115f, y1);
+            node.rectTransform.sizeDelta = new Vector2(46, 46);
+            node.gameObject.AddComponent<Outline>().effectColor = new Color(1, 1, 1, 0.8f);
+            Txt(node.transform, (k + 1).ToString(), 22, TextAnchor.MiddleCenter, Color.white, 0f, 0f, 1f, 1f, true);
+            Txt(tree, perks[k].Trim(), 21, TextAnchor.MiddleLeft, Color.white, 0.22f, y1 - 0.09f, 1f, y1 + 0.09f);
+        }
         string id = cl.id;
         var go = AddButton((RectTransform)d.transform, "Ser " + cl.name, cl.color, 0.06f, 0.02f, 0.94f, 0.12f, () => { CloseModal(); done(id); }, 34);
         go.gameObject.AddComponent<Outline>().effectColor = new Color(1, 1, 1, 0.7f);

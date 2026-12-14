@@ -270,6 +270,56 @@ public static class DiagramUI
     }
 }
 
+/// <summary>Gráfico de radar (diagrama de habilidades) construido con piezas de imagen.</summary>
+public static class Radar
+{
+    static void Seg(RectTransform parent, Vector2 a, Vector2 b, float w, Color c)
+    {
+        var img = UIFactory.Box(parent, "Linea", c);
+        img.raycastTarget = false;
+        var rt = img.rectTransform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0f, 0.5f);
+        rt.anchoredPosition = a;
+        rt.sizeDelta = new Vector2(Vector2.Distance(a, b) + w * 0.5f, w);
+        rt.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(b.y - a.y, b.x - a.x) * Mathf.Rad2Deg);
+    }
+
+    static Vector2 P(int i, int n, float r)
+    {
+        float ang = Mathf.PI / 2f - i * Mathf.PI * 2f / n;
+        return new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * r;
+    }
+
+    public static void Build(RectTransform holder, float[] values, float radius, Color fill, Color line)
+    {
+        int n = values.Length;
+        Color grid = new Color(1f, 1f, 1f, 0.16f);
+        for (int ring = 1; ring <= 5; ring++)
+            for (int i = 0; i < n; i++) Seg(holder, P(i, n, radius * ring / 5f), P((i + 1) % n, n, radius * ring / 5f), ring == 5 ? 3f : 1.5f, grid);
+        for (int i = 0; i < n; i++) Seg(holder, Vector2.zero, P(i, n, radius), 1.5f, grid);
+        // Relleno: abanico de líneas desde el centro hasta el contorno de la clase
+        for (int i = 0; i < n; i++)
+        {
+            Vector2 a = P(i, n, radius * values[i]), b = P((i + 1) % n, n, radius * values[(i + 1) % n]);
+            int steps = 18;
+            float w = Vector2.Distance(a, b) / steps + 3f;
+            for (int k = 0; k <= steps; k++) Seg(holder, Vector2.zero, Vector2.Lerp(a, b, k / (float)steps), w, fill);
+        }
+        for (int i = 0; i < n; i++)
+        {
+            Vector2 a = P(i, n, radius * values[i]), b = P((i + 1) % n, n, radius * values[(i + 1) % n]);
+            Seg(holder, a, b, 5f, line);
+            var dot = UIFactory.Box(holder, "Vertice", line);
+            dot.sprite = Icons.Get("orb");
+            dot.raycastTarget = false;
+            dot.rectTransform.anchorMin = dot.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            dot.rectTransform.anchoredPosition = a;
+            dot.rectTransform.sizeDelta = new Vector2(16f, 16f);
+        }
+    }
+}
+
 /// <summary>Paquetes de datos que recorren las flechas del diagrama, paso a paso.</summary>
 public class DiagramFlow : MonoBehaviour
 {
