@@ -53,11 +53,11 @@ public static class Interior
         returnYaw = house.yaw;
         Build(house, index);
         Inside = true;
-        player.Teleport(Origin + new Vector3(0f, 0.1f, -3.4f));
+        player.Teleport(Origin + new Vector3(0f, 0.1f, -1.5f));
         player.transform.rotation = Quaternion.identity;
         var cam = Game.I.cam;
         savedDistance = cam.distance;
-        cam.distance = 6.5f;
+        cam.distance = 5f;
         cam.SnapBehind();
         AudioFx.Play("open", 0.7f);
         Game.I.ui.RegionBanner(Owners[house.seed % Owners.Length], "Toca «Salir» junto a la puerta para volver");
@@ -120,7 +120,7 @@ public static class Interior
         Color plaster = new Color(0.95f, 0.9f, 0.78f), wood = new Color(0.55f, 0.36f, 0.22f), dark = new Color(0.36f, 0.24f, 0.16f);
         Color stone = new Color(0.62f, 0.62f, 0.68f);
         Material mPlaster = M(plaster), mWood = M(wood), mDark = M(dark), mStone = M(stone);
-        const float W = 6.5f, D = 5.5f, H = 5f;
+        const float W = 6.5f, D = 7f, H = 5.5f;
 
         // Suelo de tablones, paredes, techo con vigas
         Box(t, Origin + new Vector3(0, -0.15f, 0), new Vector3(W * 2, 0.3f, D * 2), mWood, true);

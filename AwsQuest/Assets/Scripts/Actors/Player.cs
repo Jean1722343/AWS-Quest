@@ -9,7 +9,8 @@ public class Player : MonoBehaviour
     public Cody rig;
     public Vector2 moveInput;
     public float hp, cap;
-    public int ComboFinishers, Dodges, PotionsUsed;
+    public int ComboFinishers, Dodges, PotionsUsed, Jumps;
+    public bool sprinting;
 
     CharacterController cc;
     float verticalSpeed;
@@ -172,7 +173,7 @@ public class Player : MonoBehaviour
 
         // Capacidad (maná) y vida se regeneran fuera de combate
         cap = Mathf.Min(MaxCap, cap + dt * (S.guild == "arquitectos" ? 7f : 5.5f) * (1f + Class.regen));
-        if (regenDelay <= 0f) hp = Mathf.Min(MaxHp, hp + dt * MaxHp * 0.015f);
+        if (regenDelay <= 0f) hp = Mathf.Min(MaxHp, hp + dt * MaxHp * 0.008f);
 
         UpdateShield(dt);
         UpdateOrbs(dt);
@@ -189,7 +190,14 @@ public class Player : MonoBehaviour
             Vector2 input = Vector2.ClampMagnitude(moveInput, 1f);
             Vector3 fwd = Game.I != null && Game.I.cam != null ? Game.I.cam.Forward : Vector3.forward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
-            move = (fwd * input.y + right * input.x) * Speed;
+            bool running = sprinting && input.magnitude > 0.4f;
+            move = (fwd * input.y + right * input.x) * Speed * (running ? 1.6f : 1f);
+            if (running)
+            {
+                cap -= dt * 12f;
+                if (cap <= 1f) { cap = 0f; sprinting = false; Game.I.Toast("Sin capacidad para correr"); }
+                dustTimer -= dt * 2f;
+            }
             if (move.sqrMagnitude > 0.01f)
             {
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(move), dt * 14f);
@@ -296,12 +304,30 @@ public class Player : MonoBehaviour
         AudioFx.Play("dodge", 0.6f);
     }
 
+    /// <summary>Salto (A en el mando, Espacio en el teclado o el botón de salto).</summary>
+    public void Jump()
+    {
+        if (!Alive || Game.I.Paused || dodgeTime > 0f || !cc.isGrounded) return;
+        verticalSpeed = 11.5f;
+        Jumps++;
+        VFX.Dust(transform.position, 6);
+        AudioFx.Play("dodge", 0.35f);
+    }
+
+    /// <summary>Correr: más velocidad a cambio de capacidad.</summary>
+    public void ToggleSprint()
+    {
+        if (!Alive) return;
+        sprinting = !sprinting && cap > 5f;
+        AudioFx.Play("click", 0.4f);
+    }
+
     public void UsePotion()
     {
         if (!Alive || S.potions <= 0 || hp >= MaxHp) return;
         S.potions--;
         PotionsUsed++;
-        hp = Mathf.Min(MaxHp, hp + 60f + S.level * 4f);
+        hp = Mathf.Min(MaxHp, hp + 45f + S.level * 4f);
         VFX.Pillar(transform.position, new Color(0.4f, 1f, 0.6f), 5f);
         AudioFx.Play("heal", 0.8f);
         Game.I.Toast("Snapshot EBS restaurado: +vida");

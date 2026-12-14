@@ -12,6 +12,7 @@ public class GameUI : MonoBehaviour
 
     // HUD
     Text padHint, hintTitle, hintText;
+    Image sprintButton;
     GameObject hintPanel;
     float hintUntil;
     Text hpText, capText, creditsText, questTitle, questDesc, questDist, ammoText, potionText, dungeonText;
@@ -224,6 +225,11 @@ public class GameUI : MonoBehaviour
         var potion = ActionButton("potion", new Color(0.35f, 0.85f, 0.5f), br, new Vector2(-450, 50), 108, () => game.player.UsePotion());
         potionText = SmallBadge(potion.transform);
         ControlLayout.Register(potion.GetComponent<RectTransform>(), "potion");
+        var jump = ActionButton("jump", new Color(0.95f, 0.95f, 1f), br, new Vector2(-600, 60), 112, () => game.player.Jump());
+        ControlLayout.Register(jump.GetComponent<RectTransform>(), "jump");
+        var sprint = ActionButton("bolt", new Color(1f, 0.85f, 0.3f), br, new Vector2(-575, 200), 92, () => game.player.ToggleSprint());
+        sprintButton = sprint.GetComponent<Image>();
+        ControlLayout.Register(sprint.GetComponent<RectTransform>(), "sprint");
 
         Vector2[] spellPos =
         {
@@ -258,7 +264,7 @@ public class GameUI : MonoBehaviour
         ControlLayout.ApplyOpacity(controlsGroup);
 
         // Ayuda de controles con mando
-        padHint = Txt(hudRoot.transform, "Mando: A atacar · B rodar · X disparar S3 · Y interactuar · RB RT LB LT y cruceta arriba: hechizos · abajo: curar · izq/der: emotes · Start: menú",
+        padHint = Txt(hudRoot.transform, "Mando: A saltar · X atacar · B rodar (mantén: correr) · Y interactuar · RB RT LB LT y cruceta arriba/derecha: hechizos · abajo: curar · izquierda: saludar · Start: menú",
                       22, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.85f), 0.1f, 0.15f, 0.9f, 0.19f);
         padHint.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
 
@@ -473,6 +479,7 @@ public class GameUI : MonoBehaviour
         UpdateTutorialHighlight();
         controls.SetActive((!game.Paused || ControlLayout.Editing) && !game.PadActive);
         padHint.gameObject.SetActive(game.PadActive && !game.Paused);
+        if (sprintButton != null) sprintButton.transform.localScale = Vector3.one * (game.player.sprinting ? 1.12f + Mathf.Sin(Time.unscaledTime * 10f) * 0.04f : 1f);
         SelectForGamepad();
     }
 
@@ -1443,7 +1450,7 @@ public class GameUI : MonoBehaviour
         for (int i = 0; i < Crafting.Cards.Length; i++)
         {
             float x0 = (i % 12) / 12f;
-            Card(body, Crafting.Cards[i], s.cards[i], new Vector2(x0 + 0.004f, 0.66f), new Vector2(x0 + 1f / 12f - 0.004f, 0.92f), s.cards[i] == 0);
+            Card(body, Crafting.Cards[i], s.cards[i], new Vector2(x0 * 0.985f + 0.004f, 0.66f), new Vector2((x0 + 1f / 12f) * 0.985f - 0.004f, 0.92f), s.cards[i] == 0);
         }
         Txt(body, "Arquitecturas", 26, TextAnchor.MiddleLeft, Gold, 0f, 0.58f, 0.5f, 0.65f, true);
         var rows = ScrollList(body, 0, 0, 1, 0.58f, Crafting.Recipes.Length, 150);

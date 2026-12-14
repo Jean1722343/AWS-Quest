@@ -434,9 +434,12 @@ public class Game : MonoBehaviour
         }
         else if (!Paused)
         {
-            if (gp.buttonSouth.wasPressedThisFrame) { player.Attack(); any = true; }
-            if (gp.buttonEast.wasPressedThisFrame) { player.Dodge(); any = true; }
-            if (gp.buttonWest.wasPressedThisFrame) { player.Cast(0); any = true; }
+            // Distribución tipo Genshin: A saltar · X atacar · B rodar (mantener: correr) · Y interactuar
+            if (gp.buttonSouth.wasPressedThisFrame) { player.Jump(); any = true; }
+            if (gp.buttonWest.wasPressedThisFrame) { player.Attack(); any = true; }
+            if (gp.buttonEast.wasPressedThisFrame) { player.Dodge(); padEastDown = Time.unscaledTime; any = true; }
+            if (gp.buttonEast.isPressed && Time.unscaledTime - padEastDown > 0.35f && !player.sprinting && player.cap > 5f) player.sprinting = true;
+            if (gp.buttonEast.wasReleasedThisFrame && player.sprinting && Time.unscaledTime - padEastDown > 0.35f) player.sprinting = false;
             if (gp.buttonNorth.wasPressedThisFrame && ui.CurrentInteract != null) { ui.CurrentInteract.Use(); any = true; }
             if (gp.rightShoulder.wasPressedThisFrame) { player.Cast(1); any = true; }
             if (gp.rightTrigger.wasPressedThisFrame) { player.Cast(2); any = true; }
@@ -445,13 +448,13 @@ public class Game : MonoBehaviour
             if (gp.dpad.up.wasPressedThisFrame) { player.Cast(5); any = true; }
             if (gp.dpad.down.wasPressedThisFrame) { player.UsePotion(); any = true; }
             if (gp.dpad.left.wasPressedThisFrame) { player.Emote(0); any = true; }
-            if (gp.dpad.right.wasPressedThisFrame) { player.Emote(2); any = true; }
+            if (gp.dpad.right.wasPressedThisFrame) { player.Cast(0); any = true; }
             if (gp.selectButton.wasPressedThisFrame) { ui.ToggleEmotes(); any = true; }
             if (gp.rightStickButton.wasPressedThisFrame || gp.leftStickButton.wasPressedThisFrame) { player.Ultimate(); any = true; }
         }
         if (any)
         {
-            if (!PadActive) Toast("Mando conectado: A atacar · B rodar · X disparar S3 · Y interactuar · Start menú");
+            if (!PadActive) Toast("Mando conectado: A saltar · X atacar · B rodar (mantén: correr) · Y interactuar · Start menú");
             PadTime = Time.unscaledTime;
         }
         return move;
@@ -459,6 +462,8 @@ public class Game : MonoBehaviour
         return Vector2.zero;
 #endif
     }
+
+    float padEastDown;
 
     void ReadKeyboard()
     {
@@ -470,7 +475,10 @@ public class Game : MonoBehaviour
 #if ENABLE_LEGACY_INPUT_MANAGER
         if (Paused) return;
         if (Input.GetKeyDown(KeyCode.J) || Input.GetMouseButtonDown(0) && !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()) player.Attack();
-        if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.K)) player.Dodge();
+        if (Input.GetKeyDown(KeyCode.Space)) player.Jump();
+        if (Input.GetKeyDown(KeyCode.K) || Input.GetKeyDown(KeyCode.C)) player.Dodge();
+        if (Input.GetKeyDown(KeyCode.LeftShift)) player.sprinting = player.cap > 5f;
+        if (Input.GetKeyUp(KeyCode.LeftShift)) player.sprinting = false;
         if (Input.GetKeyDown(KeyCode.L)) player.Cast(0);
         for (int i = 1; i <= 5; i++) if (Input.GetKeyDown(KeyCode.Alpha0 + i)) player.Cast(i);
         if (Input.GetKeyDown(KeyCode.Q)) player.UsePotion();
@@ -529,16 +537,17 @@ public class Game : MonoBehaviour
                 VFX.Pillar(c, new Color(1f, 0.8f, 0.25f), 10f);
                 break;
             case 1: tutYaw = cam.yaw; break;
-            case 2: tutBase = player.ComboFinishers; break;
-            case 3: tutBase = player.Dodges; break;
-            case 4:
+            case 2: tutBase = player.Jumps; break;
+            case 3: tutBase = player.ComboFinishers; break;
+            case 4: tutBase = player.Dodges; break;
+            case 5:
                 tutDummy.gameObject.SetActive(false);
                 tutBucket.gameObject.SetActive(true);
                 tutBucket.objects = 0;
                 save.ammo = Mathf.Max(save.ammo, 6);
                 VFX.Pillar(tutBucket.transform.position, Story.S3Color, 8f);
                 break;
-            case 5:
+            case 6:
                 tutBucket.gameObject.SetActive(false);
                 tutDummy.gameObject.SetActive(true);
                 tutBase = player.PotionsUsed;
@@ -561,10 +570,11 @@ public class Game : MonoBehaviour
         {
             case 0: done = Vector2.Distance(new Vector2(pp.x, pp.z), Story.TrainingGround) < 4f; break;
             case 1: done = Mathf.Abs(Mathf.DeltaAngle(cam.yaw, tutYaw)) > 60f; break;
-            case 2: done = player.ComboFinishers > tutBase; break;
-            case 3: done = player.Dodges > tutBase; break;
-            case 4: done = tutBucket != null && tutBucket.objects >= 3; break;
-            case 5: done = player.PotionsUsed > tutBase; break;
+            case 2: done = player.Jumps > tutBase; break;
+            case 3: done = player.ComboFinishers > tutBase; break;
+            case 4: done = player.Dodges > tutBase; break;
+            case 5: done = tutBucket != null && tutBucket.objects >= 3; break;
+            case 6: done = player.PotionsUsed > tutBase; break;
         }
         if (done && tutTimer > 0.8f)
         {

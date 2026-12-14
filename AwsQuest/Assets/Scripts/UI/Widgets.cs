@@ -199,7 +199,7 @@ public static class DiagramUI
         }
         if (any)
         {
-            Vector2 cMin = min - new Vector2(105f, 95f), cMax = max + new Vector2(105f, 70f);
+            Vector2 cMin = min - new Vector2(105f, 95f), cMax = max + new Vector2(105f, 125f);
             cMin = Vector2.Max(cMin, new Vector2(8f, 8f));
             cMax = Vector2.Min(cMax, new Vector2(width - 8f, height - 8f));
             Rect(area, "Nube", new Color(1f, 1f, 1f, 1f), (cMin + cMax) / 2f, cMax - cMin);
