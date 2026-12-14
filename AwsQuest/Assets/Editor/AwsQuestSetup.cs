@@ -1,0 +1,72 @@
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+/// <summary>Menú "AWS Quest" del editor: deja el proyecto listo para jugar y compilar a Android.</summary>
+public static class AwsQuestSetup
+{
+    const string ScenePath = "Assets/Scenes/Main.unity";
+
+    [MenuItem("AWS Quest/1. Preparar proyecto (escena + Android)")]
+    public static void Setup()
+    {
+        if (!AssetDatabase.IsValidFolder("Assets/Scenes")) AssetDatabase.CreateFolder("Assets", "Scenes");
+
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+        // El juego crea todo por código. Estas figuras desactivadas solo sirven para que
+        // la compilación incluya los materiales y colisionadores que se usan en tiempo de ejecución.
+        var keepers = new GameObject("IncluirEnBuild");
+        var types = new[] { PrimitiveType.Cube, PrimitiveType.Sphere, PrimitiveType.Capsule, PrimitiveType.Cylinder, PrimitiveType.Plane };
+        foreach (var type in types)
+            GameObject.CreatePrimitive(type).transform.SetParent(keepers.transform, false);
+        keepers.SetActive(false);
+
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+
+        PlayerSettings.companyName = "AWSQuest";
+        PlayerSettings.productName = "AWS Quest";
+        PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+        PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.awsquest.dino");
+
+        AssetDatabase.SaveAssets();
+        Debug.Log("AWS Quest: proyecto preparado.");
+        if (Application.isBatchMode) return;
+
+        EditorUtility.DisplayDialog("AWS Quest",
+            "Proyecto listo.\n\n• Pulsa Play para probar (flechas o WASD, o arrastra el joystick con el ratón).\n" +
+            "• Para el celular: File > Build Profiles (o Build Settings) > Android > Switch Platform > Build And Run.",
+            "Entendido");
+    }
+
+    [MenuItem("AWS Quest/2. Compilar APK para Android")]
+    public static void BuildAndroid()
+    {
+        if (!System.IO.File.Exists(ScenePath)) Setup();
+        System.IO.Directory.CreateDirectory("Builds");
+        var options = new BuildPlayerOptions
+        {
+            scenes = new[] { ScenePath },
+            locationPathName = "Builds/AwsQuest.apk",
+            target = BuildTarget.Android,
+            options = BuildOptions.None
+        };
+        var report = BuildPipeline.BuildPlayer(options);
+        var summary = report.summary;
+        Debug.Log("AWS Quest: compilación " + summary.result + " (" + summary.totalErrors + " errores) en " + summary.outputPath);
+        if (Application.isBatchMode)
+            EditorApplication.Exit(summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
+        else if (summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded)
+            EditorUtility.RevealInFinder(summary.outputPath);
+    }
+
+    [MenuItem("AWS Quest/3. Borrar progreso guardado")]
+    public static void ClearProgress()
+    {
+        PlayerPrefs.DeleteAll();
+        PlayerPrefs.Save();
+        Debug.Log("AWS Quest: progreso borrado.");
+    }
+}
