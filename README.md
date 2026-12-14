@@ -110,7 +110,10 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 | ![Hechizos y combinaciones](docs/capturas/hechizos.png) | ![Códex de servicios](docs/capturas/codex.png) |
 | ![Inventario, armaduras y armas](docs/capturas/equipo.png) | ![Mapa del reino](docs/capturas/mapa.png) |
 | ![Diagrama de arquitectura](docs/capturas/diagram.png) | ![Fragmento de código](docs/capturas/codigo.png) |
-| ![Taller de Arquitectura](docs/capturas/taller.png) | |
+| ![Taller de Arquitectura](docs/capturas/taller.png) | ![Biblioteca de AWS](docs/capturas/biblioteca.png) |
+| ![Castillo de Lord Downtime](docs/capturas/castillo.png) | ![Lord Downtime persigue a Cody](docs/capturas/jefe-final.png) |
+| ![Bailes y chat rápido](docs/capturas/chat.png) | ![Salas multijugador y jugadores de tu sala](docs/capturas/salas.png) |
+| ![Cinemática final: Nubaria vuelve a estar en línea](docs/capturas/final.png) | |
 
 ## Mecánicas
 

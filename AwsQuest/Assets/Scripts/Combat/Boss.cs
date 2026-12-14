@@ -15,7 +15,8 @@ public class Boss : Unit
     Vector3 arenaCenter;
     float attackTimer = 2.5f, speed = 3.2f, busy;
     bool charging, leaping;
-    float rooted, stepTimer, strafeSign = 1f;
+    float rooted, stepTimer, strafeSign = 1f, baseSpeed;
+    Vector3 baseScale;
     Vector3 chargeDir;
     float chargeTime;
     int summonCount;
@@ -99,6 +100,8 @@ public class Boss : Unit
         shadow.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         AddBodyCollider(radius * 0.6f, radius * 2.2f);
         CacheRenderers();
+        baseSpeed = speed;
+        baseScale = transform.localScale;
         VFX.Pillar(transform.position, def.color + new Color(0.3f, 0.2f, 0.3f), 14f);
     }
 
@@ -312,6 +315,12 @@ public class Boss : Unit
             phase = 1;
             charging = leaping = false;
             busy = rooted = 0f;
+            // Vuelve a su estado inicial: sin la velocidad ni el tamaño ganados con la furia
+            StopAllCoroutines();
+            speed = baseSpeed;
+            transform.localScale = baseScale;
+            model.localScale = Vector3.one;
+            attackTimer = 2.5f;
             transform.position = arenaCenter;
             if (monster != null) monster.Moving(false);
             Game.I.OnBossReset(this);
