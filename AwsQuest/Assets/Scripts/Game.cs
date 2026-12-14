@@ -764,7 +764,21 @@ public class Game : MonoBehaviour
         }
         if (q.start != null && q.start.Length > 0) ui.Dialogue("Cody", Cody.Skin, q.start, null);
         ui.QuestUpdated(q.title);
+        // Si el cofre de la misión ya se abrió antes, la misión no debe quedarse atascada
+        if (q.kind == QuestKind.Chest && save.chests.Contains(0))
+        {
+            StartCoroutine(CompleteSoon("Ya habías abierto el cofre de la Maestra Ada: ¡misión cumplida!"));
+            return;
+        }
         SaveNow();
+    }
+
+    System.Collections.IEnumerator CompleteSoon(string msg)
+    {
+        yield return null;
+        while (ui.DialogueActive) yield return null;
+        Toast(msg);
+        if (Quest.kind == QuestKind.Chest) CompleteStage();
     }
 
     void CompleteStage()

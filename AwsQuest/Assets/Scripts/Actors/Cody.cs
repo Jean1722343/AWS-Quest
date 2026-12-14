@@ -228,17 +228,21 @@ public class Cody : MonoBehaviour
                 case "iam":   // casco
                 {
                     var h = Geo.Pivot(head, "Casco IAM", Vector3.zero);
-                    Geo.Ball(h, new Vector3(0, 0.66f, -0.08f), new Vector3(0.98f, 0.5f, 0.9f), m);
-                    Geo.Box(h, new Vector3(0, 0.52f, 0.12f), new Vector3(1.02f, 0.1f, 0.6f), mDark);
-                    Geo.ConeObj(h, new Vector3(0, 0.95f, -0.1f), new Vector3(0.12f, 0.35f, 0.4f), gold, new Vector3(-20, 0, 0));
+                    // Detrás de los ojos, para no taparlos
+                    Geo.Ball(h, new Vector3(0, 0.62f, -0.28f), new Vector3(0.92f, 0.56f, 0.7f), m);
+                    Geo.Box(h, new Vector3(0, 0.48f, -0.32f), new Vector3(0.98f, 0.1f, 0.42f), mDark);
+                    Geo.ConeObj(h, new Vector3(0, 0.95f, -0.3f), new Vector3(0.12f, 0.35f, 0.4f), gold, new Vector3(-20, 0, 0));
                     armorParts.Add(h.gameObject);
                     break;
                 }
                 case "vpc":   // peto y hombreras
                 {
                     var c = Geo.Pivot(body, "Peto VPC", Vector3.zero);
-                    Geo.Box(c, new Vector3(0, 0.95f, 0.42f), new Vector3(0.86f, 0.72f, 0.16f), m, new Vector3(-12, 0, 0));
-                    Geo.Box(c, new Vector3(0, 0.95f, 0.5f), new Vector3(0.36f, 0.36f, 0.05f), gold, new Vector3(-12, 0, 45));
+                    // Cinturón con hebilla y tirantes cruzados (la panza amarilla sigue a la vista)
+                    Geo.Cyl(c, new Vector3(0, 0.42f, 0.02f), new Vector3(1.32f, 0.09f, 1.24f), m);
+                    Geo.Box(c, new Vector3(0, 0.42f, 0.64f), new Vector3(0.26f, 0.22f, 0.06f), gold);
+                    for (int sd = -1; sd <= 1; sd += 2)
+                        Geo.Box(c, new Vector3(sd * 0.3f, 0.95f, 0.5f), new Vector3(0.11f, 1.05f, 0.06f), m, new Vector3(-14, 0, sd * 28));
                     armorParts.Add(c.gameObject);
                     foreach (var arm in new[] { armL, armR })
                     {
@@ -278,7 +282,7 @@ public class Cody : MonoBehaviour
                 }
                 case "multiaz":   // amuleto
                 {
-                    var a = Geo.Pivot(body, "Amuleto", new Vector3(0, 1.18f, 0.52f));
+                    var a = Geo.Pivot(body, "Amuleto", new Vector3(0, 1.12f, 0.66f));
                     Geo.Ball(a, Vector3.zero, Vector3.one * 0.18f, Mat.Character(def.color, 0.01f, def.color * 0.6f));
                     Geo.Cyl(a, new Vector3(0, 0.02f, -0.02f), new Vector3(0.26f, 0.02f, 0.26f), gold, new Vector3(90, 0, 0));
                     armorParts.Add(a.gameObject);
