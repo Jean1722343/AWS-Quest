@@ -1031,6 +1031,15 @@ public class GameUI : MonoBehaviour
     Action titleReopen;
     bool showingTitle;
 
+    /// <summary>La partida empezó: el título ya no debe volver a aparecer al cerrar ventanas.</summary>
+    public void ForgetTitle()
+    {
+        bool wasShowing = showingTitle && titleReopen != null;
+        titleReopen = null;
+        showingTitle = false;
+        if (wasShowing && ModalOpen) CloseModal();
+    }
+
     Button AddButton(RectTransform parent, string label, Color c, float x0, float y0, float x1, float y1, Action a, int size = 30)
     {
         Text l;
@@ -1559,7 +1568,6 @@ public class GameUI : MonoBehaviour
             if (game.cam != null) game.cam.titleMode = false;
             play();
         });
-        showingTitle = false;
         y -= 0.105f;
         if (hasSave)
         {

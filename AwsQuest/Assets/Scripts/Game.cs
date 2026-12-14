@@ -304,6 +304,7 @@ public class Game : MonoBehaviour
 
     void BeginPlay()
     {
+        ui.ForgetTitle();
         if (!save.prologueSeen)
         {
             save.prologueSeen = true;
