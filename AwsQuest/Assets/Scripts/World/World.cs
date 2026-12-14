@@ -746,8 +746,17 @@ public static class World
 
     // ------------------------------------------------------------------ Cofres
 
+    /// <summary>¿Hay algún obstáculo (que no sea el terreno) en esa zona?</summary>
+    public static bool Blocked(Vector3 center, float radius)
+    {
+        foreach (var c in Physics.OverlapSphere(center, radius, ~0, QueryTriggerInteraction.Collide))
+            if (!(c is MeshCollider)) return true;
+        return false;
+    }
+
     static void PlaceChests()
     {
+        Physics.SyncTransforms();
         ChestSpots.Clear();
         ChestSpots.Add(Ground(Story.TutorialChest));
         var rng = new System.Random(77);
@@ -767,7 +776,7 @@ public static class World
                 var p = c + new Vector2((float)rng.NextDouble() * 16f - 8f, (float)rng.NextDouble() * 16f - 8f);
                 float h = Height(p.x, p.y);
                 if (h < 1f || Slope(p.x, p.y) > 0.5f) continue;
-                if (Physics.CheckSphere(Ground(p) + Vector3.up, 1.2f)) continue;
+                if (Blocked(Ground(p) + Vector3.up * 1.2f, 1.3f)) continue;
                 ChestSpots.Add(Ground(p));
                 break;
             }

@@ -44,6 +44,20 @@ public static class AwsQuestSetup
     [MenuItem("AWS Quest/2. Compilar APK para Android")]
     public static void BuildAndroid()
     {
+        // IL2CPP + ARM64: obligatorio para la mayoría de celulares actuales.
+        PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+        PlayerSettings.Android.forceInternetPermission = true;
+        PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.awsquest.cody");
+        PlayerSettings.productName = "AWS Quest";
+        PlayerSettings.bundleVersion = "2.0";
+        PlayerSettings.allowedAutorotateToPortrait = false;
+        PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+        PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+        PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+        PlayerSettings.allowedAutorotateToLandscapeRight = true;
+        var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icon/icon.png");
+        if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
         Build(BuildTarget.Android, "Builds/AwsQuest.apk");
     }
 

@@ -45,6 +45,9 @@ public class GameUI : MonoBehaviour
     RectTransform modalPanel;
     readonly Stack<Action> modalStackDummy = new Stack<Action>();
 
+    /// <summary>Solo para pruebas automáticas: diálogos, diagramas, confirmaciones y exámenes se resuelven al instante.</summary>
+    public static bool Autopilot;
+
     public bool DialogueActive { get { return dialogRoot != null && dialogRoot.activeSelf; } }
     public bool ModalOpen { get { return modalRoot != null && modalRoot.activeSelf; } }
     public bool JoystickActive { get { return joystick != null && joystick.Held; } }
@@ -449,7 +452,7 @@ public class GameUI : MonoBehaviour
 
     public void Dialogue(string who, Color color, string[] text, Action done, string voice = null)
     {
-        if (text == null || text.Length == 0) { if (done != null) done(); return; }
+        if (text == null || text.Length == 0 || Autopilot) { if (done != null) done(); return; }
         if (DialogueActive)
         {
             // Encadenar después del diálogo actual
@@ -617,6 +620,7 @@ public class GameUI : MonoBehaviour
 
     public void Notice(string title, string body, Action done)
     {
+        if (Autopilot) { if (done != null) done(); return; }
         var c = OpenModal(title, 1200, 640, false);
         Txt(c, body, 32, TextAnchor.MiddleCenter, Color.white, 0.03f, 0.25f, 0.97f, 0.98f);
         AddButton(c, "Continuar", Story.AwsOrange, 0.35f, 0f, 0.65f, 0.18f, () => { CloseModal(); if (done != null) done(); });
@@ -624,6 +628,7 @@ public class GameUI : MonoBehaviour
 
     public void Confirm(string title, string body, string yes, string no, Action onYes)
     {
+        if (Autopilot) { onYes(); return; }
         var c = OpenModal(title, 1200, 640, false);
         Txt(c, body, 30, TextAnchor.MiddleCenter, Color.white, 0.03f, 0.25f, 0.97f, 0.98f);
         AddButton(c, yes, Story.AwsOrange, 0.18f, 0f, 0.48f, 0.18f, () => { CloseModal(); onYes(); });
@@ -642,6 +647,7 @@ public class GameUI : MonoBehaviour
 
     public void ShowDiagram(DiagramDef d, Action done)
     {
+        if (Autopilot) { if (done != null) done(); return; }
         var c = OpenModal(d.title, 1600, 900, false);
         var area = UIFactory.Box(c, "Area", new Color(0.03f, 0.05f, 0.09f, 0.9f));
         area.rectTransform.anchorMin = area.rectTransform.anchorMax = new Vector2(0.5f, 1f);
@@ -657,6 +663,7 @@ public class GameUI : MonoBehaviour
 
     public void Quiz(string title, List<Question> questions, int needed, Action<bool, int> done)
     {
+        if (Autopilot) { done(true, questions.Count); return; }
         int index = 0, score = 0;
         Action show = null;
         show = () =>

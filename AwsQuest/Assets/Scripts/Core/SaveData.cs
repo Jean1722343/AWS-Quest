@@ -67,7 +67,7 @@ public class SaveData
         PlayerPrefs.Save();
     }
 
-    public static int XpToNext(int level) { return 80 + level * level * 25; }
+    public static int XpToNext(int level) { return 60 + level * level * 18; }
 
     public int GuildRank
     {

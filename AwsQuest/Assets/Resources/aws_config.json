@@ -1,1 +1,4 @@
-{"api": "", "ws": ""}
+{
+  "api": "https://v9jnbyz09b.execute-api.us-east-1.amazonaws.com",
+  "ws": "wss://6hs5wjj4v6.execute-api.us-east-1.amazonaws.com/prod"
+}

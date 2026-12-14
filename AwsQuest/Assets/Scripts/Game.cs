@@ -747,6 +747,7 @@ public class Game : MonoBehaviour
             VFX.Pillar(World.Ground(Story.GatePos), new Color(1f, 0.85f, 0.4f), 20f);
             CameraRig.Shake(0.6f);
             Destroy(World.GateBarrier);
+            World.GateBarrier = null;
         }
         CompleteStage();
     }
