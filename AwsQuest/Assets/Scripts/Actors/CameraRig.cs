@@ -17,6 +17,13 @@ public class CameraRig : MonoBehaviour
     Vector3 smoothTarget, lookAhead, focusShift, lastTarget;
     readonly RaycastHit[] camHits = new RaycastHit[16];
 
+    /// <summary>
+    /// El jugador acaba de pegar, saltar, rodar o lanzar un hechizo: la cámara se queda como está. No gira sola
+    /// (ni para ponerse detrás de Cody ni para buscar al jefe) hasta que pase ese tiempo sin más acciones.
+    /// </summary>
+    public void Quiet(float seconds = 2.6f) { quiet = Mathf.Max(quiet, seconds); }
+    float quiet;
+
     /// <summary>Zoom con dos dedos (o la rueda): acerca o aleja la cámara y lo recuerda.</summary>
     public void Zoom(float amount)
     {
@@ -106,6 +113,8 @@ public class CameraRig : MonoBehaviour
         if (Mathf.Abs(Input.mouseScrollDelta.y) > 0.01f) Zoom(Input.mouseScrollDelta.y);
 #endif
         autoTimer -= dt;
+        quiet -= dt;
+        bool calm = quiet > 0f;   // en plena acción (golpes, saltos, hechizos): la cámara no gira sola
 
         // Con un jefe activo, la cámara lo busca sola si lo pierdes de vista. Fuera de combate solo se coloca
         // detrás de Cody poco a poco mientras corres sin tocarla (nunca da bandazos al cambiar de dirección).
@@ -119,17 +128,19 @@ public class CameraRig : MonoBehaviour
                 float want = Quaternion.LookRotation(d).eulerAngles.y;
                 float off = Mathf.Abs(Mathf.DeltaAngle(yawGoal, want));
                 // Deprisa si el jefe está fuera de la pantalla, despacio si ya se ve
-                yawGoal = Mathf.MoveTowardsAngle(yawGoal, want, dt * Mathf.Lerp(12f, 90f, Mathf.Clamp01((off - 12f) / 50f)));
+                // En plena acción solo gira si el jefe se ha salido de la pantalla, y despacio
+                if (!calm) yawGoal = Mathf.MoveTowardsAngle(yawGoal, want, dt * Mathf.Lerp(12f, 90f, Mathf.Clamp01((off - 12f) / 50f)));
+                else if (off > 48f) yawGoal = Mathf.MoveTowardsAngle(yawGoal, want, dt * 35f);
             }
         }
-        else if (focus == null && autoTimer <= 0f && FollowMode && pl != null && pl.moveInput.sqrMagnitude > 0.3f)
+        else if (focus == null && autoTimer <= 0f && !calm && FollowMode && pl != null && pl.moveInput.sqrMagnitude > 0.3f)
         {
             // Seguimiento suave: entra poco a poco y es más lento cuanto más alineada está ya la cámara
             float diff = Mathf.DeltaAngle(yawGoal, target.eulerAngles.y);
-            float ramp = Mathf.Clamp01(-autoTimer / 0.8f);
+            float ramp = Mathf.Clamp01(Mathf.Min(-autoTimer, -quiet) / 0.8f);
             if (Mathf.Abs(diff) < 120f) yawGoal += Mathf.Sign(diff) * Mathf.Min(Mathf.Abs(diff), 50f) / 50f * 32f * ramp * dt;
             // Si dejaste la cámara muy picada o muy rasante, vuelve despacio a una vista cómoda
-            if (autoTimer < -2.5f) pitchGoal = Mathf.Lerp(pitchGoal, Mathf.Clamp(pitchGoal, 16f, 32f), 1f - Mathf.Exp(-dt * 0.8f));
+            if (autoTimer < -2.5f && quiet < -2.5f) pitchGoal = Mathf.Lerp(pitchGoal, Mathf.Clamp(pitchGoal, 16f, 32f), 1f - Mathf.Exp(-dt * 0.8f));
         }
         float k = 1f - Mathf.Exp(-dt * 18f);
         yaw = Mathf.LerpAngle(yaw, yawGoal, k);
@@ -142,8 +153,10 @@ public class CameraRig : MonoBehaviour
         float wantY = tp.y;
         if (pl != null && !pl.Grounded)
         {
-            wantY = Mathf.Lerp(pl.GroundY, tp.y, 0.45f);
-            wantY = Mathf.Clamp(wantY, tp.y - 2.2f, tp.y + 2.2f);   // en caídas largas, no perder de vista a Cody
+            // Un salto normal no mueve la cámara: se queda a la altura desde la que saltó. Solo acompaña a Cody
+            // si sube mucho (más de 3,2 m) o cae por un desnivel (más de 1,5 m), para no perderlo de vista.
+            float off = tp.y - pl.GroundY;
+            wantY = pl.GroundY + (off > 3.2f ? off - 3.2f : off < -1.5f ? off + 1.5f : 0f);
         }
         float sx = 1f - Mathf.Exp(-dt * 10f), sy = 1f - Mathf.Exp(-dt * 9f);
         if ((smoothTarget - tp).sqrMagnitude > 900f) { smoothTarget = lastTarget = tp; lookAhead = Vector3.zero; }   // teletransportes (casas, torres)
@@ -153,8 +166,8 @@ public class CameraRig : MonoBehaviour
         Vector3 vel = (tp - lastTarget) / Mathf.Max(dt, 0.0001f);
         lastTarget = tp;
         vel.y = 0f;
-        Vector3 ahead = focus == null && vel.sqrMagnitude < 900f ? Vector3.ClampMagnitude(vel * 0.16f, 1.2f) : Vector3.zero;
-        lookAhead = Vector3.Lerp(lookAhead, ahead, 1f - Mathf.Exp(-dt * 2.2f));
+        // (Sin adelanto de la mirada: desplazaba el encuadre con cada golpe, salto o frenazo)
+        lookAhead = Vector3.Lerp(lookAhead, Vector3.zero, 1f - Mathf.Exp(-dt * 4f));
 
         // Combate contra un jefe: el encuadre se desplaza hacia él y la cámara se aleja según lo lejos que esté,
         // para que Cody y el jefe quepan siempre en pantalla
@@ -213,8 +226,8 @@ public class CameraRig : MonoBehaviour
         if (!diving && World.Height(pos.x, pos.z) < World.WaterLevel && pos.y < World.WaterLevel + 0.8f) pos.y = World.WaterLevel + 0.8f;
 
         // Sensación de velocidad al esprintar y un poco más de campo contra los jefes
-        float wantFov = pl != null && pl.sprinting && vel.sqrMagnitude > 16f ? 61f : focus != null ? 58f : 55f;
-        fov = Mathf.Lerp(fov, wantFov, 1f - Mathf.Exp(-dt * 4f));
+        float wantFov = focus != null ? 58f : 55f;
+        fov = Mathf.Lerp(fov, wantFov, 1f - Mathf.Exp(-dt * 1.5f));
         if (Cam != null) Cam.fieldOfView = fov;
 
         if (shake > 0f)

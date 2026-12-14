@@ -97,12 +97,12 @@ public class Player : MonoBehaviour
     /// <summary>Despliegue Multi-Región: todas las regiones a la vez golpean alrededor de Cody.</summary>
     public void Ultimate()
     {
+        if (Game.I != null && Game.I.cam != null) Game.I.cam.Quiet();   // la cámara no gira sola durante las acciones
         if (!Alive || !UltimateReady || Game.I.Paused) return;
         ultCharge = 0f;
         invuln = 1.6f;
         rig.PlayEmote(4);
         Game.I.HitStop(0.12f);
-        CameraRig.Shake(0.9f);
         AudioFx.Play("combo", 1f);
         AudioFx.Play("slam", 1f);
         Color[] colors = { Story.S3Color, Story.EC2Color, Story.LambdaColor, Story.DynamoColor, Story.CloudFrontColor, Story.IAMColor };
@@ -350,7 +350,6 @@ public class Player : MonoBehaviour
         seq = "";
         SpecialCombos++;
         AudioFx.Play("slam", 0.7f);
-        CameraRig.Shake(0.35f);
         Game.I.HitStop(0.09f);
         ChargeUltimate(10f);
         VFX.Number(transform.position + Vector3.up * 3.4f, name, new Color(1f, 0.85f, 0.3f), 0.16f);
@@ -366,6 +365,7 @@ public class Player : MonoBehaviour
     /// <summary>Patada: en el suelo se encadena con los golpes; en el aire es una patada voladora.</summary>
     public void Kick()
     {
+        if (Game.I != null && Game.I.cam != null) Game.I.cam.Quiet();   // la cámara no gira sola durante las acciones
         if (!Alive || attackLock > 0f || dodgeTime > 0f || flyKick > 0f || Game.I.Paused) return;
         Kicks++;
         FaceTarget(8f);
@@ -381,7 +381,7 @@ public class Player : MonoBehaviour
             AudioFx.Play("dodge", 0.8f);
             bool hit = MeleeHit(5.5f, dmg * 2.6f, 0.3f, 10f);
             VFX.Slash(transform.position + Vector3.up * 0.8f + transform.forward, transform.rotation * Quaternion.Euler(0, 0, 90), 3.5f, Story.AwsOrange);
-            if (hit) { CameraRig.Shake(0.3f); Game.I.HitStop(0.07f); ChargeUltimate(6f); }
+            if (hit) { Game.I.HitStop(0.07f); ChargeUltimate(6f); }
             VFX.Number(transform.position + Vector3.up * 3f, "¡Patada voladora!", new Color(1f, 0.8f, 0.3f), 0.13f);
             return;
         }
@@ -391,12 +391,13 @@ public class Player : MonoBehaviour
         AudioFx.Play("swing", 0.8f);
         bool any = MeleeHit(3.1f, dmg * 1.3f, 0.2f, 5f);
         VFX.Slash(transform.position + Vector3.up * 0.6f + transform.forward * 0.5f, transform.rotation * Quaternion.Euler(0, 0, 70), 2.8f, Story.Class(S.playerClass).color + new Color(0.3f, 0.3f, 0.3f));
-        if (any) { ChargeUltimate(4f); CameraRig.Shake(0.15f); Game.I.HitStop(0.045f); }
+        if (any) { ChargeUltimate(4f); Game.I.HitStop(0.045f); }
         Remember('P');
     }
 
     public void Attack()
     {
+        if (Game.I != null && Game.I.cam != null) Game.I.cam.Quiet();   // la cámara no gira sola durante las acciones
         if (!Alive || attackLock > 0f || dodgeTime > 0f || Game.I.Paused) return;
         var wpn = Weapons.Get(S.weapon);
         comboStep = comboWindow > 0f ? (comboStep + 1) % 3 : 0;
@@ -439,7 +440,6 @@ public class Player : MonoBehaviour
         if (any)
         {
             ChargeUltimate(comboStep == 2 ? 6f : 3.5f);
-            CameraRig.Shake(comboStep == 2 ? 0.25f : 0.12f);
             Game.I.HitStop(comboStep == 2 ? 0.07f : 0.04f);
         }
         if (comboStep == 2) VFX.Ring(transform.position, new Color(1f, 0.9f, 0.6f, 0.8f), 3.4f, 0.3f);
@@ -457,6 +457,7 @@ public class Player : MonoBehaviour
 
     public void Dodge()
     {
+        if (Game.I != null && Game.I.cam != null) Game.I.cam.Quiet();   // la cámara no gira sola durante las acciones
         if (!Alive || dodgeTime > 0f || Game.I.Paused) return;
         Vector2 input = moveInput;
         var cam = CameraRig.Cam;
@@ -476,6 +477,7 @@ public class Player : MonoBehaviour
     /// <summary>Salto (A en el mando, Espacio en el teclado o el botón de salto).</summary>
     public void Jump()
     {
+        if (Game.I != null && Game.I.cam != null) Game.I.cam.Quiet();   // la cámara no gira sola durante las acciones
         if (!Alive || Game.I.Paused || dodgeTime > 0f) return;
         if (swimming)
         {
@@ -503,6 +505,7 @@ public class Player : MonoBehaviour
 
     public void UsePotion()
     {
+        if (Game.I != null && Game.I.cam != null) Game.I.cam.Quiet();   // la cámara no gira sola durante las acciones
         if (!Alive || S.potions <= 0 || hp >= MaxHp) return;
         S.potions--;
         PotionsUsed++;
@@ -529,6 +532,7 @@ public class Player : MonoBehaviour
 
     public void Cast(int spell)
     {
+        if (Game.I != null && Game.I.cam != null) Game.I.cam.Quiet();   // la cámara no gira sola durante las acciones
         if (!Alive || Game.I.Paused || !SpellUnlocked(spell) || cooldowns[spell] > 0f || dodgeTime > 0f) return;
         var def = Story.Spells[spell];
         if (spell == 0 && S.ammo <= 0)
@@ -632,7 +636,6 @@ public class Player : MonoBehaviour
             }
             current = next;
         }
-        CameraRig.Shake(0.15f);
     }
 
     void CastEC2(float power, ComboDef combo)
@@ -655,7 +658,6 @@ public class Player : MonoBehaviour
                     u.Hit(dmg, center, 8f, mult > 1f);
             VFX.Burst(center + Vector3.up, Story.EC2Color, 40, 12f, 0.8f, 0.7f, 0.5f);
             VFX.Ring(center, new Color(1f, 0.6f, 0.2f, 0.9f), 7f, 0.5f);
-            CameraRig.Shake(0.45f);
             Game.I.HitStop(0.06f);
             AudioFx.Play("slam", 1f);
             if (mult > 1f)
@@ -787,7 +789,7 @@ public class Player : MonoBehaviour
     {
         if (invuln > 0f) return false;
         rig.PlayHurt();
-        CameraRig.Shake(0.2f);
+        CameraRig.Shake(0.1f);
         if (hurtSound <= 0f) { AudioFx.Play("hurt", 0.7f); hurtSound = 0.2f; }
         VFX.Burst(transform.position + Vector3.up * 1.2f, new Color(1f, 0.6f, 0.4f), 8, 5f, 0.35f, 0.35f);
         Vector3 push = transform.position - from;
@@ -814,7 +816,7 @@ public class Player : MonoBehaviour
         invuln = 0.35f;
         rig.PlayHurt();
         VFX.Number(transform.position + Vector3.up * 2.6f, "-" + amount, new Color(1f, 0.35f, 0.3f), 0.12f);
-        CameraRig.Shake(0.2f);
+        CameraRig.Shake(0.1f);
         Game.I.OnPlayerHurt();
         if (hurtSound <= 0f) { AudioFx.Play("hurt", 0.7f); hurtSound = 0.2f; }
         Vector3 push = transform.position - from;

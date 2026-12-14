@@ -419,6 +419,7 @@ public class GameUI : MonoBehaviour
     GameObject ActionButton(string icon, Color c, Vector2 anchor, Vector2 pos, float size, Action onPress)
     {
         var img = Circle(controls.transform, icon, new Color(0.04f, 0.06f, 0.1f, 0.5f), anchor, pos, size);
+        img.raycastPadding = new Vector4(-16f, -16f, -16f, -16f);
         var b = img.gameObject.AddComponent<PressButton>();
         b.onPress = onPress;
         var ring = Circle(img.transform, "Ring", new Color(c.r, c.g, c.b, 0.95f), new Vector2(0.5f, 0.5f), Vector2.zero, size);

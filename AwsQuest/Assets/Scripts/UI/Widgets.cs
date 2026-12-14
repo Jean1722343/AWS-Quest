@@ -38,14 +38,33 @@ public class CameraDrag : MonoBehaviour, IDragHandler, IPointerDownHandler, IPoi
 {
     readonly System.Collections.Generic.Dictionary<int, Vector2> fingers = new System.Collections.Generic.Dictionary<int, Vector2>();
 
-    public void OnPointerDown(PointerEventData e) { fingers[e.pointerId] = e.position; }
-    public void OnPointerUp(PointerEventData e) { fingers.Remove(e.pointerId); }
-    void OnDisable() { fingers.Clear(); }
+    readonly System.Collections.Generic.Dictionary<int, Vector2> origin = new System.Collections.Generic.Dictionary<int, Vector2>();
+    readonly System.Collections.Generic.HashSet<int> moving = new System.Collections.Generic.HashSet<int>();
+
+    public void OnPointerDown(PointerEventData e) { fingers[e.pointerId] = e.position; origin[e.pointerId] = e.position; moving.Remove(e.pointerId); }
+    public void OnPointerUp(PointerEventData e) { fingers.Remove(e.pointerId); origin.Remove(e.pointerId); moving.Remove(e.pointerId); }
+    void OnDisable() { fingers.Clear(); origin.Clear(); moving.Clear(); }
+
+    /// <summary>
+    /// Un toque que apenas se mueve no es un giro de cámara: es un botón que no se acertó del todo o un dedo
+    /// apoyado. Hasta que el dedo no recorre unos 3 mm, la cámara no se entera.
+    /// </summary>
+    bool Deliberate(PointerEventData e)
+    {
+        if (moving.Contains(e.pointerId)) return true;
+        Vector2 from;
+        if (!origin.TryGetValue(e.pointerId, out from)) from = e.pressPosition;
+        float dpi = Screen.dpi > 50f ? Screen.dpi : 160f;
+        if ((e.position - from).magnitude < Mathf.Max(14f, dpi * 0.11f)) return false;
+        moving.Add(e.pointerId);
+        return true;
+    }
 
     public void OnDrag(PointerEventData e)
     {
         if (Game.I == null || Game.I.cam == null) return;
         float scale = 1080f / Mathf.Max(1, Screen.height);
+        if (!Deliberate(e)) { fingers[e.pointerId] = e.position; return; }
         if (fingers.Count >= 2 && fingers.ContainsKey(e.pointerId))
         {
             // Pellizco: cuánto cambia la separación entre los dos dedos
