@@ -57,7 +57,10 @@ public class Game : MonoBehaviour
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
         Screen.orientation = ScreenOrientation.LandscapeLeft;
         QualitySettings.shadowDistance = 55f;
-        QualitySettings.shadows = PlayerPrefs.GetInt("shadows", 1) == 1 ? ShadowQuality.HardOnly : ShadowQuality.Disable;
+        // Calidad automática: en celulares modestos, sin sombras por defecto.
+        bool lowEnd = SystemInfo.systemMemorySize > 0 && SystemInfo.systemMemorySize < 3500;
+        QualitySettings.shadows = PlayerPrefs.GetInt("shadows", lowEnd ? 0 : 1) == 1 ? ShadowQuality.HardOnly : ShadowQuality.Disable;
+        if (lowEnd) QualitySettings.shadowDistance = 35f;
         Unit.All.Clear();
         Interactable.All.Clear();
 
@@ -165,7 +168,7 @@ public class Game : MonoBehaviour
             ui.Dialogue("Nubaria", new Color(0.4f, 0.5f, 0.85f), Story.Prologue, () =>
             {
                 StartStage();
-                Toast("Usa el joystick para moverte. Arrastra a la derecha para girar la cámara.");
+                ui.Hint(0, "Moverse", "Usa el joystick de la izquierda para caminar y arrastra el dedo en la mitad derecha para girar la cámara. Sigue la flecha dorada de la misión y el punto dorado del minimapa.");
             }, "prologo");
         }
         else if (save.mainStage == 0) StartStage();
@@ -369,9 +372,30 @@ public class Game : MonoBehaviour
 
         UpdateDungeon();
         if (Net.I != null) Net.I.SendState();
+        TutorialTriggers(pp);
     }
 
     public void HitStop(float t) { hitStop = Mathf.Max(hitStop, t); }
+
+    void TutorialTriggers(Vector3 pp)
+    {
+        if (ui.CurrentInteract is Chest)
+            ui.Hint(1, "Cofres", "Toca el botón naranja «Abrir cofre». Los cofres dan créditos AWS, Objetos S3 (munición) y Snapshots EBS para curarte.");
+        if (Unit.Nearest(pp, 14f) != null)
+            ui.Hint(2, "Combate", "Toca «Atacar» varias veces: el tercer golpe es un giro de cola. «Rodar» te hace invulnerable un instante: úsalo cuando un enemigo brille antes de atacar.");
+        if ((save.spells & 1) != 0 && save.mainStage >= 2)
+            ui.Hint(3, "Lanzador de Objetos (S3)", "El botón verde S3 dispara Objetos S3 al enemigo más cercano. Cada disparo gasta munición: el número de abajo.");
+        if (save.Count(save.spells) >= 2)
+            ui.Hint(4, "Hechizos de servicios", "Cada servicio aprendido es un hechizo que gasta Capacidad (barra azul). Prueba a lanzar S3 y justo después λ: ¡es un combo con su propio diagrama de arquitectura!");
+        if (player.Alive && player.hp < player.MaxHp * 0.35f && save.potions > 0)
+            ui.Hint(6, "¡Poca vida!", "Toca el botón verde EBS para restaurar un Snapshot EBS y recuperar vida. Fuera de combate la vida también se regenera poco a poco.");
+        if (save.towers != 0)
+            ui.Hint(7, "Torres Route 53", "Las torres que activas te permiten viajar rápido: acércate a una y toca «Torre Route 53: viajar». Si caes, reapareces en la más cercana.");
+        if (save.quizzesPassed >= 1)
+            ui.Hint(8, "Códex y mapa", "En Menú > Códex puedes repasar los diagramas de cada servicio y combinación. En Menú > Mapa ves todo el reino, las torres y los jefes.");
+        if (save.mainStage >= 5)
+            ui.Hint(9, "Gremios y mazmorras", "En la Villa Bucket, la Maestra Certa te une a un gremio con contratos y rangos de certificación. Busca también los portales de mazmorra en el mapa.");
+    }
 
     public void Toast(string msg) { if (ui != null) ui.Toast(msg); }
 
@@ -754,6 +778,7 @@ public class Game : MonoBehaviour
         cam.focus = b.transform;
         ui.ShowBoss(b);
         AudioFx.Music(b.def.id == "lord" ? "final" : "boss");
+        ui.Hint(5, "Jefes", "Los círculos rojos del suelo marcan dónde caerá el próximo ataque: sal de ellos o rueda en el último momento. Las ondas expansivas se esquivan rodando.");
         ui.BigText(b.def.name, b.def.title);
         AudioFx.Play("roar");
         ui.Dialogue(b.def.name, b.def.color + new Color(0.3f, 0.2f, 0.3f), b.def.intro, null, "jefe_" + b.def.id);

@@ -11,7 +11,9 @@ public class GameUI : MonoBehaviour
     GameObject hudRoot, controls;
 
     // HUD
-    Text padHint;
+    Text padHint, hintTitle, hintText;
+    GameObject hintPanel;
+    float hintUntil;
     Text nameText, hpText, capText, creditsText, questTitle, questDesc, questDist, ammoText, potionText, dungeonText;
     RectTransform hpFill, capFill, xpFill, compass;
     Joystick joystick;
@@ -151,6 +153,19 @@ public class GameUI : MonoBehaviour
         var emotes = UIFactory.Btn(hudRoot.transform, "Emotes", 28, new Color(0.18f, 0.22f, 0.35f, 0.9f), ToggleEmotes, out l);
         UIFactory.Place(emotes.image.rectTransform, new Vector2(1, 1), new Vector2(-194, -104), new Vector2(160, 64));
         BuildEmotePanel();
+        MapUI.Mini.Build(hudRoot.transform, new Vector2(1, 1), new Vector2(-34, -184), 230);
+
+        // Panel de consejos del tutorial
+        var hint = UIFactory.Box(hudRoot.transform, "Consejo", new Color(0.06f, 0.08f, 0.14f, 0.92f));
+        UIFactory.Place(hint.rectTransform, new Vector2(0, 0.5f), new Vector2(24, 40), new Vector2(620, 190));
+        hint.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.6f, 0f, 0.9f);
+        hintTitle = Txt(hint.transform, "", 30, TextAnchor.MiddleLeft, Gold, 0.04f, 0.72f, 0.96f, 0.97f, true);
+        hintText = Txt(hint.transform, "", 25, TextAnchor.UpperLeft, Color.white, 0.04f, 0.05f, 0.96f, 0.72f);
+        var close = hint.gameObject.AddComponent<Button>();
+        close.transition = Selectable.Transition.None;
+        close.onClick.AddListener(() => hintPanel.SetActive(false));
+        hintPanel = hint.gameObject;
+        hintPanel.SetActive(false);
 
         // Controles
         controls = UIFactory.Rect(hudRoot.transform, "Controls").gameObject;
@@ -337,6 +352,7 @@ public class GameUI : MonoBehaviour
         if (hurtAlpha < lowHp) hurtVignette.color = new Color(0.9f, 0.05f, 0.05f, lowHp);
 
         if (DialogueActive) UpdateDialogue();
+        if (hintPanel.activeSelf && Time.unscaledTime > hintUntil) hintPanel.SetActive(false);
         controls.SetActive(!game.Paused && !game.PadActive);
         padHint.gameObject.SetActive(game.PadActive && !game.Paused);
         SelectForGamepad();
@@ -367,6 +383,18 @@ public class GameUI : MonoBehaviour
     }
 
     public void HurtFlash() { hurtAlpha = 0.55f; }
+
+    /// <summary>Consejo del tutorial (solo se muestra una vez por partida).</summary>
+    public void Hint(int id, string title, string text)
+    {
+        if (Autopilot || (game.save.tutorial & (1 << id)) != 0) return;
+        game.save.tutorial |= 1 << id;
+        hintTitle.text = "Tutorial · " + title;
+        hintText.text = text;
+        hintPanel.SetActive(true);
+        hintUntil = Time.unscaledTime + 9f;
+        AudioFx.Play("idea", 0.4f);
+    }
 
     public void ShowBoss(Boss b) { trackedBoss = b; bossPanel.SetActive(true); }
     public void HideBoss() { trackedBoss = null; bossPanel.SetActive(false); }
@@ -800,7 +828,7 @@ public class GameUI : MonoBehaviour
 
     // ------------------------------------------------------------------ Menú principal
 
-    static readonly string[] Tabs = { "Misiones", "Equipo", "Hechizos", "Códex", "Ranking", "Ajustes" };
+    static readonly string[] Tabs = { "Misiones", "Mapa", "Equipo", "Hechizos", "Códex", "Ranking", "Ajustes" };
 
     public void OpenMenu(int tab)
     {
@@ -816,10 +844,11 @@ public class GameUI : MonoBehaviour
         switch (tab)
         {
             case 0: QuestsTab(body); break;
-            case 1: GearTab(body); break;
-            case 2: SpellsTab(body); break;
-            case 3: CodexTab(body); break;
-            case 4: LeaderboardUI.Build(body, this); break;
+            case 1: MapUI.BuildFull(body); break;
+            case 2: GearTab(body); break;
+            case 3: SpellsTab(body); break;
+            case 4: CodexTab(body); break;
+            case 5: LeaderboardUI.Build(body, this); break;
             default: SettingsTab(body); break;
         }
     }
@@ -914,20 +943,20 @@ public class GameUI : MonoBehaviour
             var d = entries[i];
             var r = Row(rows, i, 110, new Color(1, 1, 1, 0.06f));
             Txt(r, labels[i], 30, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.1f, 0.7f, 0.9f, true);
-            AddButton(r, "Ver diagrama", new Color(0.25f, 0.45f, 0.85f), 0.72f, 0.12f, 0.98f, 0.88f, () => ShowDiagram(d, () => OpenMenu(3)));
+            AddButton(r, "Ver diagrama", new Color(0.25f, 0.45f, 0.85f), 0.72f, 0.12f, 0.98f, 0.88f, () => ShowDiagram(d, () => OpenMenu(4)));
         }
     }
 
     void SettingsTab(RectTransform body)
     {
-        AddButton(body, "Sonido: " + (AudioFx.SoundOn ? "Sí" : "No"), new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.82f, 0.32f, 0.98f, () => { AudioFx.SoundOn = !AudioFx.SoundOn; AudioFx.RefreshSettings(); OpenMenu(5); });
-        AddButton(body, "Música: " + (AudioFx.MusicOn ? "Sí" : "No"), new Color(0.25f, 0.3f, 0.5f), 0.35f, 0.82f, 0.65f, 0.98f, () => { AudioFx.MusicOn = !AudioFx.MusicOn; AudioFx.RefreshSettings(); OpenMenu(5); });
+        AddButton(body, "Sonido: " + (AudioFx.SoundOn ? "Sí" : "No"), new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.82f, 0.32f, 0.98f, () => { AudioFx.SoundOn = !AudioFx.SoundOn; AudioFx.RefreshSettings(); OpenMenu(6); });
+        AddButton(body, "Música: " + (AudioFx.MusicOn ? "Sí" : "No"), new Color(0.25f, 0.3f, 0.5f), 0.35f, 0.82f, 0.65f, 0.98f, () => { AudioFx.MusicOn = !AudioFx.MusicOn; AudioFx.RefreshSettings(); OpenMenu(6); });
         bool shadows = QualitySettings.shadows != ShadowQuality.Disable;
         AddButton(body, "Sombras: " + (shadows ? "Sí" : "No"), new Color(0.25f, 0.3f, 0.5f), 0.68f, 0.82f, 0.98f, 0.98f, () =>
         {
             QualitySettings.shadows = shadows ? ShadowQuality.Disable : ShadowQuality.HardOnly;
             PlayerPrefs.SetInt("shadows", shadows ? 0 : 1);
-            OpenMenu(5);
+            OpenMenu(6);
         });
         string help = "Controles táctiles: joystick a la izquierda; arrastra en la mitad derecha para girar la cámara.\n" +
                       "Atacar (combo de 3 golpes) · Rodar (invulnerable) · S3 dispara Objetos S3 · λ EC2 DDB CF IAM son hechizos.\n" +
@@ -958,7 +987,7 @@ public class GameUI : MonoBehaviour
         if (hasSave)
             AddButton(panel.rectTransform, "Nueva partida", new Color(0.25f, 0.3f, 0.5f), 0.36f, 0.2f, 0.495f, 0.3f, () =>
                 Confirm("¿Nueva partida?", "Se borrará tu progreso actual en este dispositivo.", "Sí, empezar de cero", "Cancelar", newGame), 32);
-        AddButton(panel.rectTransform, "Ranking", new Color(0.25f, 0.3f, 0.5f), hasSave ? 0.505f : 0.36f, 0.2f, 0.64f, 0.3f, () => OpenMenu(4), 32);
+        AddButton(panel.rectTransform, "Ranking", new Color(0.25f, 0.3f, 0.5f), hasSave ? 0.505f : 0.36f, 0.2f, 0.64f, 0.3f, () => OpenMenu(5), 32);
         Txt(panel.transform, "Proyecto para el hackathon de Código Facilito  ·  Música, efectos y mundo generados por código", 24, TextAnchor.MiddleCenter,
             new Color(1, 1, 1, 0.7f), 0.05f, 0.02f, 0.95f, 0.07f).gameObject.AddComponent<Shadow>();
         AudioFx.Music("explore");

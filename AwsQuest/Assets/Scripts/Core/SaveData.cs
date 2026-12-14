@@ -33,6 +33,7 @@ public class SaveData
     public bool hasPos;
     public bool prologueSeen;
     public bool epilogueSeen;
+    public int tutorial;          // máscara de consejos del tutorial ya mostrados
 
     const string Key = "awsquest_save_v2";
 

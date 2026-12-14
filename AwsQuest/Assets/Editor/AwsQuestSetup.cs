@@ -44,6 +44,7 @@ public static class AwsQuestSetup
     [MenuItem("AWS Quest/2. Compilar APK para Android")]
     public static void BuildAndroid()
     {
+        UseInstalledJdk();
         // IL2CPP + ARM64: obligatorio para la mayoría de celulares actuales.
         PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
@@ -61,6 +62,28 @@ public static class AwsQuestSetup
         Build(BuildTarget.Android, "Builds/AwsQuest.apk");
     }
 
+    /// <summary>
+    /// Si el módulo OpenJDK de Unity no está instalado, usa un JDK del sistema (17 o superior).
+    /// </summary>
+    static void UseInstalledJdk()
+    {
+        string bundled = System.IO.Path.Combine(EditorApplication.applicationContentsPath, "PlaybackEngines/AndroidPlayer/OpenJDK");
+        if (System.IO.Directory.Exists(bundled)) return;
+        string jdk = System.Environment.GetEnvironmentVariable("JAVA_HOME");
+        if (string.IsNullOrEmpty(jdk) || !System.IO.Directory.Exists(jdk))
+            foreach (var root in new[] { @"C:\Program Files\Eclipse Adoptium", @"C:\Program Files\Java", @"C:\Program Files\Microsoft" })
+                if (System.IO.Directory.Exists(root))
+                    foreach (var d in System.IO.Directory.GetDirectories(root, "jdk-*"))
+                        if (d.Contains("jdk-17") || d.Contains("jdk-21")) jdk = d;
+        if (string.IsNullOrEmpty(jdk)) return;
+        var type = System.Type.GetType("UnityEditor.Android.AndroidExternalToolsSettings, UnityEditor.Android.Extensions");
+        var prop = type != null ? type.GetProperty("jdkRootPath") : null;
+        if (prop != null) prop.SetValue(null, jdk);
+        EditorPrefs.SetString("JdkPath", jdk);
+        EditorPrefs.SetBool("JdkUseEmbedded", false);
+        Debug.Log("AWS Quest: usando el JDK " + jdk);
+    }
+
     /// <summary>Versión web: backend/deploy.py la sube a S3 y la sirve con CloudFront.</summary>
     [MenuItem("AWS Quest/3. Compilar versión web (WebGL)")]
     public static void BuildWebGL()
@@ -68,6 +91,7 @@ public static class AwsQuestSetup
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
         PlayerSettings.WebGL.decompressionFallback = false;
         PlayerSettings.WebGL.nameFilesAsHashes = true;
+        PlayerSettings.WebGL.template = "PROJECT:AwsQuest";
         Build(BuildTarget.WebGL, "Builds/WebGL");
     }
 

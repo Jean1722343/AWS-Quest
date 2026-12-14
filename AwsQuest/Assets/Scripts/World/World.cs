@@ -10,6 +10,7 @@ public static class World
     public const float WaterLevel = 0f;
 
     static float[] heights;
+    static Color[] mapColors;
 
     public static Transform Root, StaticRoot, FoliageRoot;
     public static readonly List<Vector3> ChestSpots = new List<Vector3>();
@@ -75,6 +76,25 @@ public static class World
         float h01 = heights[i + (j + 1) * N], h11 = heights[i + 1 + (j + 1) * N];
         if (fz >= fx) return h00 + (h11 - h01) * fx + (h01 - h00) * fz;
         return h00 + (h10 - h00) * fx + (h11 - h10) * fz;
+    }
+
+    /// <summary>Mapa del reino (para el minimapa) a partir de los colores del terreno.</summary>
+    public static Texture2D BuildMapTexture()
+    {
+        var tex = new Texture2D(N, N, TextureFormat.RGB24, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        var px = new Color[N * N];
+        Color water = new Color(0.25f, 0.55f, 0.85f);
+        for (int k = 0; k < px.Length; k++)
+        {
+            Color c = mapColors != null ? mapColors[k] : Color.gray;
+            if (heights[k] < WaterLevel - 0.3f) c = Color.Lerp(water, new Color(0.1f, 0.3f, 0.6f), Mathf.Clamp01(-heights[k] / 7f));
+            float shade = 0.85f + Mathf.Clamp01(heights[k] / 40f) * 0.3f;
+            px[k] = new Color(c.r * shade, c.g * shade, c.b * shade);
+        }
+        tex.SetPixels(px);
+        tex.Apply();
+        return tex;
     }
 
     public static Vector3 Ground(Vector2 p) { return new Vector3(p.x, Height(p.x, p.y), p.y); }
@@ -248,6 +268,7 @@ public static class World
             colors[k] = c;
         }
         mesh.colors = colors;
+        mapColors = colors;
         mesh.RecalculateBounds();
 
         var go = new GameObject("Terrain");
