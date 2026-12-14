@@ -233,9 +233,61 @@ public class Game : MonoBehaviour
         if (saveTimer > 12f) { saveTimer = 0f; SaveNow(); }
     }
 
+    /// <summary>Último momento en que se usó un mando (para ocultar los controles táctiles).</summary>
+    public float PadTime = -100f;
+    public bool PadActive { get { return Time.unscaledTime - PadTime < 15f; } }
+
+    /// <summary>Mandos de Xbox y PlayStation (y cualquier mando compatible) con el Input System.</summary>
+    Vector2 ReadGamepad()
+    {
+#if ENABLE_INPUT_SYSTEM
+        var gp = UnityEngine.InputSystem.Gamepad.current;
+        if (gp == null) return Vector2.zero;
+        Vector2 move = gp.leftStick.ReadValue();
+        Vector2 look = gp.rightStick.ReadValue();
+        bool any = move.sqrMagnitude > 0.04f || look.sqrMagnitude > 0.04f;
+        if (look.sqrMagnitude > 0.02f && !Paused) cam.dragInput += new Vector2(look.x * 170f, look.y * 110f) * Time.unscaledDeltaTime;
+
+        if (gp.startButton.wasPressedThisFrame)
+        {
+            any = true;
+            if (ui.ModalOpen && !titleOpen) ui.CloseModal();
+            else if (!Paused) ui.OpenMenu(0);
+        }
+        if (ui.DialogueActive)
+        {
+            if (gp.buttonSouth.wasPressedThisFrame) { ui.AdvanceDialogue(); any = true; }
+        }
+        else if (!Paused)
+        {
+            if (gp.buttonSouth.wasPressedThisFrame) { player.Attack(); any = true; }
+            if (gp.buttonEast.wasPressedThisFrame) { player.Dodge(); any = true; }
+            if (gp.buttonWest.wasPressedThisFrame) { player.Cast(0); any = true; }
+            if (gp.buttonNorth.wasPressedThisFrame && ui.CurrentInteract != null) { ui.CurrentInteract.Use(); any = true; }
+            if (gp.rightShoulder.wasPressedThisFrame) { player.Cast(1); any = true; }
+            if (gp.rightTrigger.wasPressedThisFrame) { player.Cast(2); any = true; }
+            if (gp.leftShoulder.wasPressedThisFrame) { player.Cast(3); any = true; }
+            if (gp.leftTrigger.wasPressedThisFrame) { player.Cast(4); any = true; }
+            if (gp.dpad.up.wasPressedThisFrame) { player.Cast(5); any = true; }
+            if (gp.dpad.down.wasPressedThisFrame) { player.UsePotion(); any = true; }
+            if (gp.dpad.left.wasPressedThisFrame) { player.Emote(0); any = true; }
+            if (gp.dpad.right.wasPressedThisFrame) { player.Emote(2); any = true; }
+            if (gp.selectButton.wasPressedThisFrame) { ui.ToggleEmotes(); any = true; }
+        }
+        if (any)
+        {
+            if (!PadActive) Toast("Mando conectado: A atacar · B rodar · X disparar S3 · Y interactuar · Start menú");
+            PadTime = Time.unscaledTime;
+        }
+        return move;
+#else
+        return Vector2.zero;
+#endif
+    }
+
     void ReadKeyboard()
     {
-        Vector2 move = ui.JoystickValue;
+        Vector2 move = ui.JoystickValue + ReadGamepad();
 #if ENABLE_LEGACY_INPUT_MANAGER
         move += new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
 #endif

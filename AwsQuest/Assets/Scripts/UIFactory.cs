@@ -64,7 +64,7 @@ public static class UIFactory
         if (EventSystem.current != null) return;
         var es = new GameObject("EventSystem");
         es.AddComponent<EventSystem>();
-#if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
+#if ENABLE_INPUT_SYSTEM
         var module = es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
         module.AssignDefaultActions();
 #else
@@ -143,6 +143,10 @@ public static class UIFactory
         var img = Box(parent, "Button", bg);
         var btn = img.gameObject.AddComponent<Button>();
         btn.targetGraphic = img;
+        var colors = btn.colors;
+        colors.selectedColor = new Color(1f, 0.95f, 0.6f);
+        colors.highlightedColor = new Color(1f, 0.95f, 0.75f);
+        btn.colors = colors;
         btn.onClick.AddListener(AudioFx.Click);
         btn.onClick.AddListener(onClick);
         text = Label(img.transform, label, size, TextAnchor.MiddleCenter, Color.white, 14f);

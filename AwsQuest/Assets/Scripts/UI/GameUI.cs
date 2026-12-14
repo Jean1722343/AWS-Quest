@@ -11,6 +11,7 @@ public class GameUI : MonoBehaviour
     GameObject hudRoot, controls;
 
     // HUD
+    Text padHint;
     Text nameText, hpText, capText, creditsText, questTitle, questDesc, questDist, ammoText, potionText, dungeonText;
     RectTransform hpFill, capFill, xpFill, compass;
     Joystick joystick;
@@ -195,6 +196,11 @@ public class GameUI : MonoBehaviour
         UIFactory.Place(interactBtn.image.rectTransform, new Vector2(1, 0), new Vector2(-560, 300), new Vector2(430, 96));
         interactBtn.gameObject.SetActive(false);
 
+        // Ayuda de controles con mando
+        padHint = Txt(hudRoot.transform, "Mando: A atacar · B rodar · X disparar S3 · Y interactuar · RB RT LB LT y cruceta arriba: hechizos · abajo: curar · izq/der: emotes · Start: menú",
+                      24, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.85f), 0.1f, 0.005f, 0.9f, 0.05f);
+        padHint.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
+
         // Barra de jefe
         bossPanel = UIFactory.Rect(hudRoot.transform, "Boss").gameObject;
         var bp = (RectTransform)bossPanel.transform;
@@ -255,7 +261,9 @@ public class GameUI : MonoBehaviour
         emotePanel.SetActive(false);
     }
 
-    void ToggleEmotes() { emotePanel.SetActive(!emotePanel.activeSelf); }
+    public void ToggleEmotes() { emotePanel.SetActive(!emotePanel.activeSelf); }
+
+    public void AdvanceDialogue() { if (DialogueActive) NextLine(); }
 
     void BuildOverlay()
     {
@@ -329,7 +337,25 @@ public class GameUI : MonoBehaviour
         if (hurtAlpha < lowHp) hurtVignette.color = new Color(0.9f, 0.05f, 0.05f, lowHp);
 
         if (DialogueActive) UpdateDialogue();
-        controls.SetActive(!game.Paused);
+        controls.SetActive(!game.Paused && !game.PadActive);
+        padHint.gameObject.SetActive(game.PadActive && !game.Paused);
+        SelectForGamepad();
+    }
+
+    /// <summary>Con mando, en los menús siempre hay un botón seleccionado para navegar con la cruceta.</summary>
+    void SelectForGamepad()
+    {
+        if (!game.PadActive || !ModalOpen || modalPanel == null) return;
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        if (es == null) return;
+        var sel = es.currentSelectedGameObject;
+        if (sel != null && sel.activeInHierarchy && sel.transform.IsChildOf(modalPanel)) return;
+        foreach (var b in modalPanel.GetComponentsInChildren<Button>())
+        {
+            if (!b.interactable) continue;
+            es.SetSelectedGameObject(b.gameObject);
+            return;
+        }
     }
 
     public void SetInteract(Interactable it)
