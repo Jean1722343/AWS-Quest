@@ -182,6 +182,25 @@ public class Villager : Interactable
         "Cuida tus Objetos S3, Cody: son tu munición, y no crecen en los árboles.",
     };
 
+    // Segunda frase de cada aldeano: un dato práctico sobre un servicio de AWS
+    static readonly string[] Facts =
+    {
+        "¿Sabías que S3 tiene clases de almacenamiento? Standard para lo que usas a diario y Glacier para archivar barato lo que casi nunca lees.",
+        "Una región de AWS tiene varias zonas de disponibilidad: centros de datos separados. Si repartes tus servidores entre dos, una caída no te tumba.",
+        "Lambda puede ejecutarse hasta 15 minutos por invocación. Para trabajos más largos, mejor contenedores en ECS o Fargate.",
+        "En DynamoDB eliges bien la clave de partición o lo pagas después: una clave con muchos valores distintos reparte la carga.",
+        "CloudFront no solo acelera: con HTTPS y AWS WAF también protege tu sitio de ataques comunes.",
+        "En IAM, los roles dan credenciales temporales. Nunca guardes claves de acceso dentro del código.",
+        "CloudWatch guarda métricas y registros. Una alarma puede avisarte por SNS antes de que tus usuarios noten el problema.",
+        "Con Auto Scaling pagas por lo que necesitas: más instancias en hora punta, menos de madrugada.",
+        "Una VPC es tu red privada en la nube. Las subredes públicas tienen salida a internet; las privadas, no.",
+        "SQS es una cola de mensajes: si un servicio se cae, los mensajes esperan en la cola y nada se pierde.",
+        "El modelo de responsabilidad compartida: AWS cuida la seguridad DE la nube; tú, la seguridad EN la nube.",
+        "La capa gratuita de AWS te deja practicar sin gastar: revisa siempre el panel de facturación y pon un presupuesto con alertas.",
+        "RDS administra por ti bases de datos como PostgreSQL o MySQL: copias de seguridad, parches y réplicas.",
+        "Con CloudFormation describes tu infraestructura en un archivo. Si algo falla, la pila vuelve sola al estado anterior.",
+    };
+
     Vector2 home;
     Vector3 target;
     float wait, phase, talking;
@@ -189,7 +208,7 @@ public class Villager : Interactable
     Props.Rig person;
     System.Random rng;
     string villagerName;
-    int line;
+    int line, fact;
     Color shirt;
 
     public override string Label { get { return "Hablar con " + villagerName; } }
@@ -201,7 +220,7 @@ public class Villager : Interactable
         d.y = 0;
         if (d.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(d);
         if (person != null) person.Wave(Time.time);
-        Game.I.ui.Dialogue(villagerName, shirt, new[] { Lines[line] }, () => { talking = 1.5f; }, "aldeano" + line);
+        Game.I.ui.Dialogue(villagerName, shirt, new[] { Lines[line], Facts[fact] }, () => { talking = 1.5f; }, "aldeano" + line);
     }
 
     public static Villager Create(Vector2 home, Color shirt, int seed)
@@ -225,6 +244,7 @@ public class Villager : Interactable
         var names = female ? FemaleNames : MaleNames;
         v.villagerName = names[Mathf.Abs(seed) % names.Length];
         v.line = (female ? 5 : 0) + Mathf.Abs(seed / 3) % 5;
+        v.fact = Mathf.Abs(seed * 7 + 3) % Facts.Length;
         v.target = go.transform.position;
         return v;
     }
