@@ -96,10 +96,11 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 - **Prueba de Certificación** con cada maestro: 48 preguntas sobre los servicios, con la explicación de cada respuesta.
 - **Códex**: todos los diagramas desbloqueados, más el de la arquitectura del propio juego.
 - **Minimapa** que gira con la cámara y **mapa del reino** interactivo: toca cualquier icono para ver qué es y a qué distancia está, y viaja a las torres activadas desde el propio mapa.
-- **Cámara en tercera persona pulida**: choca con el terreno sin atravesarlo (se acerca al instante y se aleja despacio), encuadra a Cody y al jefe a la vez, mira un poco por delante al correr, abre el campo de visión al esprintar y tiene zoom con dos dedos.
+- **Cámara en tercera persona pulida**: choca con el terreno sin atravesarlo (se acerca al instante y se aleja despacio), encuadra a Cody y al jefe a la vez, tiene zoom con dos dedos y **se queda quieta mientras actúas**: pegar, saltar, rodar o lanzar un hechizo no la sacude, no la hace girar sola ni la sube con el salto, y un toque corto junto a un botón no cuenta como giro.
 - **Tutorial guiado**: consejos que aparecen en el momento justo (primer cofre, primer combate, primer jefe, poca vida...).
 - **Controles táctiles, teclado y mandos de Xbox y PlayStation**.
 - **Multijugador en tiempo real**: ves a otros Codys con su pañuelo de color, sus emotes y sus hazañas, con movimiento suavizado por interpolación y la misma hora del día para toda la sala.
+- **Enemigos compartidos**: los jugadores de una sala ven a los mismos enemigos en el mismo sitio, con la misma vida, atacando y muriendo a la vez; se pueden derrotar entre varios y todos los que están cerca cobran la experiencia.
 - **Ranking mundial** servido por AWS.
 - **Estilo anime**: shaders propios de cel shading con contorno, cielo con nubes animadas, agua, niebla atmosférica y efectos de partículas.
 - **Música** de exploración, de pueblo, de jefe y de jefe final, y efectos de sonido; todo sintetizado por código.
@@ -133,7 +134,7 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 | **Taller de Arquitectura** | Cartas de servicios que se combinan en ocho arquitecturas con mejoras permanentes | Patrones: web global, API sin servidores, alta disponibilidad, perímetro seguro, observabilidad... |
 | **Fragmentos de código** | Pergaminos y libros coleccionables | AWS CLI, boto3, políticas IAM y CloudFormation reales |
 | **Exploración** | Mapa con niebla, torres Route 53 de viaje rápido, casas con interior, nado y buceo, día y noche | DNS como «guía» para llegar a donde quieres |
-| **Multijugador** | Cuatro salas; ves a otros jugadores con su arma y su armadura, sus bailes y sus hazañas; chat rápido con señales en el mapa, lista de jugadores con «Ir con…», botín de jefe y curación compartidos; la dificultad sube con los jugadores de la sala; incidente global cooperativo. El movimiento de los demás se dibuja con interpolación de instantáneas (cada posición lleva su marca de tiempo y se reproduce con un pequeño colchón que se adapta a la red) y la hora del día sale del reloj mundial, así que es la misma para todos | WebSockets con API Gateway, Lambda y DynamoDB |
+| **Multijugador** | Cuatro salas; ves a otros jugadores con su arma y su armadura, sus bailes y sus hazañas; chat rápido con señales en el mapa, lista de jugadores con «Ir con…», botín de jefe y curación compartidos; la dificultad sube con los jugadores de la sala; incidente global cooperativo. Los enemigos del mundo son compartidos: cada uno lo simula un jugador y los demás lo ven moverse, atacar y morir igual; los golpes de todos le restan vida y la recompensa es para todos los cercanos. El movimiento de los demás se dibuja con interpolación de instantáneas (cada posición lleva su marca de tiempo y se reproduce con un pequeño colchón que se adapta a la red) y la hora del día sale del reloj mundial, así que es la misma para todos | WebSockets con API Gateway, Lambda y DynamoDB |
 | **Coliseo** | Al este de Villa Bucket. Dos jugadores de la misma sala acuerdan una apuesta de 25, 50 o 100 créditos; cada uno la pone al empezar y el ganador se lleva las dos. Los dos luchan con 100 puntos de vida y cada golpe quita lo mismo sea cual sea el nivel; rodar esquiva. Gana quien deja al rival sin vida o quien tenga más a los 2 minutos; salir de la arena o desconectarse es rendirse | Eventos con código sobre la misma WebSocket API, sin servidor de juego dedicado |
 | **Chat de voz por proximidad** | Pulsa el micrófono y habla: los jugadores cercanos te oyen en 3D y la voz se apaga con la distancia (nítida a menos de 6 m, inaudible a partir de 45 m). En la versión web se escucha; para hablar hace falta la app de Android | Audio en tiempo real sobre la WebSocket API: 16 kHz, ley μ, trozos de 250 ms que se programan uno tras otro con un colchón de 0,3 s contra los cortes; puerta de ruido, ganancia automática y protección contra el eco |
 | **Biblioteca de AWS** | 22 fichas de estudio (qué es, cuándo usarlo, claves, ejemplo, facturación y pista de examen) con repaso de verdadero o falso, y el apartado «Así se hizo este juego» con cinco diagramas | Cómputo, almacenamiento, bases de datos, redes, seguridad, integración, operación e IA |
@@ -217,7 +218,7 @@ Flujos principales:
 
 1. **Jugar en la web**: el navegador pide el juego a CloudFront, que lo toma del bucket S3 y lo guarda en caché.
 2. **Ranking**: al avanzar, el juego envía `POST /scores`; la Lambda solo guarda la puntuación si mejora la anterior. `GET /scores` devuelve los diez mejores usando el índice `byScore`.
-3. **Multijugador por salas**: al conectarse, el jugador entra en una de cuatro salas (`join`). Cada movimiento (`move`) lleva la marca de tiempo del remitente (`ts`) y se reenvía solo a los jugadores de su sala; la Lambda guarda un segundo la lista de conexiones para no leer DynamoDB en cada mensaje. Cuando alguien entra o sale, la sala recibe `roomcount` y el juego ajusta la dificultad (+35 % por jugador extra).
+3. **Multijugador por salas**: al conectarse, el jugador entra en una de cuatro salas (`join`). Cada movimiento (`move`) lleva la marca de tiempo del remitente (`ts`) y se reenvía solo a los jugadores de su sala; la Lambda guarda un segundo la lista de conexiones para no leer DynamoDB en cada mensaje. Cuando alguien entra o sale, la sala recibe `roomcount` y el juego ajusta la dificultad (+35 % por jugador extra). Los enemigos compartidos viajan como eventos (`event`) de hasta 400 caracteres: el jugador que simula un enemigo envía su posición, vida y estado (5 veces por segundo en combate, 1 si solo pasea) y los demás le devuelven el daño que le hacen. No hay servidor de juego: si dos jugadores simulan el mismo enemigo manda el de rango más bajo (un número al azar por partida), y si el dueño se aleja, pausa o se desconecta, lo hereda quien siga cerca.
 4. **Incidente global**: cada enemigo derrotado suma uno a un contador atómico de DynamoDB (`ADD kills :one`); al llegar a 150 todos los conectados reciben `worldwin`.
 
 ### Costo de mantenerlo
@@ -232,7 +233,7 @@ No hay servidores encendidos: todo es bajo demanda y solo se paga cuando alguien
 | Sala con 4 jugadores en movimiento (API Gateway WebSocket + Lambda) | entre 0,25 y 0,50 USD por hora |
 | Ranking (HTTP API + Lambda + DynamoDB) | céntimos al mes |
 
-El multijugador es lo único que escala con el uso: API Gateway cobra cada mensaje y cada posición se reenvía a toda la sala. Por eso el juego envía como mucho 10 posiciones por segundo cuando hay compañía y solo un latido cada 3 segundos cuando no hay nadie más, y la voz solo se transmite si hay alguien al alcance.
+El multijugador es lo único que escala con el uso: API Gateway cobra cada mensaje y cada posición se reenvía a toda la sala. Por eso el juego envía como mucho 10 posiciones por segundo cuando hay compañía y solo un latido cada 3 segundos cuando no hay nadie más, la voz solo se transmite si hay alguien al alcance y el estado de los enemigos solo se envía cuando hay otro jugador a menos de 80 m de ellos.
 
 ## Despliegue
 
@@ -274,6 +275,7 @@ AwsQuest/Assets/
 │   ├── UI/                  Interfaz táctil, menús, diálogos, exámenes y diagramas
 │   ├── Net/Net.cs           Multijugador (WebSocket nativo en celular y puente JavaScript en la web)
 │   ├── Net/Duel.cs          Duelos del Coliseo entre jugadores, con apuesta de créditos
+│   ├── Net/EnemySync.cs     Enemigos compartidos entre los jugadores de una sala
 │   ├── LeaderboardUI.cs     Ranking mundial
 │   └── AudioFx.cs           Música y efectos sintetizados, y voces
 ├── Resources/Shaders/       Cel shading con contorno, cielo, agua, partículas y áreas de ataque
@@ -290,6 +292,7 @@ backend/
 
 - **Partida completa automatizada** en Unity: recorre los 21 capítulos (incluidos los 7 pasos del entrenamiento), derrota a los 6 jefes, completa las 6 misiones secundarias, una mazmorra y un contrato de gremio, y prueba la tienda, las combinaciones, el Taller de Arquitectura, entrar y salir de las casas, el Amuleto Multi-AZ, la caída y reaparición de Cody y el guardado y el calamar que solo se derrota buceando (54 comprobaciones). Las salas del multijugador tienen su propia prueba local y una prueba real contra AWS con dos clientes WebSocket.
 - **Capturas automáticas** de título, pueblo, combate, jefe, lago, montañas, emotes, menús, diagramas, examen y gremio.
+- **Enemigos compartidos y cámara**: un jugador simulado (Node, contra el servidor real) toma el control de un enemigo, lo mueve, ataca a Cody, recibe sus golpes y lo declara muerto, mientras la prueba mide que la cámara no gira ni se desplaza al pegar y saltar.
 - **Backend**: pruebas locales de las dos Lambdas (validación de datos, mejor puntuación, difusión y conexiones caídas), plantilla validada con `cfn-lint` y prueba real contra AWS con dos clientes WebSocket.
 
 ## Créditos
