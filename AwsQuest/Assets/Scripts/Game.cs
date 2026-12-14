@@ -76,6 +76,7 @@ public class Game : MonoBehaviour
         if (!string.IsNullOrEmpty(save.playerClass)) player.rig.SetAccent(Story.Class(save.playerClass).color);
         player.ResetStats();
         cam = CameraRig.Create();
+        cam.gameObject.AddComponent<PostFX>();
         cam.target = player.transform;
         cam.SnapBehind();
 
@@ -107,22 +108,27 @@ public class Game : MonoBehaviour
         var sunGo = new GameObject("Sol");
         var sun = sunGo.AddComponent<Light>();
         sun.type = LightType.Directional;
-        sun.color = new Color(1f, 0.95f, 0.86f);
-        sun.intensity = 1.05f;
+        sun.color = new Color(1f, 0.94f, 0.82f);
+        sun.intensity = 1.18f;
         sun.shadows = LightShadows.Hard;
         sun.shadowStrength = 0.6f;
         sunGo.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
         RenderSettings.sun = sun;
         RenderSettings.skybox = Mat.Sky();
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.62f, 0.72f, 0.92f);
-        RenderSettings.ambientEquatorColor = new Color(0.58f, 0.62f, 0.66f);
-        RenderSettings.ambientGroundColor = new Color(0.38f, 0.4f, 0.36f);
+        RenderSettings.ambientSkyColor = new Color(0.6f, 0.75f, 1f);
+        RenderSettings.ambientEquatorColor = new Color(0.62f, 0.68f, 0.72f);
+        RenderSettings.ambientGroundColor = new Color(0.42f, 0.46f, 0.36f);
+        var sky = Mat.Sky();
+        sky.SetColor("_Top", new Color(0.16f, 0.45f, 0.95f));
+        sky.SetColor("_Horizon", new Color(0.72f, 0.9f, 1f));
+        sky.SetColor("_CloudShade", new Color(0.78f, 0.84f, 0.98f));
+        sky.SetFloat("_CloudAmount", 0.62f);
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
-        RenderSettings.fogColor = new Color(0.76f, 0.87f, 0.98f);
-        RenderSettings.fogStartDistance = 70f;
-        RenderSettings.fogEndDistance = 260f;
+        RenderSettings.fogColor = new Color(0.74f, 0.88f, 1f);
+        RenderSettings.fogStartDistance = 95f;
+        RenderSettings.fogEndDistance = 330f;
     }
 
     void PopulateWorld()
@@ -172,10 +178,10 @@ public class Game : MonoBehaviour
         ui.ShowHud(false);
         var shots = new[]
         {
-            new[] { new Vector3(40, 55, -70), new Vector3(150, 40, -10), new Vector3(112, 0, 18) },
+            new[] { new Vector3(40, 30, -40), new Vector3(85, 26, -30), new Vector3(112, 0, 18) },
             new[] { new Vector3(-40, 60, 40), new Vector3(-70, 50, 70), new Vector3(-108, 28, 118) },
             new[] { new Vector3(60, 35, 60), new Vector3(80, 30, 75), new Vector3(100, 6, 112) },
-            new[] { new Vector3(-25, 30, 95), new Vector3(20, 24, 105), new Vector3(0, 14, 158) },
+            new[] { new Vector3(-55, 42, 88), new Vector3(45, 36, 92), new Vector3(0, 12, 158) },
             new[] { new Vector3(20, 30, -50), new Vector3(3, 4.5f, -82), new Vector3(0, 1.6f, -88) },
         };
         float per = 6.6f;

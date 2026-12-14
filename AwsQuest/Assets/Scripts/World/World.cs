@@ -269,6 +269,9 @@ public static class World
         }
         mesh.colors = colors;
         mapColors = colors;
+        var uvs = new Vector2[verts.Length];
+        for (int k = 0; k < verts.Length; k++) uvs[k] = new Vector2(verts[k].x, verts[k].z) * 0.12f;
+        mesh.uv = uvs;
         mesh.RecalculateBounds();
 
         var go = new GameObject("Terrain");

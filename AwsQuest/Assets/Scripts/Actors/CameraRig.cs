@@ -23,7 +23,7 @@ public class CameraRig : MonoBehaviour
         go.AddComponent<AudioListener>();
         cam.fieldOfView = 55f;
         cam.nearClipPlane = 0.3f;
-        cam.farClipPlane = 290f;
+        cam.farClipPlane = 340f;
         cam.clearFlags = CameraClearFlags.Skybox;
         Cam = cam;
         return go.AddComponent<CameraRig>();

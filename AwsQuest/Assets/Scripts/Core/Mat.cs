@@ -76,6 +76,8 @@ public static class Mat
         m.SetFloat("_UseVC", 1f);
         m.SetColor("_RimColor", new Color(1, 1, 1, 0f));
         m.SetColor("_ShadeColor", new Color(0.66f, 0.68f, 0.86f));
+        m.SetColor("_Color", new Color(1.12f, 1.12f, 1.1f));
+        m.mainTexture = DetailNoise();
         cache["terrain"] = m;
         return m;
     }
@@ -125,6 +127,31 @@ public static class Mat
         m = new Material(Find(ref sky, "AWSQuest/Sky"));
         cache["sky"] = m;
         return m;
+    }
+
+    static float Noise(float x, float y)
+    {
+        return Mathf.PerlinNoise(x * 0.09f + 50f, y * 0.09f + 50f) * 0.6f + Mathf.PerlinNoise(x * 0.31f + 97f, y * 0.31f + 83f) * 0.4f;
+    }
+
+    /// <summary>Ruido suave para dar textura a la hierba y la tierra.</summary>
+    static Texture2D DetailNoise()
+    {
+        const int n = 128;
+        var tex = new Texture2D(n, n, TextureFormat.RGB24, true);
+        tex.wrapMode = TextureWrapMode.Repeat;
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                // Ruido sin costuras: mezcla de cuatro copias desplazadas
+                float fx = (float)x / n, fy = (float)y / n;
+                float v = Noise(x, y) * (1 - fx) * (1 - fy) + Noise(x - n, y) * fx * (1 - fy)
+                        + Noise(x, y - n) * (1 - fx) * fy + Noise(x - n, y - n) * fx * fy;
+                float g = 0.8f + v * 0.2f;
+                tex.SetPixel(x, y, new Color(g * 0.98f, g, g * 0.95f));
+            }
+        tex.Apply();
+        return tex;
     }
 
     /// <summary>Punto suave (degradado radial) para partículas y brillos.</summary>

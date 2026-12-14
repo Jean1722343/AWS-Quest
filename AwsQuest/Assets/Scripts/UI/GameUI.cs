@@ -967,7 +967,10 @@ public class GameUI : MonoBehaviour
 
     RectTransform Row(RectTransform rows, int i, float h, Color bg)
     {
-        var r = UIFactory.Box(rows, "Row", bg);
+        var r = UIFactory.Box(rows, "Row", new Color(bg.r, bg.g, bg.b, Mathf.Max(bg.a, 0.1f) + 0.08f));
+        r.sprite = Icons.Rounded;
+        r.type = Image.Type.Sliced;
+        r.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 1f, 1f, 0.08f);
         var rt = r.rectTransform;
         rt.anchorMin = new Vector2(0, 1);
         rt.anchorMax = new Vector2(1, 1);
@@ -1135,17 +1138,49 @@ public class GameUI : MonoBehaviour
 
     static readonly string[] Tabs = { "Misiones", "Mapa", "Equipo", "Hechizos", "Códex", "Ranking", "Ajustes" };
 
+    static readonly string[] TabIcons = { "diamond", "map", "attack", "lambda", "dynamo", "ranking", "ec2" };
+
+    /// <summary>Menú principal a pantalla completa: barra lateral con iconos y contenido en tarjetas.</summary>
     public void OpenMenu(int tab)
     {
-        var c = OpenModal("Menú   ·   " + Tabs[tab], 1700, 960);
+        if (modalPanel != null) Destroy(modalPanel.gameObject);
+        modalRoot.SetActive(true);
+        if (emotePanel != null) emotePanel.SetActive(false);
+        modalRoot.GetComponent<Image>().color = new Color(0.02f, 0.03f, 0.07f, 0.88f);
+        var panel = UIFactory.Box(modalRoot.transform, "Menu", new Color(0, 0, 0, 0));
+        UIFactory.Stretch(panel.rectTransform);
+        modalPanel = panel.rectTransform;
+
+        // Barra lateral
+        var side = UIFactory.Area(panel.transform, "Lateral", new Color(0f, 0f, 0f, 0.38f), 0f, 0f, 0.105f, 1f);
+        var line = UIFactory.Area(side.transform, "Borde", new Color(1f, 0.78f, 0.35f, 0.35f), 0.985f, 0f, 1f, 1f);
         for (int i = 0; i < Tabs.Length; i++)
         {
             int idx = i;
-            float x0 = i / (float)Tabs.Length;
-            AddButton(c, Tabs[i], i == tab ? Story.AwsOrange : new Color(0.2f, 0.25f, 0.4f), x0 + 0.003f, 0.89f, x0 + 1f / Tabs.Length - 0.003f, 1f, () => OpenMenu(idx), 28);
+            bool on = i == tab;
+            float y = 0.9f - i * 0.125f;
+            var holder = UIFactory.Rect(side.transform, "Pestaña");
+            UIFactory.SetAnchors(holder, 0.08f, y - 0.1f, 0.92f, y + 0.01f);
+            var circle = IconButton(holder, TabIcons[i], new Vector2(0.5f, 0.62f), new Vector2(0, 0), 78,
+                                    on ? new Color(1f, 0.62f, 0.1f, 0.95f) : new Color(1f, 1f, 1f, 0.1f), () => OpenMenu(idx));
+            circle.GetComponent<RectTransform>().pivot = new Vector2(0.5f, 0.5f);
+            if (on) circle.AddComponent<Outline>().effectColor = new Color(1f, 0.9f, 0.6f, 0.9f);
+            Txt(holder, Tabs[i], 19, TextAnchor.MiddleCenter, on ? Gold : new Color(1, 1, 1, 0.75f), -0.2f, -0.05f, 1.2f, 0.22f, on);
         }
-        var body = UIFactory.Rect(c, "Body");
-        UIFactory.SetAnchors(body, 0f, 0f, 1f, 0.86f);
+
+        // Cabecera
+        var title = Txt(panel.transform, Tabs[tab], 56, TextAnchor.MiddleLeft, Color.white, 0.13f, 0.88f, 0.7f, 0.97f, true);
+        title.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(3, -3);
+        UIFactory.Area(panel.transform, "Linea", new Color(1f, 0.78f, 0.35f, 0.9f), 0.13f, 0.875f, 0.3f, 0.879f);
+        Txt(panel.transform, "Nubaria  ·  Disponibilidad " + game.save.Availability.ToString("0.##") + " %  ·  ¢ " + game.save.credits, 24,
+            TextAnchor.MiddleRight, new Color(1f, 1f, 1f, 0.7f), 0.5f, 0.9f, 0.9f, 0.96f);
+        var close = IconButton(panel.transform, "menu", new Vector2(1, 1), new Vector2(-30, -30), 80, new Color(1f, 1f, 1f, 0.12f), CloseModal);
+        var x = UIFactory.Label(close.transform, "X", 40, TextAnchor.MiddleCenter, Color.white);
+        x.fontStyle = FontStyle.Bold;
+        close.transform.Find("Icon").gameObject.SetActive(false);
+
+        var body = UIFactory.Rect(panel.transform, "Contenido");
+        UIFactory.SetAnchors(body, 0.13f, 0.04f, 0.97f, 0.85f);
         switch (tab)
         {
             case 0: QuestsTab(body); break;
@@ -1300,7 +1335,13 @@ public class GameUI : MonoBehaviour
                       "Atacar (combo de 3 golpes) · Rodar (invulnerable) · S3 dispara Objetos S3 · λ EC2 DDB CF IAM son hechizos.\n" +
                       "Teclado: WASD, J atacar, Espacio rodar, L disparar, 1-5 hechizos, Q curar, E interactuar, Tab menú.\n\n" +
                       "Multijugador: " + (Net.I != null ? Net.I.Status : "desactivado");
-        Txt(body, help, 26, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.02f, 0.2f, 0.98f, 0.78f);
+        Txt(body, help, 26, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.35f, 0.2f, 0.98f, 0.8f);
+        AddButton(body, "Efectos visuales: " + (PostFX.Enabled ? "Altos" : "Bajos"), new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.64f, 0.32f, 0.8f, () =>
+        {
+            PostFX.Enabled = !PostFX.Enabled;
+            PlayerPrefs.SetInt("postfx", PostFX.Enabled ? 1 : 0);
+            OpenMenu(6);
+        });
         AddButton(body, "Personalizar controles táctiles", Story.AwsOrange, 0.02f, 0.02f, 0.28f, 0.16f, EditControls);
         AddButton(body, "Guardar y volver al título", new Color(0.5f, 0.3f, 0.3f), 0.62f, 0.02f, 0.98f, 0.16f, () => { CloseModal(); game.QuitToTitle(); });
     }
