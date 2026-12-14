@@ -39,6 +39,7 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 - **Lecciones animadas**: cada servicio se explica flecha a flecha sobre su diagrama y termina con una pregunta que se responde tocando el nodo correcto.
 - **Biblioteca de AWS**: 22 fichas de servicios para estudiar, con tarjetas de repaso que dan experiencia y créditos, y «Así se hizo este juego», que explica la arquitectura real del proyecto.
 - **Chat de voz por proximidad**: habla con los Codys que tengas cerca; al alejarte, la voz se va perdiendo.
+- **Coliseo de duelos**: reta a otro jugador de tu sala y apuesta créditos; quien pierde le paga al ganador.
 - **Chat rápido y señales**: seis frases que ven los jugadores de tu sala; «¡Vengan aquí!» y «¡Necesito ayuda!» marcan tu posición en su mapa.
 - **Lord Downtime, un jefe final que no se queda quieto**: persigue a Cody a zancadas con pisadas que hacen temblar la cámara, lo rodea, encadena tajos de espada, embiste y cae encima de un salto aplastante.
 - **Cinemática final**: la tormenta se disipa sobre el castillo, los Núcleos de Servicio se reencienden uno a uno, la disponibilidad vuelve al 99,99 %, la Villa Bucket lo celebra con fuegos artificiales y Cody regresa a la plaza del pueblo.
@@ -89,14 +90,16 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 
 - **Armaduras de AWS**: Armadura VPC, Casco IAM, Escudo WAF, Botas CloudFront, Capa Auto Scaling y Amuleto Multi-AZ (te levanta si caes).
 - **Cofres del tesoro** por todo el mapa con créditos AWS, munición y Snapshots EBS (curación).
+- **Misiones claras**: porcentaje de progreso, historia principal y secundarias separadas, y un botón «Seguir» para elegir la misión que marcan el panel, la flecha y el mapa.
 - **6 misiones secundarias**, **3 mazmorras** con oleadas y guardián, **tienda** de Don Billing y **viaje rápido** con las torres Route 53.
 - **Gremios** (Arquitectos de Soluciones, DevOps y Seguridad) con contratos repetibles y rangos que siguen las certificaciones de AWS: Cloud Practitioner, Associate, Professional, Specialty y Hero de la Comunidad.
 - **Prueba de Certificación** con cada maestro: 48 preguntas sobre los servicios, con la explicación de cada respuesta.
 - **Códex**: todos los diagramas desbloqueados, más el de la arquitectura del propio juego.
-- **Minimapa** que gira con la cámara y **mapa del reino** con regiones, torres, jefes y mazmorras.
+- **Minimapa** que gira con la cámara y **mapa del reino** interactivo: toca cualquier icono para ver qué es y a qué distancia está, y viaja a las torres activadas desde el propio mapa.
+- **Cámara en tercera persona pulida**: choca con el terreno sin atravesarlo (se acerca al instante y se aleja despacio), encuadra a Cody y al jefe a la vez, mira un poco por delante al correr, abre el campo de visión al esprintar y tiene zoom con dos dedos.
 - **Tutorial guiado**: consejos que aparecen en el momento justo (primer cofre, primer combate, primer jefe, poca vida...).
 - **Controles táctiles, teclado y mandos de Xbox y PlayStation**.
-- **Multijugador en tiempo real**: ves a otros Codys con su pañuelo de color, sus emotes y sus hazañas.
+- **Multijugador en tiempo real**: ves a otros Codys con su pañuelo de color, sus emotes y sus hazañas, con movimiento suavizado por interpolación y la misma hora del día para toda la sala.
 - **Ranking mundial** servido por AWS.
 - **Estilo anime**: shaders propios de cel shading con contorno, cielo con nubes animadas, agua, niebla atmosférica y efectos de partículas.
 - **Música** de exploración, de pueblo, de jefe y de jefe final, y efectos de sonido; todo sintetizado por código.
@@ -113,6 +116,7 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 | ![Taller de Arquitectura](docs/capturas/taller.png) | ![Biblioteca de AWS](docs/capturas/biblioteca.png) |
 | ![Castillo de Lord Downtime](docs/capturas/castillo.png) | ![Lord Downtime persigue a Cody](docs/capturas/jefe-final.png) |
 | ![Bailes y chat rápido](docs/capturas/chat.png) | ![Salas multijugador y jugadores de tu sala](docs/capturas/salas.png) |
+| ![Duelo en el Coliseo con marcador y apuesta](docs/capturas/coliseo.png) | ![Coliseo: a quién retar y por cuánto](docs/capturas/coliseo-retos.png) |
 | ![Cinemática final: Nubaria vuelve a estar en línea](docs/capturas/final.png) | |
 
 ## Mecánicas
@@ -129,8 +133,9 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 | **Taller de Arquitectura** | Cartas de servicios que se combinan en ocho arquitecturas con mejoras permanentes | Patrones: web global, API sin servidores, alta disponibilidad, perímetro seguro, observabilidad... |
 | **Fragmentos de código** | Pergaminos y libros coleccionables | AWS CLI, boto3, políticas IAM y CloudFormation reales |
 | **Exploración** | Mapa con niebla, torres Route 53 de viaje rápido, casas con interior, nado y buceo, día y noche | DNS como «guía» para llegar a donde quieres |
-| **Multijugador** | Cuatro salas; ves a otros jugadores con su arma y su armadura, sus bailes y sus hazañas; chat rápido con señales en el mapa, lista de jugadores con «Ir con…», botín de jefe y curación compartidos; la dificultad sube con los jugadores de la sala; incidente global cooperativo | WebSockets con API Gateway, Lambda y DynamoDB |
-| **Chat de voz por proximidad** | Pulsa el micrófono y habla: los jugadores cercanos te oyen en 3D y la voz se apaga con la distancia (nítida a menos de 6 m, inaudible a partir de 45 m). En la versión web se escucha; para hablar hace falta la app de Android | Audio en tiempo real sobre la WebSocket API: 8 kHz, ley μ, trozos de 250 ms |
+| **Multijugador** | Cuatro salas; ves a otros jugadores con su arma y su armadura, sus bailes y sus hazañas; chat rápido con señales en el mapa, lista de jugadores con «Ir con…», botín de jefe y curación compartidos; la dificultad sube con los jugadores de la sala; incidente global cooperativo. El movimiento de los demás se dibuja con interpolación de instantáneas (cada posición lleva su marca de tiempo y se reproduce con un pequeño colchón que se adapta a la red) y la hora del día sale del reloj mundial, así que es la misma para todos | WebSockets con API Gateway, Lambda y DynamoDB |
+| **Coliseo** | Al este de Villa Bucket. Dos jugadores de la misma sala acuerdan una apuesta de 25, 50 o 100 créditos; cada uno la pone al empezar y el ganador se lleva las dos. Los dos luchan con 100 puntos de vida y cada golpe quita lo mismo sea cual sea el nivel; rodar esquiva. Gana quien deja al rival sin vida o quien tenga más a los 2 minutos; salir de la arena o desconectarse es rendirse | Eventos con código sobre la misma WebSocket API, sin servidor de juego dedicado |
+| **Chat de voz por proximidad** | Pulsa el micrófono y habla: los jugadores cercanos te oyen en 3D y la voz se apaga con la distancia (nítida a menos de 6 m, inaudible a partir de 45 m). En la versión web se escucha; para hablar hace falta la app de Android | Audio en tiempo real sobre la WebSocket API: 16 kHz, ley μ, trozos de 250 ms que se programan uno tras otro con un colchón de 0,3 s contra los cortes; puerta de ruido, ganancia automática y protección contra el eco |
 | **Biblioteca de AWS** | 22 fichas de estudio (qué es, cuándo usarlo, claves, ejemplo, facturación y pista de examen) con repaso de verdadero o falso, y el apartado «Así se hizo este juego» con cinco diagramas | Cómputo, almacenamiento, bases de datos, redes, seguridad, integración, operación e IA |
 | **Niveles de amenaza** | Normal, Incidente y Caos: enemigos más fuertes a cambio de más botín | — |
 | **Voces** | Todos los diálogos tienen voz y Cody dice una frase en cada baile: 136 clips con 18 voces distintas | — |
@@ -140,7 +145,7 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 | Acción | Celular | Mando Xbox / PlayStation | Teclado |
 |---|---|---|---|
 | Moverse | Joystick izquierdo | Stick izquierdo | WASD |
-| Cámara | Arrastrar en la mitad derecha | Stick derecho | Clic derecho + ratón |
+| Cámara | Arrastrar en la mitad derecha; pellizcar con dos dedos para acercar o alejar | Stick derecho | Clic derecho + ratón; rueda para el zoom |
 | Saltar (en el agua: bucear / subir) | Flecha blanca | A / ✕ | Espacio |
 | Correr | Rayo amarillo (gasta capacidad) | Mantener B / ○ | Shift |
 | Atacar (combo) | Atacar (espada) | X / □ | J o clic |
@@ -212,7 +217,7 @@ Flujos principales:
 
 1. **Jugar en la web**: el navegador pide el juego a CloudFront, que lo toma del bucket S3 y lo guarda en caché.
 2. **Ranking**: al avanzar, el juego envía `POST /scores`; la Lambda solo guarda la puntuación si mejora la anterior. `GET /scores` devuelve los diez mejores usando el índice `byScore`.
-3. **Multijugador por salas**: al conectarse, el jugador entra en una de cuatro salas (`join`). Cada movimiento (`move`) se reenvía solo a los jugadores de su sala. Cuando alguien entra o sale, la sala recibe `roomcount` y el juego ajusta la dificultad (+35 % por jugador extra).
+3. **Multijugador por salas**: al conectarse, el jugador entra en una de cuatro salas (`join`). Cada movimiento (`move`) lleva la marca de tiempo del remitente (`ts`) y se reenvía solo a los jugadores de su sala; la Lambda guarda un segundo la lista de conexiones para no leer DynamoDB en cada mensaje. Cuando alguien entra o sale, la sala recibe `roomcount` y el juego ajusta la dificultad (+35 % por jugador extra).
 4. **Incidente global**: cada enemigo derrotado suma uno a un contador atómico de DynamoDB (`ADD kills :one`); al llegar a 150 todos los conectados reciben `worldwin`.
 
 ### Costo de mantenerlo
@@ -227,7 +232,7 @@ No hay servidores encendidos: todo es bajo demanda y solo se paga cuando alguien
 | Sala con 4 jugadores en movimiento (API Gateway WebSocket + Lambda) | entre 0,25 y 0,50 USD por hora |
 | Ranking (HTTP API + Lambda + DynamoDB) | céntimos al mes |
 
-El multijugador es lo único que escala con el uso: API Gateway cobra cada mensaje y cada posición se reenvía a toda la sala. Por eso el juego envía como mucho 8 posiciones por segundo cuando hay compañía y solo un latido cada 3 segundos cuando no hay nadie más, y la voz solo se transmite si hay alguien al alcance.
+El multijugador es lo único que escala con el uso: API Gateway cobra cada mensaje y cada posición se reenvía a toda la sala. Por eso el juego envía como mucho 10 posiciones por segundo cuando hay compañía y solo un latido cada 3 segundos cuando no hay nadie más, y la voz solo se transmite si hay alguien al alcance.
 
 ## Despliegue
 
@@ -268,6 +273,7 @@ AwsQuest/Assets/
 │   ├── Combat/              Enemigos con IA, jefes con fases, proyectiles y efectos visuales
 │   ├── UI/                  Interfaz táctil, menús, diálogos, exámenes y diagramas
 │   ├── Net/Net.cs           Multijugador (WebSocket nativo en celular y puente JavaScript en la web)
+│   ├── Net/Duel.cs          Duelos del Coliseo entre jugadores, con apuesta de créditos
 │   ├── LeaderboardUI.cs     Ranking mundial
 │   └── AudioFx.cs           Música y efectos sintetizados, y voces
 ├── Resources/Shaders/       Cel shading con contorno, cielo, agua, partículas y áreas de ataque
