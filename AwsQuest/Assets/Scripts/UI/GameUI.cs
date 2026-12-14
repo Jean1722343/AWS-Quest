@@ -136,7 +136,7 @@ public class GameUI : MonoBehaviour
 
         // Propósito: disponibilidad de la nube de Nubaria
         var avail = UIFactory.Rect(hudRoot.transform, "Disponibilidad");
-        UIFactory.Place(avail, new Vector2(0, 1), new Vector2(24, -440), new Vector2(420, 54));
+        UIFactory.Place(avail, new Vector2(0, 1), new Vector2(24, -440), new Vector2(560, 54));
         var abg = UIFactory.Box(avail, "Fondo", new Color(0.02f, 0.03f, 0.06f, 0.42f));
         abg.sprite = Icons.Rounded;
         abg.type = Image.Type.Sliced;
@@ -216,7 +216,7 @@ public class GameUI : MonoBehaviour
         var br = new Vector2(1, 0);
         var attack = ActionButton("attack", Story.AwsOrange, br, new Vector2(-80, 80), 210, () => game.player.Attack());
         ControlLayout.Register(attack.GetComponent<RectTransform>(), "attack");
-        var ult = ActionButton("burst", new Color(0.85f, 0.45f, 1f), br, new Vector2(-95, 330), 112, () => game.player.Ultimate());
+        var ult = ActionButton("burst", new Color(0.85f, 0.45f, 1f), br, new Vector2(-170, 440), 112, () => game.player.Ultimate());
         ultButton = ult.GetComponent<Image>();
         ControlLayout.Register(ult.GetComponent<RectTransform>(), "ultimate");
         var dodge = ActionButton("dodge", new Color(0.35f, 0.7f, 1f), br, new Vector2(-310, 50), 128, () => game.player.Dodge());
@@ -490,7 +490,9 @@ public class GameUI : MonoBehaviour
         var canvas = (RectTransform)hud.transform;
         Vector2 half = canvas.rect.size / 2f - new Vector2(90, 90);
         float k = Mathf.Min(half.x / Mathf.Max(0.001f, Mathf.Abs(dir.x)), half.y / Mathf.Max(0.001f, Mathf.Abs(dir.y)));
-        edgeArrow.rectTransform.anchoredPosition = dir * k;
+        Vector2 pos = dir * k;
+        pos.y = Mathf.Max(pos.y, -half.y + 200f);   // nunca encima de las barras de vida
+        edgeArrow.rectTransform.anchoredPosition = pos;
         edgeArrow.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f);
         edgeDist.text = Mathf.RoundToInt(Vector3.Distance(target, player)) + " m";
         edgeDist.transform.rotation = Quaternion.identity;
@@ -597,10 +599,10 @@ public class GameUI : MonoBehaviour
             stage.transform.position = Stage;
             var model = new GameObject("Cody vista previa");
             model.transform.position = Stage;
-            model.transform.rotation = Quaternion.Euler(0, 180f, 0);
+            model.transform.rotation = Quaternion.Euler(0, 0f, 0);
             var rig = Cody.Build(model.transform, Story.Class(game.save.playerClass).color);
             rig.PlayEmote(2);
-            model.AddComponent<Spinner>().speed = new Vector3(0, 30, 0);
+            model.AddComponent<Sway>();
             Geo.Cyl(stage.transform, new Vector3(0, -0.05f, 0), new Vector3(3f, 0.05f, 3f), Mat.Toon(new Color(0.3f, 0.32f, 0.42f)));
             foreach (var t in stage.GetComponentsInChildren<Transform>()) t.gameObject.layer = 29;
             foreach (var t in model.GetComponentsInChildren<Transform>()) t.gameObject.layer = 29;

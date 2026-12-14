@@ -864,6 +864,13 @@ public class Spinner : MonoBehaviour
     void Update() { transform.Rotate(speed * Time.deltaTime, Space.Self); }
 }
 
+/// <summary>Balanceo suave de un lado a otro (vista previa del personaje).</summary>
+public class Sway : MonoBehaviour
+{
+    public float angle = 35f, speed = 0.6f;
+    void Update() { transform.localRotation = Quaternion.Euler(0, Mathf.Sin(Time.unscaledTime * speed) * angle, 0); }
+}
+
 public class Bobber : MonoBehaviour
 {
     public float amplitude = 0.15f, frequency = 1.2f;
