@@ -2,7 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Audio del juego, todo sintetizado por código: efectos, música de exploración, de jefe y del jefe final.
+/// Audio del juego, todo sintetizado por código: efectos y música (un tema por región del mapa, uno de aldea,
+/// uno de batalla, el de jefe y el del jefe final).
 /// Las voces (si existen) se cargan de Resources/Voice.
 /// </summary>
 public class AudioFx : MonoBehaviour
@@ -14,7 +15,10 @@ public class AudioFx : MonoBehaviour
     AudioSource sfx, voice;
     AudioSource[] music = new AudioSource[2];
     int activeMusic;
-    string currentTrack = "";
+    string currentTrack = "", wantTrack = "";
+    static readonly object gate = new object();
+    static readonly Dictionary<string, float[]> composed = new Dictionary<string, float[]>();
+    static readonly HashSet<string> composing = new HashSet<string>();
     readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
     readonly Dictionary<string, AudioClip> tracks = new Dictionary<string, AudioClip>();
     float musicVolume = 0.32f;
@@ -238,18 +242,74 @@ public class AudioFx : MonoBehaviour
 
     // ------------------------------------------------------------------ Música
 
+    /// <summary>
+    /// Pide una pista: village, explore, forest, lake, peaks, citadel, fortress, battle, boss o final. La pista se
+    /// compone en segundo plano la primera vez (sin tirones) y entra con un fundido en cuanto está lista.
+    /// </summary>
     public static void Music(string track)
     {
-        if (I == null || I.currentTrack == track) return;
-        I.currentTrack = track;
-        AudioClip clip;
-        if (!I.tracks.TryGetValue(track, out clip))
+        if (I == null) return;
+        I.wantTrack = track;
+    }
+
+    /// <summary>Deja compuestas de antemano las pistas que tienen que entrar al instante (la de batalla).</summary>
+    public static void Prepare(string track)
+    {
+        if (I != null && !I.tracks.ContainsKey(track)) I.Compose(track);
+    }
+
+    static float[] Synth(string track)
+    {
+        switch (track)
         {
-            clip = track == "boss" ? BossTheme(false) : track == "final" ? BossTheme(true) : track == "village" ? Exploration(true) : Exploration(false);
-            I.tracks[track] = clip;
+            case "boss": return BossTheme(false);
+            case "final": return BossTheme(true);
+            case "village": return Exploration(true);
+            case "explore": return Exploration(false);
+            default: return RegionTheme(track);
         }
-        I.activeMusic = 1 - I.activeMusic;
-        var src = I.music[I.activeMusic];
+    }
+
+    void Compose(string track)
+    {
+        lock (gate)
+        {
+            if (composed.ContainsKey(track) || composing.Contains(track)) return;
+            composing.Add(track);
+        }
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // En la web no hay hilos: se compone en el momento
+        var data = Synth(track);
+        lock (gate) { composed[track] = data; composing.Remove(track); }
+#else
+        var thread = new System.Threading.Thread(() =>
+        {
+            float[] data = null;
+            try { data = Synth(track); } catch (System.Exception) { }
+            lock (gate) { if (data != null) composed[track] = data; composing.Remove(track); }
+        });
+        thread.IsBackground = true;
+        thread.Priority = System.Threading.ThreadPriority.BelowNormal;
+        thread.Start();
+#endif
+    }
+
+    void UpdateMusic()
+    {
+        if (string.IsNullOrEmpty(wantTrack)) return;
+        // Pistas recién compuestas: pasan a ser clips (solo se puede en el hilo principal)
+        if (composed.Count > 0)
+            lock (gate)
+            {
+                foreach (var kv in composed) tracks[kv.Key] = Make(kv.Key, kv.Value);
+                composed.Clear();
+            }
+        if (wantTrack == currentTrack) return;
+        AudioClip clip;
+        if (!tracks.TryGetValue(wantTrack, out clip)) { Compose(wantTrack); return; }
+        currentTrack = wantTrack;
+        activeMusic = 1 - activeMusic;
+        var src = music[activeMusic];
         src.clip = clip;
         src.volume = 0f;
         src.Play();
@@ -263,10 +323,12 @@ public class AudioFx : MonoBehaviour
 
     void Update()
     {
+        UpdateMusic();
         for (int i = 0; i < 2; i++)
         {
             float target = (i == activeMusic && MusicOn) ? musicVolume : 0f;
-            music[i].volume = Mathf.MoveTowards(music[i].volume, target, Time.unscaledDeltaTime * 0.35f);
+            // La batalla entra deprisa; el resto, con un fundido tranquilo
+            music[i].volume = Mathf.MoveTowards(music[i].volume, target, Time.unscaledDeltaTime * (currentTrack == "battle" ? 0.7f : 0.3f));
             if (music[i].volume <= 0f && i != activeMusic && music[i].isPlaying) music[i].Stop();
         }
         // Bajar la música mientras habla una voz
@@ -328,17 +390,106 @@ public class AudioFx : MonoBehaviour
         }
     }
 
-    static AudioClip Finish(string name, float[] d)
+    static float[] Finish(string name, float[] d)
     {
         float peak = 0.001f;
         for (int i = 0; i < d.Length; i++) peak = Mathf.Max(peak, Mathf.Abs(d[i]));
         float g = 0.9f / peak;
         for (int i = 0; i < d.Length; i++) d[i] = (float)System.Math.Tanh(d[i] * g * 1.2f) * 0.85f;
-        return Make(name, d);
+        return d;
+    }
+
+    /// <summary>
+    /// Tema de una región o de batalla. Cada uno tiene su tonalidad, su tempo y su instrumentación:
+    /// forest (Bosque de Cómputo), lake (Lago de Datos), peaks (Picos del Borde), citadel (Ciudadela IAM),
+    /// fortress (Fortaleza Downtime) y battle (cuando te atacan los enemigos).
+    /// </summary>
+    static float[] RegionTheme(string id)
+    {
+        // Acordes (cuatro, dos compases cada vuelta), tempo, y cuánto pesa cada capa
+        int[][] chords;
+        float bpm, pad = 0.1f, arp = 0.07f, lead = 0.11f, bass = 0.16f, density = 0.75f;
+        int drums = 0, leadOctave = 12, leadInst = 3, seed = 3, arpSteps = 8;
+        switch (id)
+        {
+            case "forest":   // La menor, arpegios rápidos: instancias que nunca duermen
+                chords = new[] { new[] { 57, 60, 64 }, new[] { 53, 57, 60 }, new[] { 48, 52, 55 }, new[] { 55, 59, 62 } };
+                bpm = 108f; arp = 0.09f; drums = 1; seed = 11; density = 0.7f;
+                break;
+            case "lake":     // Re mayor, lento y soñador: arpa y colchones, sin batería
+                chords = new[] { new[] { 50, 54, 57 }, new[] { 47, 50, 54 }, new[] { 43, 47, 50 }, new[] { 45, 49, 52 } };
+                bpm = 76f; pad = 0.14f; arp = 0.08f; lead = 0.09f; bass = 0.1f; seed = 21; density = 0.45f; arpSteps = 4; leadInst = 1;
+                break;
+            case "peaks":    // Sol mayor, brillante y con campanas: aire de montaña
+                chords = new[] { new[] { 55, 59, 62 }, new[] { 50, 54, 57 }, new[] { 52, 55, 59 }, new[] { 48, 52, 55 } };
+                bpm = 116f; arp = 0.06f; lead = 0.1f; drums = 1; leadOctave = 24; leadInst = 1; seed = 31; density = 0.8f;
+                break;
+            case "citadel":  // Do menor, marcha solemne con caja: nadie pasa sin permiso
+                chords = new[] { new[] { 48, 51, 55 }, new[] { 44, 48, 51 }, new[] { 51, 55, 58 }, new[] { 46, 50, 53 } };
+                bpm = 96f; pad = 0.12f; arp = 0.04f; drums = 3; seed = 41; density = 0.6f; bass = 0.2f;
+                break;
+            case "fortress": // Re menor grave y lento: latido de bombo y colchones oscuros
+                chords = new[] { new[] { 38, 41, 45 }, new[] { 34, 38, 41 }, new[] { 31, 34, 38 }, new[] { 33, 37, 40 } };
+                bpm = 84f; pad = 0.16f; arp = 0.035f; lead = 0.08f; drums = 4; leadOctave = 24; seed = 51; density = 0.4f; bass = 0.2f; arpSteps = 4;
+                break;
+            default:         // battle: Mi menor, rápido, bajo insistente y batería
+                chords = new[] { new[] { 52, 55, 59 }, new[] { 48, 52, 55 }, new[] { 50, 54, 57 }, new[] { 47, 50, 54 } };
+                bpm = 138f; pad = 0.06f; arp = 0.06f; lead = 0.12f; drums = 5; seed = 61; density = 0.85f; bass = 0.2f;
+                break;
+        }
+        float beat = 60f / bpm;
+        int bars = 8;
+        var d = new float[Mathf.RoundToInt(bars * 4 * beat * Rate)];
+        var rng = new System.Random(seed);
+        int last = 1;
+        for (int bar = 0; bar < bars; bar++)
+        {
+            var ch = chords[bar % 4];
+            float t0 = bar * 4 * beat;
+            foreach (int n in ch) AddNote(d, t0, 4 * beat, Midi(n + (id == "fortress" ? 12 : 0)), pad, 0);
+            // Bajo: dos pulsos por compás (ocho en batalla)
+            int pulses = drums == 5 ? 8 : 2;
+            for (int k = 0; k < pulses; k++)
+                AddNote(d, t0 + k * 4f * beat / pulses, 4f * beat / pulses, Midi(ch[0] - 12 + (drums == 5 && k % 4 == 3 ? 7 : 0)), bass * (k == 0 ? 1f : 0.8f), 2);
+            // Arpegio
+            for (int k = 0; k < arpSteps; k++)
+            {
+                int n = ch[(k + (bar % 2)) % 3] + 12 + (k >= arpSteps * 3 / 4 ? 12 : 0);
+                AddNote(d, t0 + k * 4f * beat / arpSteps, beat, Midi(n), arp, 1);
+            }
+            // Melodía: notas del acorde con pasos cortos entre una y otra; entra a partir del segundo compás
+            if (bar >= 1)
+                for (int k = 0; k < 4; k++)
+                {
+                    if (rng.NextDouble() > density) continue;
+                    last = Mathf.Clamp(last + rng.Next(-1, 2), 0, 4);
+                    int note = ch[last % 3] + leadOctave + (last >= 3 ? 12 : 0);
+                    bool longNote = rng.NextDouble() < 0.35;
+                    AddNote(d, t0 + k * beat, beat * (longNote ? 2.2f : 1.3f), Midi(note), lead, leadInst);
+                    if (longNote) k++;
+                }
+            // Batería
+            for (int k = 0; k < 8; k++)
+            {
+                float t = t0 + k * beat / 2f;
+                switch (drums)
+                {
+                    case 1: AddDrum(d, t, 2, k % 2 == 0 ? 0.13f : 0.08f, rng); if (k % 4 == 0) AddDrum(d, t, 0, 0.22f, rng); break;
+                    case 3: if (k % 4 == 0) AddDrum(d, t, 0, 0.4f, rng); if (k % 4 == 2 || k == 7) AddDrum(d, t, 1, 0.28f, rng); break;
+                    case 4: if (k == 0 || k == 3) AddDrum(d, t, 0, 0.5f, rng); break;
+                    case 5:
+                        if (k % 2 == 0) AddDrum(d, t, 0, 0.5f, rng);
+                        if (k % 4 == 2) AddDrum(d, t, 1, 0.33f, rng);
+                        AddDrum(d, t, 2, 0.16f, rng);
+                        break;
+                }
+            }
+        }
+        return Finish(id, d);
     }
 
     /// <summary>Tema de exploración: acordes suaves, arpegio y melodía en Fa mayor.</summary>
-    static AudioClip Exploration(bool village)
+    static float[] Exploration(bool village)
     {
         float bpm = village ? 92f : 100f;
         float beat = 60f / bpm;
@@ -374,7 +525,7 @@ public class AudioFx : MonoBehaviour
     }
 
     /// <summary>Tema de jefe (y versión épica para Lord Downtime): Re menor, bajo ostinato, batería y metales.</summary>
-    static AudioClip BossTheme(bool final)
+    static float[] BossTheme(bool final)
     {
         float bpm = final ? 156f : 144f;
         float beat = 60f / bpm;

@@ -22,6 +22,9 @@ public class Enemy : Unit
     public bool Puppet { get { return remote; } }
     public int NetAI { get { return ai == AI.Dead ? 0 : (int)ai; } }
 
+    /// <summary>Último momento en que un enemigo estuvo en combate cerca de Cody (para la música de batalla).</summary>
+    public static float LastCombat = -100f;
+
     AI ai = AI.Wander;
     float timer, speed = 4f, aggroRange = 14f, attackRange = 2.2f;
     Vector3 wanderTarget, lungeDir;
@@ -187,6 +190,7 @@ public class Enemy : Unit
         if (player == null) return;
         float dt = Time.deltaTime;
         Vector3 pos = transform.position;
+        if (ai != AI.Wander && ai != AI.Dead && (player.transform.position - pos).sqrMagnitude < 20f * 20f) LastCombat = Time.time;
         if (remote) { PuppetUpdate(player, dt); Animate(dt); return; }
         // Objetivo: el jugador más cercano, sea el de esta pantalla u otro de la sala
         bool alive = player.Alive, see = alive && !Game.I.Paused;
