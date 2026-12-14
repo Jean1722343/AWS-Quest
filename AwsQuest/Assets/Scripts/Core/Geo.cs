@@ -166,18 +166,21 @@ public class Billboard : MonoBehaviour
 {
     Renderer r;
     bool isText, init;
+    Vector3 baseScale;
 
     void LateUpdate()
     {
         var cam = CameraRig.Cam;
         if (cam == null) return;
         transform.rotation = cam.transform.rotation;
-        if (!init) { init = true; r = GetComponent<Renderer>(); isText = GetComponent<TextMesh>() != null; }
+        if (!init) { init = true; r = GetComponent<Renderer>(); isText = GetComponent<TextMesh>() != null; baseScale = transform.localScale; }
         if (r != null && isText)
         {
-            // Los textos flotantes se ocultan si la cámara está pegada o muy lejos.
+            // Los textos flotantes se ocultan si la cámara está pegada o muy lejos, y de cerca no crecen:
+            // a menos de 11 m se encogen con la distancia para ocupar siempre lo mismo en pantalla.
             float d = Vector3.Distance(cam.transform.position, transform.position);
-            r.enabled = d > 4f && d < 75f && (Game.I == null || Game.I.cam == null || (!Game.I.cam.titleMode && !Game.I.CinematicActive));
+            r.enabled = d > 3.2f && d < 75f && (Game.I == null || Game.I.cam == null || (!Game.I.cam.titleMode && !Game.I.CinematicActive));
+            transform.localScale = baseScale * Mathf.Clamp(d / 11f, 0.25f, 1f);
         }
     }
 }

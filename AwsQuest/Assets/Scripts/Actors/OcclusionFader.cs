@@ -14,6 +14,7 @@ public class OcclusionFader : MonoBehaviour
     readonly Dictionary<Transform, Entry> entries = new Dictionary<Transform, Entry>();
     readonly List<Transform> done = new List<Transform>();
     readonly RaycastHit[] hits = new RaycastHit[24];
+    readonly Collider[] near = new Collider[16];
     MaterialPropertyBlock block;
 
     void LateUpdate()
@@ -49,6 +50,25 @@ public class OcclusionFader : MonoBehaviour
                     }
                     e.target = MaxFade;
                 }
+            }
+            // Pegado a la lente: personajes y objetos a menos de 2,6 m de la cámara no tapan media pantalla
+            int m = Physics.OverlapSphereNonAlloc(from, 2.6f, near, ~0, QueryTriggerInteraction.Collide);
+            for (int i = 0; i < m; i++)
+            {
+                var c = near[i];
+                if (c == null || c is MeshCollider) continue;
+                if (c.GetComponentInParent<Unit>() != null || c.GetComponentInParent<Player>() != null) continue;
+                var owner = c.GetComponentInParent<Interactable>();
+                Transform root = owner != null ? owner.transform : c.transform;
+                Entry e;
+                if (!entries.TryGetValue(root, out e))
+                {
+                    var rs = root.GetComponentsInChildren<Renderer>();
+                    if (rs.Length == 0 || rs.Length > 60) continue;
+                    e = new Entry { renderers = rs };
+                    entries[root] = e;
+                }
+                e.target = 0.9f;
             }
         }
 
