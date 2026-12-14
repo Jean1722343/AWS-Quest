@@ -54,7 +54,7 @@ public class MonsterModel : MonoBehaviour
             {
                 string n = s.name.ToLowerInvariant();
                 if (m.idle == null && (n.Contains("idle") || n.Contains("fly"))) m.idle = s.name;
-                if (m.move == null && (n.Contains("walk") || n.Contains("run") || n.Contains("fly"))) m.move = s.name;
+                if (m.move == null && !n.Contains("carry") && (n.Contains("walk") || n.Contains("run") || n.Contains("fly"))) m.move = s.name;
                 if (m.attack == null && (n.Contains("attack") || n.Contains("punch") || n.Contains("bite") || n.Contains("headbutt"))) m.attack = s.name;
                 if (n.Contains("pickup") || n.Contains("sitdown") || n.Contains("defeat") || n.Contains("carry")) continue;
             }
@@ -71,6 +71,19 @@ public class MonsterModel : MonoBehaviour
         if (anim == null) return;
         string clip = moving ? move : idle;
         if (clip != null && !anim.IsPlaying(clip) && (attack == null || !anim.IsPlaying(attack))) anim.CrossFade(clip, 0.2f);
+    }
+
+    /// <summary>Reproduce una vez el clip cuyo nombre contenga el texto (por ejemplo «victory») y vuelve al reposo.</summary>
+    public void Emote(string key)
+    {
+        if (anim == null) return;
+        foreach (AnimationState s in anim)
+            if (s.name.ToLowerInvariant().Contains(key))
+            {
+                anim.CrossFade(s.name, 0.15f);
+                if (idle != null) anim.CrossFadeQueued(idle, 0.25f);
+                return;
+            }
     }
 
     public void Attack()

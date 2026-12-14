@@ -7,6 +7,8 @@ using UnityEngine;
 public class DayNight : MonoBehaviour
 {
     public static float Hour = 9f;              // 0 a 24
+    public static float CinematicHour = 10f;    // hora fija mientras dura una cinemática
+    public static float Doom;                   // 0 a 1: cielo de tormenta roja (Lord Downtime)
     const float DayMinutes = 8f;                // minutos reales por día completo
 
     Light sun;
@@ -42,7 +44,15 @@ public class DayNight : MonoBehaviour
         if (!ready) { Capture(); return; }
         var g = Game.I;
         if (g != null && !g.CinematicActive && !g.Paused) Hour = Mathf.Repeat(Hour + Time.deltaTime * 24f / (DayMinutes * 60f), 24f);
-        if (g != null && g.CinematicActive) Hour = 10f;
+        if (g != null && g.CinematicActive) Hour = CinematicHour;
+        else if (g != null && g.player != null)
+        {
+            // Cerca de la Fortaleza Downtime el cielo se vuelve rojo y oscuro
+            Vector3 pp = g.player.transform.position;
+            float dist = Vector2.Distance(new Vector2(pp.x, pp.z), new Vector2(0f, 155f));
+            bool lordDown = g.save != null && (g.save.bosses & (1 << Story.BossIndex("lord"))) != 0;
+            Doom = Mathf.MoveTowards(Doom, lordDown ? 0f : Mathf.Clamp01((95f - dist) / 45f) * 0.85f, Time.deltaTime * 0.4f);
+        }
 
         // day: 1 a mediodía, 0 de noche (con transición suave al amanecer y al atardecer)
         float sunHeight = Mathf.Sin((Hour - 6f) / 12f * Mathf.PI);
@@ -67,6 +77,20 @@ public class DayNight : MonoBehaviour
         RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.16f, 0.18f, 0.3f), Color.Lerp(ambEq0, warm, dusk * 0.25f), day);
         RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.1f, 0.1f, 0.16f), ambGround0, day);
         RenderSettings.fogColor = Color.Lerp(new Color(0.12f, 0.16f, 0.3f), Color.Lerp(fog0, duskHor, dusk * 0.35f), day);
+
+        if (Doom > 0.001f)
+        {
+            float k = Doom;
+            sky.SetColor("_Top", Color.Lerp(sky.GetColor("_Top"), new Color(0.1f, 0.01f, 0.03f), k));
+            sky.SetColor("_Horizon", Color.Lerp(sky.GetColor("_Horizon"), new Color(0.62f, 0.1f, 0.06f), k));
+            if (sky.HasProperty("_CloudShade")) sky.SetColor("_CloudShade", Color.Lerp(sky.GetColor("_CloudShade"), new Color(0.35f, 0.08f, 0.1f), k));
+            RenderSettings.ambientSkyColor = Color.Lerp(RenderSettings.ambientSkyColor, new Color(0.42f, 0.16f, 0.18f), k);
+            RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor, new Color(0.34f, 0.13f, 0.14f), k);
+            RenderSettings.ambientGroundColor = Color.Lerp(RenderSettings.ambientGroundColor, new Color(0.16f, 0.06f, 0.07f), k);
+            RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, new Color(0.3f, 0.06f, 0.06f), k);
+            sun.color = Color.Lerp(sun.color, new Color(1f, 0.42f, 0.34f), k);
+            sun.intensity *= 1f - 0.35f * k;
+        }
 
         if (g != null && night != wasNight)
         {

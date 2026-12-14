@@ -36,6 +36,15 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 ## Características
 
 - **Historia de origen cinemática**: el reino flotante visto desde lejos, los cinco Núcleos de Servicio, Lord Downtime surgiendo del abismo y sus generales, narrada con voz.
+- **Lecciones animadas**: cada servicio se explica flecha a flecha sobre su diagrama y termina con una pregunta que se responde tocando el nodo correcto.
+- **Biblioteca de AWS**: 22 fichas de servicios para estudiar, con tarjetas de repaso que dan experiencia y créditos, y «Así se hizo este juego», que explica la arquitectura real del proyecto.
+- **Chat de voz por proximidad**: habla con los Codys que tengas cerca; al alejarte, la voz se va perdiendo.
+- **Chat rápido y señales**: seis frases que ven los jugadores de tu sala; «¡Vengan aquí!» y «¡Necesito ayuda!» marcan tu posición en su mapa.
+- **Lord Downtime, un jefe final que no se queda quieto**: persigue a Cody a zancadas con pisadas que hacen temblar la cámara, lo rodea, encadena tajos de espada, embiste y cae encima de un salto aplastante.
+- **Cinemática final**: la tormenta se disipa sobre el castillo, los Núcleos de Servicio se reencienden uno a uno, la disponibilidad vuelve al 99,99 %, la Villa Bucket lo celebra con fuegos artificiales y Cody regresa a la plaza del pueblo.
+- **Castillo de Lord Downtime**: una fortaleza con torre del homenaje de 60 m, portón de lava, cristal de corrupción con un haz al cielo y una tormenta roja que crece al acercarse.
+- **Cofres por rareza** (madera, plata y épico) que saltan para llamar la atención y se abren con una explosión de botín.
+- **Barra de vida** con insignia de nivel y anillo de experiencia, marcas cada 10 %, rastro de daño y aviso de vida baja.
 - **Reino flotante**: Nubaria cuelga del cielo sobre un mar de nubes, rodeada de islotes que se mecen.
 - **Entrenamiento interactivo** de 7 pasos con la Maestra Ada: caminar, girar la cámara, saltar, combo, rodar, subir Objetos S3 a un bucket (PUT) y restaurar un Snapshot EBS, con el botón resaltado en pantalla.
 - **Casas con interior**: entra en las casas de cada pueblo, descansa en la cama (Auto Scaling te restaura), lee la guía de arquitectura y habla con sus habitantes.
@@ -49,6 +58,7 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 - **Selección de clase con diagrama de habilidades**: radar de estadísticas y árbol de habilidades de cada clase.
 - **Armas de AWS** con rareza (rara, épica, legendaria) y un efecto de su servicio: Espada Lambda, Lanza Kinesis, Daga de Mínimo Privilegio, Martillo de Instancia, Hacha Auto Scaling, Mandoble Glacier y Báculo Bedrock. Se ven en la mano de Cody.
 - **Fragmentos de código**: 14 pergaminos y libros con código real (AWS CLI, Python con boto3, políticas IAM y CloudFormation), su explicación y el diagrama del servicio; quedan guardados en el Códex.
+- **Partidas en el menú de inicio**: Cody te saluda y ves las cuatro partidas en línea con sus jugadores; un toque en «Unirse» y entras.
 - **Salas multijugador**: cuatro salas; cuantos más jugadores hay en la tuya, más fuertes son los enemigos (+35 % por jugador).
 - **Ciclo de día y noche** con amanecer, atardecer y luna.
 - **Mapa ilustrado** con relieve, iconos de servicios, torres, jefes, mazmorras y cofres.
@@ -106,19 +116,21 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 
 | Mecánica | Cómo funciona | Qué enseña de AWS |
 |---|---|---|
-| **Historia y certificaciones** | 22 capítulos; cada maestro da una lección con diagrama y una Prueba de Certificación (2 de 3) | Los conceptos de S3, EC2, Lambda, DynamoDB, CloudFront e IAM |
+| **Historia y certificaciones** | 22 capítulos; cada maestro da una lección animada paso a paso sobre el diagrama, con una pregunta que se responde tocando el propio diagrama, y una Prueba de Certificación (2 de 3) | Los conceptos de S3, EC2, Lambda, DynamoDB, CloudFront e IAM |
 | **Disponibilidad de Nubaria** | Sube del 12 % al 99,99 % al recuperar los cinco Núcleos de Servicio | Qué significa la disponibilidad de un sistema |
 | **Hechizos** | Seis hechizos que gastan capacidad y tienen enfriamiento | Para qué sirve cada servicio |
 | **Combinaciones** | Dos hechizos seguidos en menos de 3 s desatan un efecto y su diagrama | Arquitecturas reales: eventos S3 → Lambda, DynamoDB Streams, CDN, roles, Auto Scaling |
 | **Combate cuerpo a cuerpo** | Golpes y patadas encadenados (G G P, P P G, G P G, P P P), patada voladora en el aire, rodar con invulnerabilidad | — |
-| **Jefes** | Seis jefes con patrones de ataque, dos fases de furia y refuerzos | Cada jefe es un error de arquitectura: datos huérfanos, CPU al 100 %, Scan completo, DDoS, usuario raíz sin MFA y caída total |
+| **Jefes** | Seis jefes que persiguen a Cody con patrones de ataque telegrafiados, dos fases de furia y refuerzos; Lord Downtime añade combo de espada y salto aplastante | Cada jefe es un error de arquitectura: datos huérfanos, CPU al 100 %, Scan completo, DDoS, usuario raíz sin MFA y caída total |
 | **Armas y armaduras** | Botín con rarezas; se ven sobre Cody | Lambda, Kinesis, IAM, EC2, Auto Scaling, Glacier, Bedrock, VPC, WAF, CloudFront, Multi-AZ |
 | **Taller de Arquitectura** | Cartas de servicios que se combinan en ocho arquitecturas con mejoras permanentes | Patrones: web global, API sin servidores, alta disponibilidad, perímetro seguro, observabilidad... |
 | **Fragmentos de código** | Pergaminos y libros coleccionables | AWS CLI, boto3, políticas IAM y CloudFormation reales |
 | **Exploración** | Mapa con niebla, torres Route 53 de viaje rápido, casas con interior, nado y buceo, día y noche | DNS como «guía» para llegar a donde quieres |
-| **Multijugador** | Cuatro salas; ves a otros jugadores, sus emotes y hazañas; la dificultad sube con los jugadores de la sala; incidente global cooperativo | WebSockets con API Gateway, Lambda y DynamoDB |
+| **Multijugador** | Cuatro salas; ves a otros jugadores con su arma y su armadura, sus bailes y sus hazañas; chat rápido con señales en el mapa, lista de jugadores con «Ir con…», botín de jefe y curación compartidos; la dificultad sube con los jugadores de la sala; incidente global cooperativo | WebSockets con API Gateway, Lambda y DynamoDB |
+| **Chat de voz por proximidad** | Pulsa el micrófono y habla: los jugadores cercanos te oyen en 3D y la voz se apaga con la distancia (nítida a menos de 6 m, inaudible a partir de 45 m). En la versión web se escucha; para hablar hace falta la app de Android | Audio en tiempo real sobre la WebSocket API: 8 kHz, ley μ, trozos de 250 ms |
+| **Biblioteca de AWS** | 22 fichas de estudio (qué es, cuándo usarlo, claves, ejemplo, facturación y pista de examen) con repaso de verdadero o falso, y el apartado «Así se hizo este juego» con cinco diagramas | Cómputo, almacenamiento, bases de datos, redes, seguridad, integración, operación e IA |
 | **Niveles de amenaza** | Normal, Incidente y Caos: enemigos más fuertes a cambio de más botín | — |
-| **Voces** | Todos los diálogos tienen voz: 124 clips con 18 voces distintas | — |
+| **Voces** | Todos los diálogos tienen voz y Cody dice una frase en cada baile: 136 clips con 18 voces distintas | — |
 
 ## Controles
 
@@ -188,7 +200,7 @@ flowchart LR
 | **Amazon S3** | Guarda la versión web (WebGL) y el APK en un bucket privado, cifrado y sin acceso público |
 | **Amazon CloudFront** | Sirve el juego por HTTPS desde el borde con caché y compresión Brotli; accede al bucket con Origin Access Control |
 | **Amazon API Gateway** | Una HTTP API para el ranking (con límite de peticiones) y una WebSocket API para el multijugador |
-| **AWS Lambda** | `leaderboard.py` valida y guarda puntuaciones; `multiplayer.py` gestiona conexiones, salas, movimientos, eventos y el incidente global |
+| **AWS Lambda** | `leaderboard.py` valida y guarda puntuaciones; `multiplayer.py` gestiona conexiones, salas, movimientos, equipo visible, eventos, chat rápido, voz por proximidad y el incidente global |
 | **Amazon DynamoDB** | Tabla de puntuaciones con índice secundario global para ordenar; tabla de conexiones con TTL, sala de cada jugador y contador atómico de la misión cooperativa |
 | **AWS IAM** | Cada Lambda tiene un rol que solo puede tocar su tabla y su API |
 | **AWS CloudFormation** | Toda la infraestructura se crea y actualiza desde una plantilla |
@@ -262,7 +274,7 @@ backend/
 ## Créditos
 
 - Cody es la mascota de Código Facilito; aparece aquí como homenaje para su hackathon.
-- Voces de todos los diálogos (124 clips, 18 voces distintas) generadas con ElevenLabs.
+- Voces de todos los diálogos y de los bailes de Cody (136 clips, 18 voces distintas) generadas con ElevenLabs.
 - Modelos 3D CC0: [Quaternius](https://quaternius.com) (Ultimate Animated Character Pack, Medieval Village Pack, Ultimate Nature Pack, Animated Monster Pack y Cute Animated Monsters) y [Kenney](https://kenney.nl) (Nature Kit, Fantasy Town Kit y Castle Kit).
 - Iconos de servicios dibujados por código al estilo de los iconos de arquitectura de AWS (no son los archivos oficiales).
 - Mundo, Cody, shaders (cel shading, agua, cielo, holograma y posprocesado), música y efectos de sonido creados por código para este proyecto.

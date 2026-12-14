@@ -8,13 +8,14 @@ public class Boss : Unit
     public int phase = 1;
     public bool engaged;
 
-    enum Pattern { Slam, Shockwave, Barrage, Charge, Summon, Rain, Teleport }
+    enum Pattern { Slam, Shockwave, Barrage, Charge, Summon, Rain, Teleport, Cleave, Leap }
 
     Transform model;
     readonly List<Transform> animated = new List<Transform>();
     Vector3 arenaCenter;
     float attackTimer = 2.5f, speed = 3.2f, busy;
-    bool charging;
+    bool charging, leaping;
+    float rooted, stepTimer, strafeSign = 1f;
     Vector3 chargeDir;
     float chargeTime;
     int summonCount;
@@ -91,7 +92,7 @@ public class Boss : Unit
                     for (int s = -1; s <= 1; s += 2)
                         Geo.ConeObj(model, new Vector3(s * 0.55f, 7.2f, 0), new Vector3(0.3f, 1.3f, 0.3f), M(new Color(0.95f, 0.75f, 0.25f)), new Vector3(0, 0, s * -30));
                 }
-                radius = 2.4f; speed = 3.8f; break;
+                radius = 2.4f; speed = 5f; break;
         }
         var shadow = Geo.Mesh(Geo.FlatQuad, transform, "Sombra", new Vector3(0, 0.1f, 0), Vector3.one * radius * 3f,
                               Mat.DecalInstance(new Color(0, 0, 0, 0.4f), Mat.SoftDot));
@@ -309,7 +310,10 @@ public class Boss : Unit
             engaged = false;
             hp = maxHp;
             phase = 1;
+            charging = leaping = false;
+            busy = rooted = 0f;
             transform.position = arenaCenter;
+            if (monster != null) monster.Moving(false);
             Game.I.OnBossReset(this);
             return;
         }
@@ -323,33 +327,94 @@ public class Boss : Unit
         {
             chargeTime -= dt;
             Vector3 np = transform.position + chargeDir * 22f * dt;
-            if (Vector3.Distance(new Vector3(np.x, 0, np.z), new Vector3(arenaCenter.x, 0, arenaCenter.z)) < def.arenaRadius + 4f) SetPos(np);
+            // La embestida se detiene contra los muros, el trono o la escalinata
+            if (Obstructed(np, radius * 0.5f)) chargeTime = 0f;
+            else if (Vector3.Distance(new Vector3(np.x, 0, np.z), new Vector3(arenaCenter.x, 0, arenaCenter.z)) < def.arenaRadius + 4f) SetPos(np);
             if (Vector3.Distance(transform.position, pp) < radius + 1.2f) player.Hurt(damage * 1.2f, transform.position);
+            if (monster != null) monster.Moving(true);
             if (chargeTime <= 0f) charging = false;
             if (Random.value < 0.5f) VFX.Dust(transform.position, 3);
             return;
         }
 
-        if (busy > 0f) { busy -= dt; return; }
+        // Mientras salta, la corrutina lo mueve
+        if (leaping) return;
 
-        if (dist > 0.1f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(to), dt * 4f);
-        if (dist > radius + 3f && def.id != "dragon") Walk(to.normalized * speed * (phase == 3 ? 1.4f : 1f) * dt);
+        // «rooted» lo clava en el sitio (onda, carga, combo); «busy» solo le impide empezar otro ataque:
+        // así sigue persiguiendo a Cody mientras caen sus ataques a distancia
+        if (rooted > 0f) rooted -= dt;
+        bool moved = false;
+        if (rooted <= 0f)
+        {
+            if (dist > 0.1f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(to), dt * 5f);
+            moved = Pursue(to, dist, dt);
+        }
+        if (monster != null) monster.Moving(moved);
+        Footsteps(moved, dt);
+
+        if (busy > 0f) { busy -= dt; return; }
 
         attackTimer -= dt;
         if (attackTimer <= 0f)
         {
-            DoAttack(PickPattern(), pp);
+            DoAttack(PickPattern(dist), pp);
             float pace = phase == 3 ? 0.55f : phase == 2 ? 0.75f : 1f;
             attackTimer = (2.2f + Random.value * 1.2f) * pace;
         }
     }
 
-    void Walk(Vector3 delta)
+    /// <summary>Persigue a Cody; Lord Downtime además lo rodea cuando lo tiene a tiro de espada.</summary>
+    bool Pursue(Vector3 to, float dist, float dt)
+    {
+        if (def.id == "dragon") return false;
+        bool lord = def.id == "lord";
+        float reach = radius + (lord ? 2.4f : 3f);
+        float v = speed * (phase == 3 ? 1.4f : phase == 2 ? 1.15f : 1f);
+        Vector3 dir = to.normalized;
+        if (dist > reach)
+        {
+            if (lord && dist > 13f) v *= 1.5f;   // zancadas largas si Cody se aleja
+            return Walk(dir * v * dt);
+        }
+        if (lord && dist > 0.5f)
+        {
+            // Lo rodea a distancia de espada; si Cody se le mete debajo, retrocede
+            Vector3 side = Vector3.Cross(Vector3.up, dir) * strafeSign;
+            Vector3 step = side * 0.45f;
+            if (dist < radius + 1.7f) step -= dir * 0.8f;
+            if (!Walk(step * v * dt)) strafeSign = -strafeSign;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Pisadas: polvo, sonido y un leve temblor con los jefes pesados.</summary>
+    void Footsteps(bool moved, float dt)
+    {
+        if (!moved || hoverBase > 0f) { stepTimer = 0.15f; return; }
+        stepTimer -= dt;
+        if (stepTimer > 0f) return;
+        stepTimer = def.id == "lord" ? 0.42f : 0.5f;
+        VFX.Dust(transform.position, def.id == "lord" ? 5 : 3);
+        AudioFx.Play("step", 0.5f);
+        if (def.id == "lord" && Player.I != null && Vector3.Distance(Player.I.transform.position, transform.position) < 18f) CameraRig.Shake(0.07f);
+    }
+
+    bool Walk(Vector3 delta)
+    {
+        if (TryStep(delta)) return true;
+        // Si algo estorba, se desliza por un lado en vez de quedarse parado
+        Vector3 side = Vector3.Cross(Vector3.up, delta.normalized) * delta.magnitude;
+        return TryStep((delta + side) * 0.7f) || TryStep((delta - side) * 0.7f);
+    }
+
+    bool TryStep(Vector3 delta)
     {
         Vector3 np = transform.position + delta;
-        if (Obstructed(np, radius * 0.5f)) return;
-        if (Vector3.Distance(new Vector3(np.x, 0, np.z), new Vector3(arenaCenter.x, 0, arenaCenter.z)) > def.arenaRadius) return;
+        if (Obstructed(np, radius * 0.5f)) return false;
+        if (Vector3.Distance(new Vector3(np.x, 0, np.z), new Vector3(arenaCenter.x, 0, arenaCenter.z)) > def.arenaRadius) return false;
         SetPos(np);
+        return true;
     }
 
     void SetPos(Vector3 p)
@@ -358,8 +423,14 @@ public class Boss : Unit
         transform.position = p;
     }
 
-    Pattern PickPattern()
+    Pattern PickPattern(float dist)
     {
+        if (def.id == "lord")
+        {
+            // De cerca, la espada; de lejos, se planta encima de un salto
+            if (dist < radius + 5f && Random.value < 0.6f) return Pattern.Cleave;
+            if (dist > 12f && Random.value < 0.5f) return Pattern.Leap;
+        }
         var options = new List<Pattern>();
         switch (def.id)
         {
@@ -392,6 +463,7 @@ public class Boss : Unit
                 float delay = phase == 3 ? 0.75f : 1.05f;
                 VFX.Telegraph(target, r, delay, danger);
                 busy = delay + 0.3f;
+                rooted = 0.45f;
                 StartCoroutine(Delayed(delay, () => Explode(target, r, damage * 1.3f, def.color + new Color(0.4f, 0.3f, 0.2f))));
                 if (phase == 3)
                     StartCoroutine(Delayed(0.5f, () =>
@@ -405,7 +477,7 @@ public class Boss : Unit
             case Pattern.Shockwave:
             {
                 VFX.Telegraph(transform.position, 4f, 0.7f, danger);
-                busy = 1.6f;
+                busy = rooted = 1.6f;
                 StartCoroutine(Delayed(0.7f, () => StartCoroutine(Wave(transform.position, def.arenaRadius + 4f, 1.4f))));
                 break;
             }
@@ -414,6 +486,7 @@ public class Boss : Unit
                 int count = def.id == "dragon" ? 16 : def.id == "hidra" ? 9 : phase == 3 ? 14 : 6;
                 float spread = def.id == "dragon" ? 80f : 50f;
                 busy = 0.9f;
+                rooted = def.id == "lord" ? 0.3f : 0.9f;
                 StartCoroutine(Barrage(count, spread));
                 break;
             }
@@ -423,7 +496,7 @@ public class Boss : Unit
                 dir.y = 0;
                 chargeDir = dir.normalized;
                 VFX.Telegraph(transform.position + chargeDir * 6f, 3f, 0.6f, danger);
-                busy = 0.6f;
+                busy = rooted = 0.6f;
                 StartCoroutine(Delayed(0.6f, () => { charging = true; chargeTime = Mathf.Min(1.2f, dir.magnitude / 22f + 0.3f); }));
                 AudioFx.Play("roar", 0.7f);
                 break;
@@ -432,6 +505,7 @@ public class Boss : Unit
             {
                 if (summonCount > 10) { DoAttack(Pattern.Slam, target); return; }
                 busy = 1f;
+                rooted = 0.6f;
                 var minion = new SpawnDef(def.id == "lord" ? "Error 503" : def.id == "sombra" ? "Credencial Filtrada" : "Proceso Zombi",
                                           def.id == "lord" || def.id == "sombra" ? EnemyKind.Wraith : EnemyKind.Bug,
                                           def.color * 1.3f, Vector2.zero, 0, 0, Mathf.Max(1, Player.I.Level - 1));
@@ -451,6 +525,7 @@ public class Boss : Unit
             case Pattern.Rain:
             {
                 busy = 0.8f;
+                rooted = 0.4f;
                 int n = phase == 3 ? 9 : 6;
                 for (int i = 0; i < n; i++)
                 {
@@ -467,7 +542,7 @@ public class Boss : Unit
                 VFX.Burst(Center, new Color(0.6f, 0.2f, 0.9f), 30, 8f, 0.6f, 0.6f);
                 var off = Random.insideUnitCircle.normalized * 7f;
                 Vector3 np = target + new Vector3(off.x, 0, off.y);
-                if (Vector3.Distance(new Vector3(np.x, 0, np.z), new Vector3(arenaCenter.x, 0, arenaCenter.z)) > def.arenaRadius) np = arenaCenter;
+                if (Vector3.Distance(new Vector3(np.x, 0, np.z), new Vector3(arenaCenter.x, 0, arenaCenter.z)) > def.arenaRadius || Obstructed(np, radius * 0.5f)) np = arenaCenter;
                 SetPos(np);
                 VFX.Burst(Center, new Color(0.6f, 0.2f, 0.9f), 30, 8f, 0.6f, 0.6f);
                 AudioFx.Play("blink", 0.6f);
@@ -475,7 +550,96 @@ public class Boss : Unit
                 attackTimer = 0.5f;
                 break;
             }
+            case Pattern.Cleave:
+            {
+                int hits = phase >= 2 ? 3 : 2;
+                float delay = phase == 3 ? 0.4f : 0.55f;
+                busy = rooted = hits * (delay + 0.25f) + 0.2f;
+                StartCoroutine(Cleave(hits, delay));
+                break;
+            }
+            case Pattern.Leap:
+            {
+                // Aterriza donde está Cody, sin salirse de la arena ni caer sobre el trono
+                Vector3 flat = target - arenaCenter;
+                flat.y = 0;
+                if (flat.magnitude > def.arenaRadius - 3f) target = arenaCenter + flat.normalized * (def.arenaRadius - 3f);
+                target.y = World.Height(target.x, target.z);
+                if (Obstructed(target, radius * 0.5f)) { DoAttack(Pattern.Slam, target); return; }
+                busy = 1.9f;
+                StartCoroutine(Leap(target));
+                break;
+            }
         }
+    }
+
+    /// <summary>Combo de espada: tajos telegrafiados delante de él, avanzando un paso con cada uno.</summary>
+    System.Collections.IEnumerator Cleave(int hits, float delay)
+    {
+        for (int i = 0; i < hits; i++)
+        {
+            if (!Alive || !engaged || Player.I == null) yield break;
+            Vector3 fwd = Player.I.transform.position - transform.position;
+            fwd.y = 0;
+            if (fwd.sqrMagnitude < 0.01f) fwd = transform.forward;
+            fwd.Normalize();
+            transform.rotation = Quaternion.LookRotation(fwd);
+            Vector3 spot = transform.position + fwd * (radius + 2.4f);
+            VFX.Telegraph(spot, 4.2f, delay, new Color(1f, 0.2f, 0.15f));
+            if (monster != null) monster.Attack();
+            AudioFx.Play("swing", 0.8f);
+            yield return new WaitForSeconds(delay);
+            if (!Alive || !engaged) yield break;
+            // Avanza con el tajo, sin llegar a pisar a Cody
+            Vector3 gap = Player.I.transform.position - transform.position;
+            gap.y = 0;
+            float lunge = Mathf.Clamp(gap.magnitude - (radius + 1.8f), 0f, 2.2f);
+            if (lunge > 0.05f) Walk(fwd * lunge);
+            Explode(spot, 4.2f, damage * 1.1f, new Color(1f, 0.3f, 0.25f));
+            yield return new WaitForSeconds(0.25f);
+        }
+    }
+
+    /// <summary>Salto aplastante: se agacha, vuela en arco y cae sobre el punto marcado.</summary>
+    System.Collections.IEnumerator Leap(Vector3 target)
+    {
+        leaping = true;
+        if (monster != null) monster.Moving(false);
+        Vector3 from = transform.position;
+        const float crouch = 0.4f, flight = 0.95f;
+        VFX.Telegraph(target, 6.5f, crouch + flight, new Color(1f, 0.2f, 0.15f));
+        AudioFx.Play("roar", 0.7f);
+        float t = 0f;
+        while (t < crouch)
+        {
+            t += Time.deltaTime;
+            model.localScale = new Vector3(1f + 0.12f * t / crouch, 1f - 0.22f * t / crouch, 1f + 0.12f * t / crouch);
+            yield return null;
+        }
+        model.localScale = Vector3.one;
+        VFX.Dust(from, 14);
+        Vector3 look = target - from;
+        look.y = 0;
+        if (look.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(look);
+        t = 0f;
+        while (t < flight)
+        {
+            if (!Alive || !engaged) { leaping = false; yield break; }
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / flight);
+            Vector3 p = Vector3.Lerp(from, target, k);
+            p.y = Mathf.Lerp(from.y, target.y, k) + Mathf.Sin(k * Mathf.PI) * 9f;
+            transform.position = p;
+            yield return null;
+        }
+        SetPos(target);
+        leaping = false;
+        rooted = 0.5f;
+        if (!Alive || !engaged) yield break;
+        Explode(target, 6.5f, damage * 1.4f, new Color(1f, 0.3f, 0.2f));
+        CameraRig.Shake(0.7f);
+        VFX.Dust(target, 18);
+        if (phase >= 2) StartCoroutine(Wave(target, 14f, 0.9f));
     }
 
     System.Collections.IEnumerator Delayed(float t, System.Action a)
@@ -586,8 +750,9 @@ public class Boss : Unit
     void Enrage(int p, string text)
     {
         phase = p;
-        busy = 1.2f;
+        busy = rooted = 1.2f;
         attackTimer = 0.8f;
+        if (monster != null) monster.Emote("victory");
         Color c = p == 3 ? new Color(1f, 0.2f, 0.1f) : new Color(1f, 0.55f, 0.1f);
         VFX.Pillar(transform.position, c, 16f);
         VFX.Ring(transform.position, c, 18f, 0.8f);
@@ -612,8 +777,10 @@ public class Boss : Unit
     void ChangePhase(int p, string[] lines, Color c)
     {
         phase = p;
-        busy = 1.5f;
+        busy = rooted = 1.5f;
         attackTimer = 2f;
+        speed += 0.6f;
+        if (monster != null) monster.Emote("victory");
         VFX.Pillar(transform.position, c, 20f);
         VFX.Ring(transform.position, c, 25f, 1f);
         CameraRig.Shake(0.8f);

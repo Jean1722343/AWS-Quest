@@ -510,6 +510,17 @@ public class Player : MonoBehaviour
         VFX.Pillar(transform.position, new Color(0.4f, 1f, 0.6f), 5f);
         AudioFx.Play("heal", 0.8f);
         Game.I.Toast("Snapshot EBS restaurado: +vida");
+        // En equipo, el Snapshot también cura a los compañeros que estén cerca
+        if (Net.I != null && Net.I.NearbyTeammate(transform.position, 16f) != null) Net.I.SendCode(11);
+    }
+
+    /// <summary>Curación recibida de un compañero (fracción de la vida máxima).</summary>
+    public void HealBy(float fraction)
+    {
+        if (!Alive) return;
+        hp = Mathf.Min(MaxHp, hp + MaxHp * fraction);
+        VFX.Pillar(transform.position, new Color(0.4f, 1f, 0.6f), 5f);
+        AudioFx.Play("heal", 0.8f);
     }
 
     // ------------------------------------------------------------------ Hechizos

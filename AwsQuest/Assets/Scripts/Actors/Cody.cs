@@ -23,6 +23,8 @@ public class Cody : MonoBehaviour
 
     public State state { get; private set; }
     float stateTime, stateLength;
+    /// <summary>Se anima aunque el juego esté en pausa (Cody saluda en la pantalla de título).</summary>
+    public bool unscaled;
     int attackIndex, emote;
     float move;          // 0..1
     float walkPhase;
@@ -428,14 +430,14 @@ public class Cody : MonoBehaviour
 
     void Update()
     {
-        float dt = Time.deltaTime;
+        float dt = unscaled ? Time.unscaledDeltaTime : Time.deltaTime;
         stateTime += dt;
         if (state != State.Normal && state != State.Down && stateTime >= stateLength) Enter(State.Normal, 0f);
 
         moveS = Mathf.Lerp(moveS, move, 1f - Mathf.Exp(-dt * 7f));
         float mv = moveS;
         walkPhase += dt * Mathf.Lerp(0f, 12f, mv) * (mv > 0.85f ? 1.15f : 1f);
-        float t = Time.time;
+        float t = unscaled ? Time.unscaledTime : Time.time;
         float s = Mathf.Sin(walkPhase);
         float c2 = Mathf.Cos(walkPhase);
         float bounce = Mathf.Abs(Mathf.Sin(walkPhase)) * mv;

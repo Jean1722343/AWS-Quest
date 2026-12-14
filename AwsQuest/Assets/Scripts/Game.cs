@@ -28,6 +28,8 @@ public class Game : MonoBehaviour
     float hitStop, tick, saveTimer, downTimer = -1f;
     int lastRegion = -2;
     bool titleOpen, introStarted, purposeShown;
+    float titleWave = 1.2f;
+    static bool titleGreeted;
     string lastTip = "";
 
     // Mazmorra en curso
@@ -98,8 +100,10 @@ public class Game : MonoBehaviour
         ui = gameObject.AddComponent<GameUI>();
         ui.Build(this);
         gameObject.AddComponent<Net>();
+        gameObject.AddComponent<VoiceChat>();
 
         if (save.mainStage >= Story.Main.Length - 2 && World.GateBarrier != null) Destroy(World.GateBarrier);
+        if (save.epilogueSeen) World.Purify();   // Lord Downtime ya cayó: el castillo queda sin su corona de corrupción
         RefreshMarkers();
         AudioFx.Music("village");
 
@@ -239,62 +243,168 @@ public class Game : MonoBehaviour
         RenderSettings.fogStartDistance = 400f;
         RenderSettings.fogEndDistance = 2200f;
 
-        // Lord Downtime gigante en el abismo, al norte del reino
+        float fov0 = camera.fieldOfView;
+        var cine = new GameObject("Cinemática").transform;
+
+        // Lord Downtime, colosal, en el abismo al norte del reino (asoma por detrás de su castillo)
         var lordRoot = new GameObject("Lord (cinemática)").transform;
-        lordRoot.position = new Vector3(0, -230f, 300f);
+        lordRoot.SetParent(cine, false);
+        lordRoot.position = new Vector3(0, -340f, 300f);
         lordRoot.rotation = Quaternion.Euler(0, 180f, 0);
-        var lord = MonsterModel.Spawn("Quaternius/Bosses/Knight_Golden_Male", lordRoot, 120f, new Color(0.3f, 0.02f, 0.08f));
-        VFX.Glow(lordRoot, new Color(1f, 0.1f, 0.2f, 0.4f), 160f, new Vector3(0, 70f, 0));
+        var lord = MonsterModel.Spawn("Quaternius/Bosses/Knight_Golden_Male", lordRoot, 190f, new Color(0.3f, 0.02f, 0.08f));
+        VFX.Glow(lordRoot, new Color(1f, 0.1f, 0.2f, 0.45f), 260f, new Vector3(0, 120f, 0));
+        // Corona de cristales oscuros girando sobre su cabeza
+        var crown = Geo.Pivot(lordRoot, "Corona", new Vector3(0, 205f, 0));
+        Material crownMat = Mat.Toon(new Color(1f, 0.2f, 0.18f), 0, new Color(1f, 0.15f, 0.1f));
+        for (int i = 0; i < 10; i++)
+        {
+            float a = i * 36f * Mathf.Deg2Rad;
+            var cr = Geo.Pivot(crown, "Cristal", new Vector3(Mathf.Sin(a) * 42f, (i % 2) * 6f, Mathf.Cos(a) * 42f));
+            Geo.PyramidObj(cr, Vector3.zero, new Vector3(7f, 13f, 7f), crownMat);
+            Geo.PyramidObj(cr, Vector3.zero, new Vector3(7f, 13f, 7f), crownMat, new Vector3(180f, 0, 0));
+        }
+        crown.gameObject.AddComponent<Spinner>().speed = new Vector3(0, 30f, 0);
         lordRoot.gameObject.SetActive(false);
-        Vector3 lordHead = new Vector3(0, 95f, 300f);
+        Vector3 lordHead = new Vector3(0, 120f, 300f);
+
+        // Los Núcleos de Servicio: un cristal y un haz de luz sobre cada región
+        Color[] svc = { Story.S3Color, Story.EC2Color, Story.LambdaColor, Story.DynamoColor, Story.CloudFrontColor, Story.IAMColor };
+        var cores = new GameObject[svc.Length];
+        for (int k = 0; k < svc.Length; k++)
+        {
+            Vector3 gp = World.Ground(Story.Regions[k].center);
+            var core = new GameObject("Núcleo").transform;
+            core.SetParent(cine, false);
+            core.position = gp;
+            Color c = Color.Lerp(svc[k], Color.white, 0.25f);
+            Geo.Cyl(core, new Vector3(0, 230f, 0), new Vector3(5f, 190f, 5f), Mat.FXInstance(new Color(c.r, c.g, c.b, 0.34f), Mat.Solid)).AddComponent<Pulse>();
+            var gem = Geo.Pivot(core, "Cristal", new Vector3(0, 48f, 0));
+            Material gm = Mat.Toon(c, 0, c * 0.9f);
+            Geo.PyramidObj(gem, Vector3.zero, new Vector3(11f, 15f, 11f), gm);
+            Geo.PyramidObj(gem, Vector3.zero, new Vector3(11f, 15f, 11f), gm, new Vector3(180f, 0, 0));
+            gem.gameObject.AddComponent<Spinner>().speed = new Vector3(0, 50f, 0);
+            VFX.Glow(core, new Color(c.r, c.g, c.b, 0.5f), 60f, new Vector3(0, 48f, 0));
+            cores[k] = core.gameObject;
+        }
+        GameObject codyBeam = null;
 
         Vector3 cody = player.transform.position, f = player.transform.forward, side = Vector3.Cross(Vector3.up, f);
+        float plaza = World.Height(0, -100);   // altura del suelo en la plaza de la Villa Bucket
         var shots = new[]
         {
-            new[] { new Vector3(-640, 270, -560), new Vector3(-480, 210, -600), new Vector3(0, -20, 0) },
-            new[] { new Vector3(90, 80, -170), new Vector3(-90, 90, -140), new Vector3(0, 10, 10) },
-            new[] { new Vector3(30, 16, -64), new Vector3(10, 9, -80), new Vector3(0, 3, -100) },
-            // De frente a Lord Downtime (mira hacia el reino), con la cámara flotando fuera del borde norte
-            new[] { new Vector3(190, 60, 215), new Vector3(125, 95, 232), new Vector3(0, 40, 300) },
-            new[] { new Vector3(-40, 170, -170), new Vector3(30, 200, -120), new Vector3(0, 0, 80) },
+            // 0 El reino flotante al amanecer   1 Los núcleos   2 La paz de la Villa Bucket
+            new[] { new Vector3(-660, 300, -580), new Vector3(-430, 190, -560), new Vector3(0, 10, 0) },
+            new[] { new Vector3(120, 95, -190), new Vector3(-110, 120, -120), new Vector3(0, 35, 10) },
+            // La cámara baja entre los tejados hasta la fuente de la plaza, con los aldeanos a la vista
+            new[] { new Vector3(1, plaza + 11f, -66), new Vector3(-3, plaza + 4.2f, -82), new Vector3(0, plaza + 3f, -100) },
+            // 3 Lord Downtime se alza tras su castillo   4 Apaga los núcleos   5 Sus generales   6 Cody
+            new[] { new Vector3(95, 38, 55), new Vector3(-30, 62, 92), new Vector3(0, 95, 300) },
+            new[] { new Vector3(-60, 210, -200), new Vector3(40, 240, -130), new Vector3(0, 10, 90) },
             new[] { new Vector3(-170, 95, -40), new Vector3(170, 95, 20), new Vector3(0, 0, 60) },
-            new[] { cody + f * 14f + side * 6f + Vector3.up * 8f, cody + f * 4.2f + side * 1.2f + Vector3.up * 2.2f, cody + Vector3.up * 1.3f },
+            new[] { cody + f * 15f + side * 7f + Vector3.up * 9f, cody + f * 4.2f + side * 1.2f + Vector3.up * 2.2f, cody + Vector3.up * 1.3f },
         };
-        Color[] svc = { Story.S3Color, Story.EC2Color, Story.LambdaColor, Story.DynamoColor, Story.CloudFrontColor, Story.IAMColor };
+        float[] hourA = { 6.3f, 7.1f, 8.2f, 9.5f, 9.5f, 9.5f, 6.5f }, hourB = { 7.1f, 8.2f, 9.5f, 9.5f, 9.5f, 9.5f, 7.2f };
+        float[] doomA = { 0f, 0f, 0f, 0f, 1f, 1f, 0.9f }, doomB = { 0f, 0f, 0f, 1f, 1f, 1f, 0.15f };
+        float[] fovA = { 48f, 60f, 55f, 74f, 62f, 62f, 58f }, fovB = { 58f, 60f, 50f, 66f, 62f, 62f, 46f };
         for (int s = 0; s < shots.Length && !skipped; s++)
         {
             Vector3 from = shots[s][0], to = shots[s][1], look = shots[s][2];
             float t = 0f, fx = 0f, len = Mathf.Max(2f, dur[Mathf.Min(s, dur.Length - 1)]);
             int strike = 0;
+            bool card = false;
+            if (s == 0) ui.CinematicCard("NUBARIA", "El reino sobre las nubes", new Color(1f, 0.86f, 0.5f), Mathf.Min(4.5f, len * 0.6f));
             if (s == 1) for (int k = 0; k < 6; k++) VFX.Pillar(World.Ground(Story.Regions[k].center), svc[k], 60f);
             if (s == 3) { lordRoot.gameObject.SetActive(true); AudioFx.Music("final"); }
-            if (s == 6) { lordRoot.gameObject.SetActive(false); AudioFx.Music("village"); }
+            if (s == 6)
+            {
+                lordRoot.gameObject.SetActive(false);
+                AudioFx.Music("village");
+                codyBeam = Geo.Cyl(cine, cody, new Vector3(1.4f, 0.1f, 1.4f), Mat.FXInstance(new Color(1f, 0.75f, 0.25f, 0.55f), Mat.Solid));
+            }
             while (t < 1f && !skipped)
             {
                 t += Time.unscaledDeltaTime / len;
                 float e = t * t * (3f - 2f * t);
                 Vector3 pos = Vector3.Lerp(from, to, e);
+                DayNight.CinematicHour = Mathf.Lerp(hourA[s], hourB[s], t);
+                DayNight.Doom = Mathf.Lerp(doomA[s], doomB[s], Mathf.Clamp01(t * 1.6f));
+                camera.fieldOfView = Mathf.Lerp(fovA[s], fovB[s], e);
                 fx -= Time.unscaledDeltaTime;
                 if (s == 3)
                 {
-                    // Surge del abismo y ruge
-                    lordRoot.position = new Vector3(0, Mathf.Lerp(-230f, -40f, Mathf.Clamp01(t * 1.4f)), 300f);
-                    if (t > 0.55f && strike == 0) { strike = 1; AudioFx.Play("roar", 1f); CameraRig.Shake(1f); if (lord != null) lord.Attack(); }
-                    look = Vector3.Lerp(look, lordRoot.position + Vector3.up * 110f, 0.5f);
+                    // Surge del abismo entre rayos, se alza sobre su castillo y ruge
+                    lordRoot.position = new Vector3(0, Mathf.Lerp(-340f, -70f, 1f - Mathf.Pow(1f - Mathf.Clamp01(t * 1.5f), 2f)), 300f);
+                    if (t > 0.5f && strike == 0)
+                    {
+                        strike = 1;
+                        AudioFx.Play("roar", 1f);
+                        CameraRig.Shake(1.2f);
+                        if (lord != null) lord.Attack();
+                        VFX.Ring(new Vector3(0, 40f, 240f), new Color(1f, 0.15f, 0.15f), 260f, 2.2f);
+                        VFX.Flash(lordHead, new Color(1f, 0.2f, 0.2f), 220f, 0.6f);
+                    }
+                    if (t > 0.5f && !card)
+                    {
+                        card = true;
+                        ui.CinematicCard("LORD DOWNTIME", "El Señor de la Gran Caída", new Color(1f, 0.25f, 0.22f), Mathf.Min(4f, len * 0.45f));
+                    }
+                    look = Vector3.Lerp(look, lordRoot.position + Vector3.up * 175f, 0.5f);
+                }
+                if (s == 6 && codyBeam != null)
+                {
+                    // La chispa de Cody: un haz dorado que sube hasta el cielo
+                    float h = Mathf.Lerp(0.1f, 110f, Mathf.Clamp01((t - 0.35f) * 2.2f));
+                    codyBeam.transform.localScale = new Vector3(1.4f, h, 1.4f);
+                    codyBeam.transform.position = cody + Vector3.up * h;
+                    if (t > 0.6f && !card)
+                    {
+                        card = true;
+                        ui.CinematicCard("AWS QUEST", "Las Crónicas de Cody", new Color(1f, 0.6f, 0.1f), Mathf.Max(2.5f, len * 0.38f));
+                        VFX.Ring(cody + Vector3.up * 0.2f, new Color(1f, 0.8f, 0.3f), 40f, 1.6f);
+                    }
                 }
                 if (fx <= 0f)
                 {
-                    if (s == 4)
+                    if (s == 0 || s == 1)
                     {
-                        // Rayos desde Lord Downtime a cada Núcleo de Servicio
-                        fx = 0.55f;
-                        var region = Story.Regions[strike % Story.Regions.Length];
-                        Vector3 hit = World.Ground(region.center);
-                        VFX.Lightning(lordHead, hit + Vector3.up * 5f, new Color(1f, 0.15f, 0.2f), 4f);
+                        // Los núcleos laten uno tras otro
+                        fx = s == 0 ? 1.1f : 0.8f;
+                        Vector3 gp = World.Ground(Story.Regions[strike % svc.Length].center);
+                        VFX.Ring(gp + Vector3.up * 2f, svc[strike % svc.Length], 46f, 1.4f);
+                        strike++;
+                    }
+                    else if (s == 2)
+                    {
+                        // Luces doradas flotando sobre la villa en paz
+                        fx = 0.45f;
+                        VFX.Burst(new Vector3(UnityEngine.Random.Range(-16f, 16f), plaza + UnityEngine.Random.Range(1.5f, 6f), -98f + UnityEngine.Random.Range(-14f, 12f)), new Color(1f, 0.9f, 0.5f), 10, 1.5f, 0.5f, 2.6f, -0.12f);
+                    }
+                    else if (s == 3)
+                    {
+                        // Rayos rojos y brasas alrededor del coloso
+                        fx = 0.32f;
+                        Vector3 top = lordRoot.position + new Vector3(UnityEngine.Random.Range(-120f, 120f), 330f, UnityEngine.Random.Range(-40f, 40f));
+                        Vector3 bottom = new Vector3(UnityEngine.Random.Range(-90f, 90f), 20f, 200f + UnityEngine.Random.Range(0f, 60f));
+                        VFX.Lightning(top, bottom, new Color(1f, 0.2f, 0.2f), 3f);
+                        VFX.Burst(new Vector3(UnityEngine.Random.Range(-70f, 70f), 10f, 250f), new Color(1f, 0.4f, 0.15f), 26, 34f, 5f, 2.4f, -0.8f);
+                        if (t > 0.2f) AudioFx.Play("zap", 0.35f);
+                        CameraRig.Shake(0.25f);
+                    }
+                    else if (s == 4)
+                    {
+                        // Un rayo a cada Núcleo de Servicio: su luz se apaga
+                        fx = Mathf.Max(0.5f, len / (svc.Length + 2.5f));
+                        int k = strike % svc.Length;
+                        Vector3 hit = World.Ground(Story.Regions[k].center);
+                        VFX.Lightning(lordHead, hit + Vector3.up * 48f, new Color(1f, 0.15f, 0.2f), 5f);
+                        VFX.Burst(hit + Vector3.up * 48f, svc[k], 50, 30f, 4f, 1.4f, 0.6f);
                         VFX.Burst(hit, new Color(1f, 0.3f, 0.2f), 30, 18f, 2f, 1f);
+                        VFX.Ring(hit + Vector3.up * 2f, new Color(0.9f, 0.1f, 0.12f), 60f, 1.2f);
                         VFX.Pillar(hit, new Color(0.2f, 0.05f, 0.08f), 50f);
-                        AudioFx.Play("zap", 0.6f);
-                        CameraRig.Shake(0.4f);
+                        if (strike < cores.Length && cores[k] != null) { Destroy(cores[k]); cores[k] = null; }
+                        AudioFx.Play("zap", 0.7f);
+                        AudioFx.Play("slam", 0.4f);
+                        CameraRig.Shake(0.6f);
                         strike++;
                     }
                     else if (s == 5)
@@ -303,10 +413,12 @@ public class Game : MonoBehaviour
                         fx = 0.8f;
                         var boss = Story.Bosses[strike % (Story.Bosses.Length - 1)];
                         Vector3 hit = World.Ground(boss.arena);
-                        VFX.Lightning(hit + Vector3.up * 90f, hit, boss.color + new Color(0.3f, 0.1f, 0.1f), 2.5f);
-                        VFX.Burst(hit, boss.color, 26, 14f, 1.5f, 1f);
-                        VFX.Ring(hit, boss.color, 20f, 0.8f);
+                        VFX.Lightning(hit + Vector3.up * 120f, hit, boss.color + new Color(0.3f, 0.1f, 0.1f), 3.5f);
+                        VFX.Burst(hit, boss.color, 34, 18f, 2.2f, 1.2f);
+                        VFX.Ring(hit, boss.color, 34f, 1f);
+                        VFX.Pillar(hit, boss.color, 70f);
                         AudioFx.Play("slam", 0.5f);
+                        CameraRig.Shake(0.35f);
                         strike++;
                     }
                     else if (s == 6) { fx = 99f; VFX.Pillar(cody, Story.AwsOrange, 12f); AudioFx.Play("idea", 0.8f); }
@@ -319,7 +431,11 @@ public class Game : MonoBehaviour
             }
         }
         AudioFx.StopVoice();
-        Destroy(lordRoot.gameObject);
+        Destroy(cine.gameObject);
+        DayNight.Doom = 0f;
+        DayNight.CinematicHour = 10f;
+        DayNight.Hour = 8f;
+        camera.fieldOfView = fov0;
         camera.farClipPlane = far0;
         camera.layerCullDistances = cull0;
         RenderSettings.fogStartDistance = fogS0;
@@ -330,6 +446,201 @@ public class Game : MonoBehaviour
         CinematicActive = false;
         AudioFx.Music("village");
         done();
+    }
+
+    /// <summary>
+    /// Final: la tormenta se disipa sobre el castillo, los Núcleos de Servicio se reencienden, el reino vuelve a brillar,
+    /// la Villa Bucket lo celebra con fuegos artificiales y Cody despierta de nuevo en la plaza del pueblo.
+    /// </summary>
+    System.Collections.IEnumerator Ending()
+    {
+        CinematicActive = true;
+        cam.cinematic = true;
+        cam.focus = null;
+        ui.ShowHud(false);
+        var lines = Story.Epilogue;
+        bool voice = AudioFx.Voice("epilogo_0");
+        float total = voice ? AudioFx.VoiceLength : 0f;
+        int chars = 0;
+        foreach (var l in lines) chars += l.Length;
+        var dur = new float[lines.Length];
+        for (int i = 0; i < lines.Length; i++) dur[i] = voice ? total * lines[i].Length / chars : 2.5f + lines[i].Length * 0.06f;
+        bool skipped = false;
+        ui.Cinematic(lines, dur, () => skipped = true);
+        AudioFx.Music("village");
+
+        var camera = CameraRig.Cam;
+        float far0 = camera.farClipPlane, fogS0 = RenderSettings.fogStartDistance, fogE0 = RenderSettings.fogEndDistance, fov0 = camera.fieldOfView;
+        camera.farClipPlane = 2600f;
+        var cull0 = camera.layerCullDistances;
+        camera.layerCullDistances = new float[32];
+        RenderSettings.fogStartDistance = 400f;
+        RenderSettings.fogEndDistance = 2200f;
+        var cine = new GameObject("Cinemática final").transform;
+
+        // Cody vuelve a la plaza de la Villa Bucket, de cara a la fuente
+        Vector3 home = World.Ground(Story.StartPos);
+        player.Teleport(home);
+        player.transform.rotation = Quaternion.LookRotation(Vector3.back);
+        player.hp = player.MaxHp;
+
+        // La corona de corrupción sigue sobre el castillo hasta que estalla en el primer plano
+        if (World.KeepCrown != null) World.KeepCrown.SetActive(true);
+        Vector3 crown = World.Ground(0, 191) + Vector3.up * 74f;
+
+        Color[] svc = { Story.S3Color, Story.EC2Color, Story.LambdaColor, Story.DynamoColor, Story.CloudFrontColor, Story.IAMColor };
+        Color[] party = { new Color(1f, 0.8f, 0.3f), new Color(0.4f, 0.9f, 1f), new Color(1f, 0.45f, 0.75f), new Color(0.55f, 1f, 0.5f), new Color(1f, 0.55f, 0.2f), new Color(0.75f, 0.55f, 1f) };
+        Action<int> lightCore = k =>
+        {
+            Vector3 gp = World.Ground(Story.Regions[k].center);
+            var core = new GameObject("Núcleo").transform;
+            core.SetParent(cine, false);
+            core.position = gp;
+            Color c = Color.Lerp(svc[k], Color.white, 0.25f);
+            Geo.Cyl(core, new Vector3(0, 230f, 0), new Vector3(5f, 190f, 5f), Mat.FXInstance(new Color(c.r, c.g, c.b, 0.34f), Mat.Solid)).AddComponent<Pulse>();
+            var gem = Geo.Pivot(core, "Cristal", new Vector3(0, 48f, 0));
+            Material gm = Mat.Toon(c, 0, c * 0.9f);
+            Geo.PyramidObj(gem, Vector3.zero, new Vector3(11f, 15f, 11f), gm);
+            Geo.PyramidObj(gem, Vector3.zero, new Vector3(11f, 15f, 11f), gm, new Vector3(180f, 0, 0));
+            gem.gameObject.AddComponent<Spinner>().speed = new Vector3(0, 50f, 0);
+            VFX.Glow(core, new Color(c.r, c.g, c.b, 0.5f), 60f, new Vector3(0, 48f, 0));
+            VFX.Pillar(gp, c, 70f);
+            VFX.Ring(gp + Vector3.up * 2f, c, 60f, 1.6f);
+            VFX.Burst(gp + Vector3.up * 48f, c, 50, 30f, 4f, 1.6f, 0.4f);
+            AudioFx.Play("magic", 0.6f);
+        };
+        Action<Vector3, float> firework = (p, size) =>
+        {
+            Color c = party[UnityEngine.Random.Range(0, party.Length)];
+            VFX.Burst(p, c, 60, 15f * size, 0.9f * size, 1.8f, 0.4f);
+            VFX.Burst(p, Color.Lerp(c, Color.white, 0.6f), 24, 7f * size, 0.6f * size, 1.3f, 0.3f);
+            VFX.Flash(p, c, 16f * size, 0.4f);
+            AudioFx.Play("shoot", 0.25f);
+        };
+
+        var shots = new[]
+        {
+            // 0 El castillo: la corrupción estalla   1 Los núcleos se reencienden   2 El reino en línea
+            new[] { new Vector3(70, 48, 78), new Vector3(-26, 66, 96), new Vector3(0, 78, 191) },
+            new[] { new Vector3(-60, 210, -200), new Vector3(40, 240, -130), new Vector3(0, 10, 90) },
+            new[] { new Vector3(120, 95, -190), new Vector3(-110, 120, -120), new Vector3(0, 35, 10) },
+            // 3 Fiesta en la Villa Bucket   4 Cody en la plaza
+            new[] { new Vector3(46, home.y + 20f, -50), new Vector3(26, home.y + 11f, -68), new Vector3(0, home.y + 15f, -106) },
+            new[] { home + new Vector3(7, 9, -15), home + new Vector3(3.2f, 2.4f, -4.4f), home + Vector3.up * 1.3f },
+        };
+        float[] hourA = { 9.5f, 9.8f, 10.4f, 17.3f, 17.9f }, hourB = { 9.8f, 10.4f, 11f, 17.9f, 18.3f };
+        float[] doomA = { 1f, 0.2f, 0f, 0f, 0f }, doomB = { 0.2f, 0f, 0f, 0f, 0f };
+        float[] fovA = { 70f, 62f, 60f, 55f, 58f }, fovB = { 62f, 62f, 56f, 50f, 46f };
+        bool purified = false;
+        for (int s = 0; s < shots.Length && !skipped; s++)
+        {
+            Vector3 from = shots[s][0], to = shots[s][1], look = shots[s][2];
+            float t = 0f, fx = 0.3f, len = Mathf.Max(2.5f, dur[Mathf.Min(s, dur.Length - 1)]);
+            int n = 0;
+            bool card = false;
+            float dance = 0f;
+            while (t < 1f && !skipped)
+            {
+                t += Time.unscaledDeltaTime / len;
+                float e = t * t * (3f - 2f * t);
+                Vector3 pos = Vector3.Lerp(from, to, e);
+                DayNight.CinematicHour = Mathf.Lerp(hourA[s], hourB[s], t);
+                DayNight.Doom = Mathf.Lerp(doomA[s], doomB[s], s == 0 ? Mathf.Clamp01((t - 0.3f) * 1.7f) : t);
+                camera.fieldOfView = Mathf.Lerp(fovA[s], fovB[s], e);
+                fx -= Time.unscaledDeltaTime;
+                if (s == 0)
+                {
+                    if (!purified && t > 0.3f)
+                    {
+                        // El cristal de corrupción estalla en luz dorada y la tormenta se abre
+                        purified = true;
+                        World.Purify();
+                        VFX.Flash(crown, new Color(1f, 0.9f, 0.6f), 160f, 0.7f);
+                        VFX.Burst(crown, new Color(1f, 0.3f, 0.25f), 90, 46f, 3.5f, 1.8f, 0.9f);
+                        VFX.Burst(crown, new Color(1f, 0.85f, 0.4f), 70, 30f, 3f, 2.2f, -0.2f);
+                        VFX.Ring(World.Ground(0, 175) + Vector3.up * 3f, new Color(1f, 0.85f, 0.4f), 240f, 2.6f);
+                        VFX.Pillar(World.Ground(0, 191), new Color(1f, 0.9f, 0.5f), 150f);
+                        AudioFx.Play("boss_down", 0.8f);
+                        CameraRig.Shake(1f);
+                    }
+                    if (t > 0.45f && !card)
+                    {
+                        card = true;
+                        ui.CinematicCard("LA TORMENTA SE DISIPA", "Lord Downtime ha caído", new Color(1f, 0.86f, 0.5f), Mathf.Min(4f, len * 0.5f));
+                    }
+                    if (fx <= 0f && purified) { fx = 0.5f; VFX.Burst(crown + UnityEngine.Random.insideUnitSphere * 30f, new Color(1f, 0.9f, 0.55f), 16, 8f, 2f, 2f, -0.3f); }
+                }
+                else if (s == 1)
+                {
+                    // Un núcleo tras otro vuelve a encenderse
+                    if (fx <= 0f && n < svc.Length) { fx = Mathf.Max(0.45f, len / (svc.Length + 1.5f)); lightCore(n); n++; }
+                }
+                else if (s == 2)
+                {
+                    while (n < svc.Length) { lightCore(n); n++; }   // por si el plano anterior fue muy corto
+                    if (!card && t > 0.15f)
+                    {
+                        card = true;
+                        ui.CinematicCard("99,99 %", "Nubaria vuelve a estar en línea", new Color(0.55f, 1f, 0.7f), Mathf.Min(4.5f, len * 0.6f));
+                        AudioFx.Victory();
+                    }
+                    if (fx <= 0f)
+                    {
+                        fx = 0.7f;
+                        int k = UnityEngine.Random.Range(0, svc.Length);
+                        VFX.Ring(World.Ground(Story.Regions[k].center) + Vector3.up * 2f, svc[k], 46f, 1.4f);
+                    }
+                }
+                else
+                {
+                    // Fuegos artificiales sobre la villa y Cody celebrando en la plaza
+                    if (fx <= 0f)
+                    {
+                        fx = s == 3 ? 0.28f : 0.4f;
+                        Vector3 sky = s == 3
+                            ? new Vector3(UnityEngine.Random.Range(-40f, 40f), home.y + UnityEngine.Random.Range(18f, 36f), -112f + UnityEngine.Random.Range(-26f, 14f))
+                            : home + new Vector3(UnityEngine.Random.Range(-20f, 20f), UnityEngine.Random.Range(9f, 20f), UnityEngine.Random.Range(10f, 34f));
+                        firework(sky, s == 3 ? 2.2f : 1.3f);
+                    }
+                    dance -= Time.unscaledDeltaTime;
+                    if (dance <= 0f && player.rig != null && !player.rig.Busy) { dance = 3.2f; player.rig.PlayEmote(n % 2 == 0 ? 4 : 2); n++; }
+                    if (s == 4 && !card && t > 0.35f)
+                    {
+                        card = true;
+                        ui.CinematicCard("FIN", "Gracias por jugar AWS Quest: Las Crónicas de Cody", new Color(1f, 0.6f, 0.1f), Mathf.Max(3f, len * 0.6f));
+                        VFX.Ring(home + Vector3.up * 0.2f, new Color(1f, 0.8f, 0.3f), 30f, 1.6f);
+                    }
+                }
+                cam.transform.position = pos;
+                cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, Quaternion.LookRotation(look - pos),
+                                                          t < 0.04f ? 1f : Time.unscaledDeltaTime * 3f);
+                yield return null;
+            }
+        }
+        AudioFx.StopVoice();
+        Destroy(cine.gameObject);
+        World.Purify();
+        DayNight.Doom = 0f;
+        DayNight.CinematicHour = 10f;
+        DayNight.Hour = 9f;
+        camera.fieldOfView = fov0;
+        camera.farClipPlane = far0;
+        camera.layerCullDistances = cull0;
+        RenderSettings.fogStartDistance = fogS0;
+        RenderSettings.fogEndDistance = fogE0;
+        ui.EndCinematic();
+        ui.ShowHud(true);
+        // De vuelta al juego, en la plaza del pueblo
+        player.Teleport(home);
+        player.transform.rotation = Quaternion.LookRotation(Vector3.back);
+        cam.cinematic = false;
+        cam.SnapBehind();
+        CinematicActive = false;
+        AudioFx.Music("village");
+        RefreshMarkers();
+        SaveNow();
+        VFX.Pillar(home, new Color(1f, 0.85f, 0.4f), 14f);
+        ui.Notice("¡Nubaria está a salvo!", "Has derrotado a Lord Downtime y la disponibilidad vuelve al 99,99 %.\n\nEstás de nuevo en la Villa Bucket. Sigue explorando: misiones secundarias, mazmorras, contratos de gremio, la Biblioteca de AWS y combinaciones por descubrir.", null);
     }
 
     void BeginPlay()
@@ -402,7 +713,23 @@ public class Game : MonoBehaviour
         else Time.timeScale = 1f;
 
         Fps = Mathf.Lerp(Fps, 1f / Mathf.Max(0.0001f, udt), 0.05f);
-        if (titleOpen) return;
+        if (titleOpen)
+        {
+            // En el menú de inicio Cody saluda una y otra vez (la primera, con su voz)
+            if (player != null && player.rig != null)
+            {
+                player.rig.unscaled = true;
+                titleWave -= udt;
+                if (titleWave <= 0f)
+                {
+                    titleWave = 6f;
+                    player.rig.PlayEmote(0);
+                    if (!titleGreeted) { titleGreeted = true; AudioFx.Voice("emote0_0"); }
+                }
+            }
+            return;
+        }
+        if (player != null && player.rig != null && player.rig.unscaled) { player.rig.unscaled = false; player.rig.StopEmote(); titleWave = 1.2f; }
         save.playTime += Time.deltaTime;
         UpdateTutorial();
         ReadKeyboard();
@@ -784,6 +1111,8 @@ public class Game : MonoBehaviour
         if (q.kind == QuestKind.Done && !save.epilogueSeen)
         {
             save.epilogueSeen = true;
+            World.Purify();
+            if (!GameUI.Autopilot) { StartCoroutine(Ending()); return; }
             ui.Dialogue("Nubaria", new Color(0.4f, 0.5f, 0.85f), Story.Epilogue, () =>
                 ui.Notice("¡Has terminado la historia!", "Gracias por jugar AWS Quest: Las Crónicas de Cody.\n\nSigue explorando: misiones secundarias, mazmorras, contratos de gremio y combinaciones por descubrir.", null), "epilogo");
             return;
@@ -1301,7 +1630,7 @@ public class Game : MonoBehaviour
         if (bossWeapon != null) GiveWeapon(bossWeapon);
         ui.BigText("¡JEFE DERROTADO!", b.def.name + "\nCartas: " + Crafting.GiveCards(save, 3, new System.Random()) +
                    (bossWeapon != null ? "\nArma: " + bossWeapon.name + " (" + bossWeapon.rarity + ")" : ""));
-        if (Net.I != null) Net.I.SendEvent("¡" + LeaderboardUI.PlayerName + " ha derrotado a " + b.def.name + "!");
+        if (Net.I != null) Net.I.SendCode(10, b.def.name);
         ui.Dialogue(b.def.name, b.def.color + new Color(0.3f, 0.2f, 0.3f), b.def.defeat, () =>
         {
             if (Quest.kind == QuestKind.Boss && Quest.arg == b.def.id) CompleteStage();
@@ -1363,9 +1692,90 @@ public class Game : MonoBehaviour
         if (boss != null && !boss.engaged) { }
     }
 
+    /// <summary>Lo que dice Cody en cada baile o gesto (la voz está en Resources/Voice/emote{n}_{variante}).</summary>
+    public static readonly string[][] EmoteLines =
+    {
+        new[] { "¡Hola, hola! ¡Cody en la nube!", "¡Qué onda, arquitectos!" },
+        new[] { "¡Síganme, conozco la ruta más corta!", "¡Por aquí! Route 53 nunca falla." },
+        new[] { "¡Despliegue exitoso! ¡A bailar!", "¡Cero errores en producción, vamos!" },
+        new[] { "¡Ya sé! ¡Hagámoslo serverless!", "¡Eureka! Nos faltaba un índice." },
+        new[] { "¡Disponibilidad del 99,99 %! ¡Sí!", "¡Otro incidente resuelto!" },
+        new[] { "¡Así escala un cocodrilo!", "¡Elástico como Auto Scaling!" },
+    };
+    int emoteTurn;
+
     public void OnEmote(int id)
     {
+        if (id >= 0 && id < EmoteLines.Length)
+        {
+            int v = emoteTurn++ % EmoteLines[id].Length;
+            SpeechBubble.Show(player.transform, EmoteLines[id][v]);
+            AudioFx.Voice("emote" + id + "_" + v);
+        }
         if (Net.I != null) Net.I.SendState(true);
+    }
+
+    // ------------------------------------------------------------------ Multijugador: chat rápido, señales y botín compartido
+
+    public static readonly string[] ChatLines = { "¡Hola!", "¡Vengan aquí!", "¡Necesito ayuda!", "¡Buen trabajo!", "¡Vamos por el jefe!", "¡Gracias!" };
+    public Vector3 BeaconPos;
+    public float BeaconUntil;
+
+    /// <summary>Frase rápida: bocadillo sobre Cody y aviso a los jugadores de la sala. «Vengan aquí» y «Necesito ayuda» dejan una señal.</summary>
+    public void QuickChat(int i)
+    {
+        if (player == null || i < 0 || i >= ChatLines.Length) return;
+        SpeechBubble.Show(player.transform, ChatLines[i]);
+        AudioFx.Play("click", 0.6f);
+        if (i == 1 || i == 2) Beacon(player.transform.position, i == 2);
+        if (Net.I != null) Net.I.SendCode(1 + i);
+        if (Net.I == null || Net.I.Online <= 1) Toast("Ahora mismo no hay nadie más en tu sala. Cambia de sala en Menú > Ranking.");
+    }
+
+    /// <summary>Columna de luz visible desde lejos y marca en el mapa durante 25 segundos.</summary>
+    void Beacon(Vector3 pos, bool help)
+    {
+        BeaconPos = pos;
+        BeaconUntil = Time.time + 25f;
+        Color c = help ? new Color(1f, 0.3f, 0.3f) : new Color(1f, 0.85f, 0.3f);
+        var b = new GameObject("Señal");
+        b.transform.position = pos;
+        Geo.Cyl(b.transform, new Vector3(0, 22f, 0), new Vector3(0.8f, 22f, 0.8f), Mat.FXInstance(new Color(c.r, c.g, c.b, 0.5f), Mat.Solid)).AddComponent<Pulse>();
+        Destroy(b, 25f);
+        VFX.Ring(pos + Vector3.up * 0.2f, c, 8f, 1f);
+        AudioFx.Play("idea", 0.7f);
+    }
+
+    /// <summary>Evento de otro jugador de la sala.</summary>
+    public void OnNetEvent(RemotePlayer from, int code, string msg)
+    {
+        if (player == null || titleOpen) return;
+        string who = from != null ? from.PlayerName : "Un arquitecto";
+        if (code >= 1 && code <= ChatLines.Length)
+        {
+            string line = ChatLines[code - 1];
+            if (from != null) SpeechBubble.Show(from.transform, line);
+            Toast(who + ": " + line);
+            if ((code == 2 || code == 3) && from != null)
+            {
+                Beacon(from.transform.position, code == 3);
+                Toast(who + (code == 3 ? " pide ayuda" : " te llama") + ": sigue la columna de luz o mira el mapa.");
+            }
+        }
+        else if (code == 10)
+        {
+            // Botín compartido: cuando alguien de la sala derrota a un jefe, todos ganan
+            int credits = 40 + save.level * 6;
+            GiveCredits(credits);
+            GiveXp(30 + save.level * 4);
+            AudioFx.Play("levelup", 0.6f);
+            ui.BigText("¡Botín compartido!", who + " ha derrotado a " + msg + "\n+" + credits + " créditos para toda la sala");
+        }
+        else if (code == 11 && from != null && player.Alive && Vector3.Distance(from.transform.position, player.transform.position) < 16f)
+        {
+            player.HealBy(0.3f);
+            Toast(who + " compartió su Snapshot EBS contigo: +30 % de vida");
+        }
     }
 
     // ------------------------------------------------------------------ Tienda y viaje rápido

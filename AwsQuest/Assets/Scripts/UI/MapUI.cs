@@ -129,6 +129,8 @@ public static class MapUI
         RectTransform rotator, map, questDot, ring, me;
         readonly System.Collections.Generic.List<RectTransform> villages = new System.Collections.Generic.List<RectTransform>();
         RectTransform[] towerDots;
+        readonly System.Collections.Generic.List<Image> mates = new System.Collections.Generic.List<Image>();
+        RectTransform beacon;
         float size;
 
         public static Mini Build(Transform parent, Vector2 anchor, Vector2 pos, float size)
@@ -227,6 +229,42 @@ public static class MapUI
                 towerDots[i].GetComponent<Image>().color = on ? new Color(0.8f, 0.55f, 1f) : new Color(0.5f, 0.5f, 0.55f);
                 towerDots[i].gameObject.SetActive(on || IsExplored(World.Ground(Story.Towers[i])));
             }
+            // Otros jugadores de la sala y la señal de «Vengan aquí»
+            int shown = 0;
+            if (Net.I != null)
+                foreach (var rp in Net.I.Players)
+                {
+                    if (rp == null) continue;
+                    if (shown >= mates.Count)
+                    {
+                        var dot = UIFactory.Box(map, "Jugador", Color.white);
+                        dot.sprite = UIFactory.Circle;
+                        dot.raycastTarget = false;
+                        dot.rectTransform.sizeDelta = new Vector2(20, 20);
+                        dot.gameObject.AddComponent<Outline>().effectColor = Color.black;
+                        mates.Add(dot);
+                    }
+                    var md = mates[shown++];
+                    md.gameObject.SetActive(true);
+                    md.color = rp.Tint;
+                    md.rectTransform.anchorMin = md.rectTransform.anchorMax = ToUV(rp.transform.position);
+                }
+            for (int i = shown; i < mates.Count; i++) mates[i].gameObject.SetActive(false);
+            bool signal = g.BeaconUntil > Time.time;
+            if (signal && beacon == null)
+            {
+                var bd = UIFactory.Box(map, "Señal", new Color(1f, 0.85f, 0.3f));
+                bd.sprite = Icons.Get("ring");
+                bd.raycastTarget = false;
+                bd.rectTransform.sizeDelta = new Vector2(34, 34);
+                beacon = bd.rectTransform;
+            }
+            if (beacon != null)
+            {
+                beacon.gameObject.SetActive(signal);
+                beacon.anchorMin = beacon.anchorMax = ToUV(g.BeaconPos);
+                beacon.localScale = Vector3.one * (1f + 0.35f * Mathf.Sin(Time.unscaledTime * 6f));
+            }
             // Objetivo de la misión, pegado al borde si está lejos
             Vector3 t = World.Ground(g.Quest.target);
             Vector2 d = new Vector2(t.x - p.x, t.z - p.z) / ViewRadius * (size / 2f);
@@ -314,6 +352,20 @@ public static class MapUI
             if (IsExplored(World.Ground(VillagePos[i]))) Icon(holder, World.Ground(VillagePos[i]), VillageIcon[i], VillageColor[i], 38);
         for (int i = 0; i < World.ChestSpots.Count; i++)
             if (!g.save.chests.Contains(i) && IsExplored(World.ChestSpots[i])) Icon(holder, World.ChestSpots[i], "diamond", new Color(0.9f, 0.65f, 0.15f), 20, false);
+        // Jugadores de tu sala, con su nombre, y la señal activa
+        if (Net.I != null)
+            foreach (var rp in Net.I.Players)
+            {
+                if (rp == null) continue;
+                Dot(holder, rp.transform.position, rp.Tint, 24);
+                var nl = UIFactory.Rect(holder, "Nombre");
+                nl.anchorMin = nl.anchorMax = ToUV(rp.transform.position) + new Vector2(0, 0.028f);
+                nl.sizeDelta = new Vector2(220, 30);
+                var nt = UIFactory.Label(nl, rp.PlayerName, 18, TextAnchor.MiddleCenter, Color.white);
+                nt.fontStyle = FontStyle.Bold;
+                nt.gameObject.AddComponent<Outline>().effectColor = Color.black;
+            }
+        if (g.BeaconUntil > Time.time) Icon(holder, g.BeaconPos, "ring", new Color(1f, 0.85f, 0.3f), 40, false).gameObject.AddComponent<MapPulse>();
         for (int i = 0; i < Story.Towers.Length; i++)
             if (IsExplored(World.Ground(Story.Towers[i])))
                 Icon(holder, World.Ground(Story.Towers[i]), "map", (g.save.towers & (1 << i)) != 0 ? new Color(0.62f, 0.38f, 0.95f) : new Color(0.4f, 0.4f, 0.45f), 30, false);
@@ -346,6 +398,7 @@ public static class MapUI
         LegendRow(lr, 4, "burst", new Color(0.85f, 0.12f, 0.18f), "Jefe por derrotar", false);
         LegendRow(lr, 5, "ring", new Color(0.3f, 0.6f, 0.95f), "Mazmorra", false);
         LegendRow(lr, 6, "diamond", new Color(0.9f, 0.65f, 0.15f), "Cofre sin abrir", false);
+        LegendRow(lr, 7, "user", new Color(0.3f, 0.6f, 1f), "Jugador de tu sala", false);
         var stats = UIFactory.Rect(lr, "Resumen");
         UIFactory.SetAnchors(stats, 0.04f, 0.03f, 0.98f, 0.4f);
         var txt = UIFactory.Label(stats,

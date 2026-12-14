@@ -5,11 +5,14 @@ import time
 import boto3
 
 table = boto3.resource("dynamodb").Table(os.environ["TABLE"])
-FIELDS = {"x": float, "z": float, "r": float, "a": int, "e": int, "l": int, "c": int}
-WORLD = "__world__"   # contador del incidente global (misión en equipo)
+FIELDS = {"x": float, "z": float, "r": float, "a": int, "e": int, "l": int, "c": int, "w": int, "m": int}
+# Contador del incidente global (misión en equipo)
+WORLD = "__world__"
 GOAL = 150
-ROOMS = ["nubaria-1", "nubaria-2", "nubaria-3", "nubaria-4"]   # salas: cada una es un mundo compartido aparte
+# Salas: cada una es un mundo compartido aparte
+ROOMS = ["nubaria-1", "nubaria-2", "nubaria-3", "nubaria-4"]
 DEFAULT_ROOM = ROOMS[0]
+OK = {"statusCode": 200}
 
 
 def handler(event, context):
@@ -20,13 +23,13 @@ def handler(event, context):
 
     if route == "$connect":
         table.put_item(Item={"cid": cid, "room": DEFAULT_ROOM, "ttl": int(time.time()) + 7200})
-        return {"statusCode": 200}
+        return OK
     if route == "$disconnect":
         room = room_of(cid)
         table.delete_item(Key={"cid": cid})
         broadcast(api, cid, {"t": "leave", "id": cid}, room)
         announce_count(api, room)
-        return {"statusCode": 200}
+        return OK
 
     try:
         body = json.loads(event.get("body") or "{}")
@@ -47,10 +50,10 @@ def handler(event, context):
             announce_count(api, old_room)
         announce_count(api, new_room)
         send(api, cid, {"t": "rooms", "list": room_counts()})
-        return {"statusCode": 200}
+        return OK
     if action == "rooms":
         send(api, cid, {"t": "rooms", "list": room_counts()})
-        return {"statusCode": 200}
+        return OK
     room = room or room_of(cid)
     if action == "move":
         msg = {"t": "move", "id": cid, "n": str(body.get("n", ""))[:16]}
@@ -62,7 +65,15 @@ def handler(event, context):
             msg[key] = max(-1000, min(1000, value))
         broadcast(api, cid, msg, room)
     elif action == "event":
-        broadcast(api, cid, {"t": "event", "msg": str(body.get("msg", ""))[:120]}, room)
+        # k: código del evento (chat rápido, señal, botín compartido...); el juego lo interpreta
+        try:
+            k = int(body.get("k", 0))
+        except (TypeError, ValueError):
+            k = 0
+        broadcast(api, cid, {"t": "event", "id": cid, "k": k, "msg": str(body.get("msg", ""))[:120]}, room)
+    elif action == "voice":
+        # Voz por proximidad: el audio comprimido va a la sala y cada juego ajusta el volumen según la distancia
+        broadcast(api, cid, {"t": "voice", "id": cid, "d": str(body.get("d", ""))[:12000]}, room)
     elif action == "kill":
         # Suma atómica: cada GOAL derrotas de toda la comunidad se resuelve un incidente.
         r = table.update_item(Key={"cid": WORLD}, UpdateExpression="ADD kills :one",
@@ -75,7 +86,7 @@ def handler(event, context):
     elif action == "world":
         item = table.get_item(Key={"cid": WORLD}).get("Item", {})
         send(api, cid, {"t": "world", "k": int(item.get("kills", 0)) % GOAL, "goal": GOAL})
-    return {"statusCode": 200}
+    return OK
 
 
 def send(api, cid, msg):

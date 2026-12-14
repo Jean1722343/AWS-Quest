@@ -16,6 +16,13 @@ public static class World
     public static readonly List<Vector3> ChestSpots = new List<Vector3>();
     public static Transform[] Towers;
     public static GameObject GateBarrier;
+    /// <summary>Cristal, haz y rocas de corrupción sobre el castillo: desaparecen al caer Lord Downtime.</summary>
+    public static GameObject KeepCrown;
+
+    public static void Purify()
+    {
+        if (KeepCrown != null) KeepCrown.SetActive(false);
+    }
     public static readonly List<Vector2> PathA = new List<Vector2>(), PathB = new List<Vector2>();
 
     struct Flat { public Vector2 c; public float r; public Flat(Vector2 c, float r) { this.c = c; this.r = r; } }
@@ -1075,6 +1082,7 @@ public static class World
 
         // Piezas con movimiento: cristal, haz al cielo, anillos y rocas en órbita
         var live = Place("Corona del castillo", c + new Vector2(0, 36), 0f, Root);
+        KeepCrown = live.gameObject;
         var crystal = Geo.Pivot(live, "Cristal", new Vector3(0, 74f, 0));
         Geo.PyramidObj(crystal, Vector3.zero, new Vector3(4f, 5.5f, 4f), glow);
         Geo.PyramidObj(crystal, Vector3.zero, new Vector3(4f, 5.5f, 4f), glow, new Vector3(180f, 0, 0));

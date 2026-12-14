@@ -23,9 +23,9 @@ public class Net : MonoBehaviour
     [Serializable]
     class Msg
     {
-        public string action, t, id, n, msg, room;
+        public string action, t, id, n, msg, room, d;
         public float x, z, r;
-        public int a, e, l, c, k, goal, total, players;
+        public int a, e, l, c, k, w, m, goal, total, players;
         public RoomInfo[] list;
     }
 
@@ -48,6 +48,9 @@ public class Net : MonoBehaviour
 
     public void RequestRooms() { if (connected) Send("{\"action\":\"rooms\"}"); }
 
+    /// <summary>Jugadores de tu sala que ves ahora mismo.</summary>
+    public IEnumerable<RemotePlayer> Players { get { return others.Values; } }
+
     public string Status = "desconectado";
     public int Online { get { return others.Count + (connected ? 1 : 0); } }
 
@@ -57,7 +60,7 @@ public class Net : MonoBehaviour
     bool connected, connecting, sending;
     float reconnectTimer, lastSend;
     Vector3 lastPos;
-    int lastAnim = -1, lastEmote = -2;
+    int lastAnim = -1, lastEmote = -2, lastGear = -1;
     string url;
 
     static readonly Color[] Palette =
@@ -106,15 +109,27 @@ public class Net : MonoBehaviour
             if (!others.TryGetValue(m.id, out rp))
             {
                 rp = RemotePlayer.Create(m.n, Palette[Mathf.Abs(m.c) % Palette.Length]);
+                rp.Tint = Palette[Mathf.Abs(m.c) % Palette.Length];
                 rp.Snap(new Vector3(m.x, 0, m.z));
                 others[m.id] = rp;
                 if (Game.I != null) Game.I.Toast((string.IsNullOrEmpty(m.n) ? "Un arquitecto" : m.n) + " ha entrado en Nubaria");
             }
-            rp.Receive(m.n, m.l, new Vector3(m.x, 0, m.z), m.r, m.a, m.e);
+            rp.Receive(m.n, m.l, new Vector3(m.x, 0, m.z), m.r, m.a, m.e, m.w, m.m);
+        }
+        else if (m.t == "voice")
+        {
+            RemotePlayer speaker;
+            if (!string.IsNullOrEmpty(m.id) && others.TryGetValue(m.id, out speaker) && speaker != null) speaker.Voice(m.d);
         }
         else if (m.t == "leave") Remove(m.id);
         else if (m.t == "world" && Game.I != null) Game.I.OnWorldProgress(m.k, m.goal);
         else if (m.t == "worldwin" && Game.I != null) Game.I.OnWorldWin(m.goal);
+        else if (m.t == "event" && Game.I != null && m.k > 0)
+        {
+            RemotePlayer from = null;
+            if (!string.IsNullOrEmpty(m.id)) others.TryGetValue(m.id, out from);
+            Game.I.OnNetEvent(from, m.k, m.msg);
+        }
         else if (m.t == "event" && Game.I != null && !string.IsNullOrEmpty(m.msg)) Game.I.Toast(m.msg);
         else if (m.t == "rooms" && m.list != null)
         {
@@ -148,7 +163,14 @@ public class Net : MonoBehaviour
         var p = Player.I;
         int anim = p.rig.AnimCode, emote = p.rig.CurrentEmote;
         bool moved = Vector3.Distance(p.transform.position, lastPos) > 0.25f;
-        if (!force && !moved && anim == lastAnim && emote == lastEmote && Time.unscaledTime - lastSend < 3f) return;
+        // Arma y armaduras, para que los demás te vean tal como vas equipado
+        var sv = Game.I.save;
+        int weapon = 0, armor = 0;
+        for (int i = 0; i < Weapons.All.Length; i++) if (Weapons.All[i].id == sv.weapon) weapon = i;
+        for (int i = 0; i < Story.Armors.Length; i++) if (sv.armors.Contains(Story.Armors[i].id)) armor |= 1 << i;
+        int gear = weapon * 1000 + armor;
+        if (!force && !moved && anim == lastAnim && emote == lastEmote && gear == lastGear && Time.unscaledTime - lastSend < 3f) return;
+        lastGear = gear;
         lastPos = p.transform.position;
         lastAnim = anim;
         lastEmote = emote;
@@ -156,7 +178,7 @@ public class Net : MonoBehaviour
         var m = new Msg
         {
             action = "move", n = LeaderboardUI.PlayerName, x = Mathf.Round(p.transform.position.x * 10f) / 10f, z = Mathf.Round(p.transform.position.z * 10f) / 10f,
-            r = Mathf.Round(p.transform.eulerAngles.y), a = anim, e = emote, l = Game.I.save.level, c = ColorIndex, room = Room
+            r = Mathf.Round(p.transform.eulerAngles.y), a = anim, e = emote, l = Game.I.save.level, c = ColorIndex, w = weapon, m = armor, room = Room
         };
         Send(JsonUtility.ToJson(m));
     }
@@ -178,6 +200,19 @@ public class Net : MonoBehaviour
     {
         if (!connected) return;
         Send(JsonUtility.ToJson(new Msg { action = "event", msg = text, room = Room }));
+    }
+
+    /// <summary>Un trozo de voz comprimida (base64) para los jugadores de tu sala.</summary>
+    public void SendVoice(string data)
+    {
+        if (connected) Send("{\"action\":\"voice\",\"room\":\"" + Room + "\",\"d\":\"" + data + "\"}");
+    }
+
+    /// <summary>Evento con código para los de tu sala: chat rápido (1-6), botín compartido (10), curación compartida (11).</summary>
+    public void SendCode(int code, string text = "")
+    {
+        if (!connected) return;
+        Send(JsonUtility.ToJson(new Msg { action = "event", k = code, msg = text, room = Room }));
     }
 
     void Send(string json)
@@ -308,6 +343,9 @@ public class RemotePlayer : MonoBehaviour
 {
     public float lastSeen;
     public string PlayerName = "Arquitecto";
+    public Color Tint = Color.white;
+    public int Level = 1;
+    int weapon = -1, armor = -1;
     Cody rig;
     TextMesh tag;
     Vector3 target;
@@ -331,9 +369,22 @@ public class RemotePlayer : MonoBehaviour
         transform.position = target;
     }
 
-    public void Receive(string name, int level, Vector3 pos, float rot, int a, int e)
+    public void Receive(string name, int level, Vector3 pos, float rot, int a, int e, int w, int m)
     {
         lastSeen = Time.unscaledTime;
+        Level = level;
+        if (w != weapon)
+        {
+            weapon = w;
+            rig.SetWeapon(Weapons.All[Mathf.Clamp(w, 0, Weapons.All.Length - 1)].id);
+        }
+        if (m != armor)
+        {
+            armor = m;
+            var ids = new List<string>();
+            for (int i = 0; i < Story.Armors.Length; i++) if ((m & (1 << i)) != 0) ids.Add(Story.Armors[i].id);
+            rig.SetArmor(ids);
+        }
         if (!string.IsNullOrEmpty(name)) PlayerName = name;
         target = World.Ground(pos.x, pos.z);
         targetRot = rot;
@@ -342,7 +393,11 @@ public class RemotePlayer : MonoBehaviour
         if (e != emote)
         {
             emote = e;
-            if (e >= 0) rig.PlayEmote(e);
+            if (e >= 0)
+            {
+                rig.PlayEmote(e);
+                if (e < Game.EmoteLines.Length) SpeechBubble.Show(transform, Game.EmoteLines[e][0]);
+            }
             else rig.StopEmote();
         }
         if (a == (int)Cody.State.Attack) rig.PlayAttack(UnityEngine.Random.Range(0, 3));
@@ -350,12 +405,115 @@ public class RemotePlayer : MonoBehaviour
         else if (a == (int)Cody.State.Dodge) rig.PlayDodge();
     }
 
+    // ------------------------------------------------------------------ Voz por proximidad
+    AudioSource voice;
+    AudioClip ring;
+    int writePos;
+    float lastVoice = -10f;
+    const int RingLen = VoiceChat.Rate * 2;
+    static readonly float[] Silence = new float[VoiceChat.Chunk * 2];
+
+    public bool Speaking { get { return Time.unscaledTime - lastVoice < 0.7f; } }
+
+    /// <summary>Reproduce un trozo de voz desde este Cody, en 3D: el volumen cae con la distancia.</summary>
+    public void Voice(string data)
+    {
+        if (string.IsNullOrEmpty(data) || !AudioFx.SoundOn) return;
+        byte[] bytes;
+        try { bytes = System.Convert.FromBase64String(data); }
+        catch (System.FormatException) { return; }
+        if (bytes.Length == 0 || bytes.Length > RingLen / 2) return;
+        var samples = VoiceChat.Decode(bytes);
+        if (voice == null)
+        {
+            voice = gameObject.AddComponent<AudioSource>();
+            voice.spatialBlend = 1f;
+            voice.rolloffMode = AudioRolloffMode.Linear;
+            voice.minDistance = 6f;
+            voice.maxDistance = VoiceChat.Range;
+            voice.dopplerLevel = 0f;
+            voice.playOnAwake = false;
+        }
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // En el navegador cada trozo se reproduce como un sonido suelto
+        var clip = AudioClip.Create("voz", samples.Length, 1, VoiceChat.Rate, false);
+        clip.SetData(samples, 0);
+        voice.PlayOneShot(clip);
+        Destroy(clip, 2f);
+#else
+        // Búfer circular con un cuarto de segundo de colchón para absorber los retrasos de la red
+        if (ring == null)
+        {
+            ring = AudioClip.Create("voz", RingLen, 1, VoiceChat.Rate, false);
+            voice.clip = ring;
+            voice.loop = true;
+        }
+        bool idle = !voice.isPlaying;
+        if (idle)
+        {
+            ring.SetData(new float[RingLen], 0);
+            voice.timeSamples = 0;
+            writePos = VoiceChat.Chunk;
+        }
+        else
+        {
+            int ahead = (writePos - voice.timeSamples + RingLen) % RingLen;
+            if (ahead < 400 || ahead > RingLen - 4000) writePos = (voice.timeSamples + VoiceChat.Chunk) % RingLen;
+        }
+        ring.SetData(samples, writePos);
+        writePos = (writePos + samples.Length) % RingLen;
+        ring.SetData(Silence, writePos);   // silencio por delante: si la voz se corta no se repite lo anterior
+        if (idle) voice.Play();
+#endif
+        lastVoice = Time.unscaledTime;
+    }
+
     void Update()
     {
+        if (voice != null && voice.isPlaying && voice.loop && Time.unscaledTime - lastVoice > 0.9f) voice.Stop();
+        if (tag != null) tag.color = Speaking ? new Color(1f, 0.95f, 0.3f) : Tint;
         Vector3 before = transform.position;
         transform.position = Vector3.Lerp(transform.position, target, Time.deltaTime * 8f);
         float speed = (transform.position - before).magnitude / Mathf.Max(Time.deltaTime, 0.001f);
         rig.SetMove(Mathf.Clamp01(speed / 7f));
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0, targetRot, 0), Time.deltaTime * 8f);
+    }
+}
+
+/// <summary>Bocadillo de texto sobre un personaje: aparece con un pequeño rebote y se desvanece solo.</summary>
+public class SpeechBubble : MonoBehaviour
+{
+    float t, life = 3.6f;
+    Renderer back, label;
+
+    public static void Show(Transform anchor, string text, float height = 4.3f)
+    {
+        var old = anchor.Find("Bocadillo");
+        if (old != null) Destroy(old.gameObject);
+        var go = new GameObject("Bocadillo");
+        go.transform.SetParent(anchor, false);
+        go.transform.localPosition = new Vector3(0, height, 0);
+        go.AddComponent<Billboard>();
+        var b = go.AddComponent<SpeechBubble>();
+        float width = Mathf.Max(1.6f, text.Length * 0.165f + 0.7f);
+        b.back = Geo.Mesh(Geo.Primitive(PrimitiveType.Quad), go.transform, "Fondo", new Vector3(0, 0, 0.03f), new Vector3(width, 0.72f, 1f),
+                          Mat.DecalInstance(new Color(1f, 1f, 1f, 0.94f), Mat.Solid)).GetComponent<Renderer>();
+        Geo.Mesh(Geo.Primitive(PrimitiveType.Quad), go.transform, "Pico", new Vector3(0, -0.4f, 0.03f), new Vector3(0.3f, 0.3f, 1f),
+                 Mat.DecalInstance(new Color(1f, 1f, 1f, 0.94f), Mat.Solid), new Vector3(0, 0, 45f));
+        var tm = Geo.Label(go.transform, text, Vector3.zero, 0.06f, new Color(0.08f, 0.1f, 0.18f));
+        tm.fontStyle = FontStyle.Bold;
+        b.label = tm.GetComponent<Renderer>();
+        go.transform.localScale = Vector3.zero;
+    }
+
+    void LateUpdate()
+    {
+        t += Time.deltaTime;
+        float inK = Mathf.Clamp01(t / 0.18f), outK = Mathf.Clamp01((life - t) / 0.25f);
+        float pop = inK < 1f ? 1.15f * inK : 1f + 0.15f * Mathf.Clamp01(1f - (t - 0.18f) / 0.12f);
+        transform.localScale = Vector3.one * pop * outK / Mathf.Max(0.01f, transform.parent.lossyScale.x);
+        // El fondo sigue al texto, que se oculta si la cámara está pegada o muy lejos
+        if (back != null && label != null) back.enabled = label.enabled;
+        if (t >= life) Destroy(gameObject);
     }
 }

@@ -67,10 +67,10 @@ public class CameraRig : MonoBehaviour
             Vector3 face = target.forward;
             Vector3 head = target.position + Vector3.up * 1.6f;
             Vector3 side = Vector3.Cross(Vector3.up, face);
-            Vector3 camPos = head + face * 5.2f + side * (1.6f + Mathf.Sin(t) * 0.8f) + Vector3.up * (0.5f + Mathf.Sin(t * 0.7f) * 0.2f);
+            Vector3 camPos = head + face * 5.2f - side * (1.3f + Mathf.Sin(t) * 0.7f) + Vector3.up * (0.5f + Mathf.Sin(t * 0.7f) * 0.2f);
             transform.position = Vector3.Lerp(transform.position, camPos, 1f - Mathf.Exp(-dt * 2f));
             // Cody queda a la derecha de la pantalla, el menú a la izquierda
-            transform.rotation = Quaternion.LookRotation(head + side * 2.1f - transform.position);
+            transform.rotation = Quaternion.LookRotation(head + side * 3.1f - transform.position);
             return;
         }
 

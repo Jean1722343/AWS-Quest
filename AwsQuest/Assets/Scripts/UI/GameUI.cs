@@ -17,6 +17,8 @@ public class GameUI : MonoBehaviour
     float hintUntil;
     Text hpText, capText, creditsText, questTitle, questDesc, questDist, ammoText, potionText, dungeonText;
     RectTransform xpFill, compass;
+    Image xpRing, micButton;
+    Outline hpFrame;
     Joystick joystick;
     Button interactBtn;
     Text interactLabel;
@@ -158,46 +160,98 @@ public class GameUI : MonoBehaviour
             var b = IconButton(hudRoot.transform, topIcons[i], new Vector2(1, 1), new Vector2(-30 - i * 104, -30), 86, new Color(0.05f, 0.07f, 0.12f, 0.45f), topActions[i]);
             b.GetComponent<Image>().raycastTarget = true;
         }
+        // Micrófono: chat de voz por proximidad con los jugadores cercanos
+        micButton = IconButton(hudRoot.transform, "stream", new Vector2(1, 1), new Vector2(-30 - topIcons.Length * 104, -30), 86, new Color(0.05f, 0.07f, 0.12f, 0.45f),
+                               () => { if (VoiceChat.I != null) VoiceChat.I.Toggle(); }).GetComponent<Image>();
+        micButton.raycastTarget = true;
         creditsText = Txt(hudRoot.transform, "", 30, TextAnchor.MiddleRight, Gold, 0.62f, 0.8f, 0.985f, 0.855f, true);
         creditsText.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
         BuildEmotePanel();
 
-        // Vida, capacidad y experiencia: barras finas y elegantes abajo al centro
+        // Vida, capacidad y experiencia: placa con insignia de nivel, barra con marcas y rastro de daño
         var vitals = UIFactory.Rect(hudRoot.transform, "Vitals");
-        UIFactory.Place(vitals, new Vector2(0.5f, 0), new Vector2(-60, 30), new Vector2(640, 96));
+        UIFactory.Place(vitals, new Vector2(0.5f, 0), new Vector2(-76, 26), new Vector2(640, 112));
         vitals.pivot = new Vector2(0.5f, 0);
-        var lvl = UIFactory.Box(vitals, "Nivel", new Color(0.05f, 0.07f, 0.12f, 0.75f));
-        lvl.sprite = UIFactory.Circle;
-        UIFactory.Place(lvl.rectTransform, new Vector2(0, 0.5f), new Vector2(-8, 0), new Vector2(78, 78));
-        lvl.rectTransform.pivot = new Vector2(1f, 0.5f);
-        lvl.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.8f, 0.35f, 0.9f);
-        levelText = Txt(lvl.transform, "", 34, TextAnchor.MiddleCenter, Gold, 0.05f, 0.05f, 0.95f, 0.95f, true);
+        var plate = UIFactory.Area(vitals, "Placa", new Color(0.03f, 0.05f, 0.1f, 0.6f), -0.035f, -0.07f, 1.012f, 1.07f);
+        plate.sprite = Icons.Rounded;
+        plate.type = Image.Type.Sliced;
+        plate.raycastTarget = false;
+        plate.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.8f, 0.4f, 0.25f);
+
+        // Insignia de nivel: el anillo dorado se va llenando con la experiencia
+        var badge = UIFactory.Box(vitals, "Nivel", new Color(0.02f, 0.03f, 0.07f, 0.96f));
+        badge.sprite = UIFactory.Circle;
+        badge.raycastTarget = false;
+        UIFactory.Place(badge.rectTransform, new Vector2(0, 0.5f), new Vector2(-12, 0), new Vector2(108, 108));
+        badge.rectTransform.pivot = new Vector2(1f, 0.5f);
+        badge.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.8f, 0.35f, 0.55f);
+        var xpTrack = UIFactory.Box(badge.transform, "Pista", new Color(1f, 1f, 1f, 0.1f));
+        xpTrack.sprite = UIFactory.Circle;
+        xpTrack.raycastTarget = false;
+        UIFactory.Stretch(xpTrack.rectTransform, 4f);
+        xpRing = UIFactory.Box(badge.transform, "XP", new Color(1f, 0.78f, 0.3f));
+        xpRing.sprite = UIFactory.Circle;
+        xpRing.type = Image.Type.Filled;
+        xpRing.fillMethod = Image.FillMethod.Radial360;
+        xpRing.fillOrigin = (int)Image.Origin360.Top;
+        xpRing.fillClockwise = true;
+        xpRing.raycastTarget = false;
+        UIFactory.Stretch(xpRing.rectTransform, 4f);
+        var core = UIFactory.Box(badge.transform, "Centro", new Color(0.07f, 0.1f, 0.19f, 1f));
+        core.sprite = UIFactory.Circle;
+        core.raycastTarget = false;
+        UIFactory.Stretch(core.rectTransform, 13f);
+        Txt(core.transform, "NIVEL", 13, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.6f), 0.1f, 0.66f, 0.9f, 0.88f, true);
+        levelText = Txt(core.transform, "", 42, TextAnchor.MiddleCenter, Gold, 0.05f, 0.1f, 0.95f, 0.72f, true);
+
+        // Barra de vida
         RectTransform bar;
-        hpTrail = UIFactory.Bar(vitals, new Color(0f, 0f, 0f, 0.6f), new Color(1f, 1f, 1f, 0.85f), out bar);
-        UIFactory.SetAnchors(bar, 0f, 0.5f, 1f, 0.78f);
+        hpTrail = UIFactory.Bar(vitals, new Color(0.02f, 0.02f, 0.05f, 0.88f), new Color(1f, 0.42f, 0.3f, 0.95f), out bar);
+        UIFactory.SetAnchors(bar, 0f, 0.45f, 1f, 0.82f);
         bar.GetComponent<Image>().sprite = Icons.RoundedSmall;
         bar.GetComponent<Image>().type = Image.Type.Sliced;
-        bar.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.6f);
+        hpFrame = bar.gameObject.AddComponent<Outline>();
+        hpFrame.effectColor = new Color(1f, 0.85f, 0.5f, 0.6f);
+        hpFrame.effectDistance = new Vector2(2, -2);
         hpTrail.GetComponent<Image>().sprite = Icons.RoundedSmall;
         hpTrail.GetComponent<Image>().type = Image.Type.Sliced;
         hpFillBar = UIFactory.Box(bar, "Vida", new Color(0.45f, 0.95f, 0.45f)).rectTransform;
         hpFillBar.GetComponent<Image>().sprite = Icons.RoundedSmall;
         hpFillBar.GetComponent<Image>().type = Image.Type.Sliced;
         UIFactory.Stretch(hpFillBar);
-        var shine = UIFactory.Box(hpFillBar, "Brillo", new Color(1f, 1f, 1f, 0.25f));
-        UIFactory.SetAnchors(shine.rectTransform, 0f, 0.55f, 1f, 0.9f);
+        var shine = UIFactory.Box(hpFillBar, "Brillo", new Color(1f, 1f, 1f, 0.3f));
+        UIFactory.SetAnchors(shine.rectTransform, 0f, 0.56f, 1f, 0.9f);
         shine.raycastTarget = false;
-        hpText = Txt(bar, "", 22, TextAnchor.MiddleCenter, Color.white, 0f, -0.1f, 1f, 1.1f, true);
-        hpText.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
-        capFill = UIFactory.Bar(vitals, new Color(0f, 0f, 0f, 0.6f), new Color(0.35f, 0.7f, 1f), out bar);
-        UIFactory.SetAnchors(bar, 0f, 0.28f, 0.7f, 0.44f);
+        var shade = UIFactory.Box(hpFillBar, "Sombra", new Color(0f, 0f, 0f, 0.2f));
+        UIFactory.SetAnchors(shade.rectTransform, 0f, 0.06f, 1f, 0.3f);
+        shade.raycastTarget = false;
+        for (int i = 1; i < 10; i++)
+        {
+            var tick = UIFactory.Area(bar, "Marca", new Color(0f, 0f, 0f, i == 5 ? 0.55f : 0.32f), i * 0.1f - 0.0018f, 0.08f, i * 0.1f + 0.0018f, 0.92f);
+            tick.raycastTarget = false;
+        }
+        var hpLabel = Txt(bar, "VIDA", 15, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.92f), 0.02f, 0f, 0.2f, 1f, true);
+        hpLabel.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.7f);
+        hpText = Txt(bar, "", 25, TextAnchor.MiddleRight, Color.white, 0.5f, -0.06f, 0.98f, 1.06f, true);
+        hpText.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.85f);
+
+        // Capacidad (para los hechizos)
+        capFill = UIFactory.Bar(vitals, new Color(0.02f, 0.02f, 0.05f, 0.88f), new Color(0.3f, 0.68f, 1f), out bar);
+        UIFactory.SetAnchors(bar, 0f, 0.15f, 0.74f, 0.37f);
         bar.GetComponent<Image>().sprite = Icons.RoundedSmall;
         bar.GetComponent<Image>().type = Image.Type.Sliced;
+        bar.gameObject.AddComponent<Outline>().effectColor = new Color(0.5f, 0.8f, 1f, 0.4f);
         capFill.GetComponent<Image>().sprite = Icons.RoundedSmall;
         capFill.GetComponent<Image>().type = Image.Type.Sliced;
-        capText = Txt(vitals, "", 20, TextAnchor.MiddleLeft, new Color(0.7f, 0.88f, 1f), 0.72f, 0.24f, 1f, 0.48f, true);
+        var capShine = UIFactory.Box(capFill, "Brillo", new Color(1f, 1f, 1f, 0.25f));
+        UIFactory.SetAnchors(capShine.rectTransform, 0f, 0.55f, 1f, 0.9f);
+        capShine.raycastTarget = false;
+        var capLabel = Txt(bar, "CAPACIDAD", 12, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.9f), 0.025f, 0f, 0.45f, 1f, true);
+        capLabel.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.7f);
+        capText = Txt(vitals, "", 20, TextAnchor.MiddleLeft, new Color(0.7f, 0.88f, 1f), 0.76f, 0.13f, 1f, 0.39f, true);
+        capText.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.7f);
         xpFill = UIFactory.Bar(vitals, new Color(0f, 0f, 0f, 0.5f), new Color(1f, 0.78f, 0.3f), out bar);
-        UIFactory.SetAnchors(bar, 0f, 0.08f, 1f, 0.16f);
+        UIFactory.SetAnchors(bar, 0f, 0.0f, 1f, 0.06f);
         // Medidor de habilidad definitiva
         ultFill = UIFactory.Bar(vitals, new Color(0f, 0f, 0f, 0.5f), new Color(0.85f, 0.45f, 1f), out bar);
         UIFactory.SetAnchors(bar, 0f, 0.9f, 1f, 0.98f);
@@ -400,23 +454,40 @@ public class GameUI : MonoBehaviour
 
     void BuildEmotePanel()
     {
-        var p = UIFactory.Box(hudRoot.transform, "Emotes", new Color(0.05f, 0.07f, 0.12f, 0.88f));
+        var p = UIFactory.Box(hudRoot.transform, "Emotes", new Color(0.05f, 0.07f, 0.12f, 0.96f));
         p.sprite = Icons.Rounded;
         p.type = Image.Type.Sliced;
-        UIFactory.Place(p.rectTransform, new Vector2(1, 1), new Vector2(-30, -130), new Vector2(540, 320));
+        UIFactory.Place(p.rectTransform, new Vector2(1, 1), new Vector2(-30, -130), new Vector2(560, 640));
         emotePanel = p.gameObject;
+        Txt(p.transform, "Bailes y gestos", 22, TextAnchor.MiddleLeft, Gold, 0.04f, 0.93f, 0.96f, 0.99f, true);
         for (int i = 0; i < Cody.EmoteNames.Length; i++)
         {
             int idx = i;
             Text l;
-            var b = UIFactory.Btn(p.transform, Cody.EmoteNames[i], 26, new Color(0.25f, 0.32f, 0.55f, 0.9f), () => { game.player.Emote(idx); emotePanel.SetActive(false); }, out l);
-            float x = (i % 2) * 0.5f, y = 1f - (i / 2 + 1) * 0.333f;
-            UIFactory.SetAnchors(b.image.rectTransform, x + 0.03f, y + 0.04f, x + 0.47f, y + 0.29f);
+            var b = UIFactory.Btn(p.transform, Cody.EmoteNames[i], 24, new Color(0.25f, 0.32f, 0.55f, 0.9f), () => { game.player.Emote(idx); emotePanel.SetActive(false); }, out l);
+            float x = (i % 2) * 0.5f, y = 0.93f - (i / 2 + 1) * 0.14f;
+            UIFactory.SetAnchors(b.image.rectTransform, x + 0.03f, y + 0.012f, x + 0.47f, y + 0.128f);
+        }
+        // Chat rápido para el multijugador
+        Txt(p.transform, "Chat rápido (lo ven los de tu sala)", 22, TextAnchor.MiddleLeft, Gold, 0.04f, 0.435f, 0.96f, 0.495f, true);
+        for (int i = 0; i < Game.ChatLines.Length; i++)
+        {
+            int idx = i;
+            Text l;
+            Color col = i == 1 ? new Color(0.7f, 0.5f, 0.1f, 0.95f) : i == 2 ? new Color(0.7f, 0.22f, 0.22f, 0.95f) : new Color(0.16f, 0.45f, 0.4f, 0.95f);
+            var b = UIFactory.Btn(p.transform, Game.ChatLines[i], 23, col, () => { game.QuickChat(idx); emotePanel.SetActive(false); }, out l);
+            float x = (i % 2) * 0.5f, y = 0.435f - (i / 2 + 1) * 0.14f;
+            UIFactory.SetAnchors(b.image.rectTransform, x + 0.03f, y + 0.012f, x + 0.47f, y + 0.128f);
         }
         emotePanel.SetActive(false);
     }
 
-    public void ToggleEmotes() { emotePanel.SetActive(!emotePanel.activeSelf); }
+    public void ToggleEmotes()
+    {
+        emotePanel.SetActive(!emotePanel.activeSelf);
+        // Por encima de los botones de acción, que se crean después
+        if (emotePanel.activeSelf) emotePanel.transform.SetAsLastSibling();
+    }
 
     public void AdvanceDialogue() { if (DialogueActive) NextLine(); }
 
@@ -437,13 +508,27 @@ public class GameUI : MonoBehaviour
     void Update()
     {
         if (game == null || game.player == null) return;
+        if (showingTitle) UpdateTitleRooms();
         var s = game.save;
         var p = game.player;
         float hp01 = Mathf.Clamp01(p.hp / p.MaxHp);
         trailValue = Mathf.MoveTowards(Mathf.Max(trailValue, hp01), hp01, Time.unscaledDeltaTime * 0.35f);
         UIFactory.SetBar(hpFillBar, hp01);
         UIFactory.SetBar(hpTrail, trailValue);
-        hpFillBar.GetComponent<Image>().color = hp01 < 0.3f ? new Color(1f, 0.35f, 0.3f) : hp01 < 0.6f ? new Color(1f, 0.8f, 0.3f) : new Color(0.45f, 0.95f, 0.45f);
+        // Verde con vida alta, ámbar a media vida y rojo con el marco latiendo cuando queda poca
+        Color hpColor = hp01 > 0.6f ? new Color(0.42f, 0.93f, 0.45f)
+                      : hp01 > 0.3f ? Color.Lerp(new Color(1f, 0.78f, 0.25f), new Color(0.42f, 0.93f, 0.45f), (hp01 - 0.3f) / 0.3f)
+                      : Color.Lerp(new Color(1f, 0.28f, 0.25f), new Color(1f, 0.78f, 0.25f), hp01 / 0.3f);
+        hpFillBar.GetComponent<Image>().color = hpColor;
+        hpFrame.effectColor = hp01 < 0.3f ? Color.Lerp(new Color(1f, 0.2f, 0.15f, 1f), new Color(1f, 0.85f, 0.5f, 0.6f), 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 9f))
+                                         : new Color(1f, 0.85f, 0.5f, 0.6f);
+        xpRing.fillAmount = Mathf.Clamp01((float)s.xp / SaveData.XpToNext(s.level));
+        if (micButton != null && VoiceChat.I != null)
+        {
+            bool talk = VoiceChat.I.Talking;
+            micButton.color = talk ? new Color(0.9f, 0.2f, 0.2f, 0.9f) : new Color(0.05f, 0.07f, 0.12f, 0.45f);
+            micButton.transform.localScale = Vector3.one * (talk ? 1f + Mathf.Clamp01(VoiceChat.I.Level) * 0.25f : 1f);
+        }
         UIFactory.SetBar(capFill, Mathf.Clamp01(p.cap / p.MaxCap));
         UIFactory.SetBar(ultFill, p.Ultimate01);
         availText.text = "Disponibilidad de Nubaria: " + s.Availability.ToString("0.##") + " %   ·   Núcleos " + s.Count(s.bosses & 31) + "/5";
@@ -595,6 +680,39 @@ public class GameUI : MonoBehaviour
         title.gameObject.AddComponent<Shadow>();
         var skip = AddButton((RectTransform)cinematicRoot.transform, "Saltar  >>", new Color(1f, 1f, 1f, 0.18f), 0.84f, 0.9f, 0.98f, 0.975f, () => onSkip(), 26);
         StartCoroutine(Subtitles(sub, lines, durations));
+    }
+
+    /// <summary>Rótulo grande de la cinemática: entra creciendo, se queda y se desvanece.</summary>
+    public void CinematicCard(string title, string subtitle, Color color, float seconds)
+    {
+        if (cinematicRoot == null) return;
+        var holder = UIFactory.Rect(cinematicRoot.transform, "Rótulo");
+        UIFactory.SetAnchors(holder, 0.1f, 0.4f, 0.9f, 0.78f);
+        var cg = holder.gameObject.AddComponent<CanvasGroup>();
+        cg.blocksRaycasts = false;
+        var t = Txt(holder, title, 120, TextAnchor.MiddleCenter, color, 0f, 0.36f, 1f, 1f, true);
+        t.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.85f);
+        t.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(5, -5);
+        UIFactory.Area(holder, "Línea", new Color(color.r, color.g, color.b, 0.9f), 0.3f, 0.33f, 0.7f, 0.345f);
+        var s = Txt(holder, subtitle, 40, TextAnchor.MiddleCenter, Color.white, 0f, 0.02f, 1f, 0.3f);
+        s.fontStyle = FontStyle.Italic;
+        s.gameObject.AddComponent<Shadow>().effectColor = Color.black;
+        StartCoroutine(CardAnim(holder, cg, seconds));
+    }
+
+    System.Collections.IEnumerator CardAnim(RectTransform holder, CanvasGroup cg, float seconds)
+    {
+        float t = 0f;
+        while (t < seconds && holder != null)
+        {
+            t += Time.unscaledDeltaTime;
+            float a = Mathf.Clamp01(Mathf.Min(t / 0.5f, (seconds - t) / 0.7f));
+            cg.alpha = a;
+            float grow = 1f - Mathf.Pow(1f - Mathf.Clamp01(t / 0.6f), 3f);
+            holder.localScale = Vector3.one * (1.25f - 0.25f * grow + 0.04f * t / seconds);
+            yield return null;
+        }
+        if (holder != null) Destroy(holder.gameObject);
     }
 
     System.Collections.IEnumerator Subtitles(Text sub, string[] lines, float[] durations)
@@ -1531,8 +1649,9 @@ public class GameUI : MonoBehaviour
             case 5:
                 RoomsPanel(body);
                 var lb = UIFactory.Rect(body, "Ranking");
-                UIFactory.SetAnchors(lb, 0f, 0f, 1f, 0.72f);
+                UIFactory.SetAnchors(lb, 0f, 0f, 0.6f, 0.72f);
                 LeaderboardUI.Build(lb, this);
+                RoomPlayers(body);
                 break;
             case 7: WorkshopTab(body); break;
             case 8: LibraryTab(body); break;
@@ -2130,6 +2249,47 @@ public class GameUI : MonoBehaviour
         }
     }
 
+    /// <summary>Jugadores de tu sala: nivel, distancia y un botón para viajar hasta ellos.</summary>
+    void RoomPlayers(RectTransform body)
+    {
+        var box = UIFactory.Area(body, "Jugadores", new Color(1, 1, 1, 0.05f), 0.62f, 0f, 1f, 0.72f);
+        box.sprite = Icons.Rounded;
+        box.type = Image.Type.Sliced;
+        var bx = box.rectTransform;
+        Txt(bx, "Jugadores en tu sala", 26, TextAnchor.MiddleLeft, Gold, 0.04f, 0.9f, 0.96f, 0.99f, true);
+        var list = new List<RemotePlayer>();
+        if (Net.I != null) foreach (var rp in Net.I.Players) if (rp != null) list.Add(rp);
+        if (list.Count == 0)
+        {
+            var empty = Txt(bx, "Todavía no hay nadie más en esta sala.\n\nInvita a alguien a entrar en la misma sala: os veréis en el mundo y en el mapa, con vuestras armas y armaduras.\n\n" +
+                                "Jugar en equipo da +25 % de XP, botín compartido al derrotar jefes y curación compartida con el Snapshot EBS. " +
+                                "Con el botón de gestos puedes usar el chat rápido y dejar una señal para que te encuentren.", 21, TextAnchor.UpperLeft, new Color(0.9f, 0.93f, 1f, 0.85f), 0.04f, 0.04f, 0.96f, 0.88f);
+            empty.resizeTextMinSize = 14;
+            return;
+        }
+        var rows = ScrollList(bx, 0.02f, 0.14f, 0.98f, 0.89f, list.Count, 84);
+        Vector3 me = game.player.transform.position;
+        for (int i = 0; i < list.Count; i++)
+        {
+            var rp = list[i];
+            var r = Row(rows, i, 84, new Color(rp.Tint.r, rp.Tint.g, rp.Tint.b, 0.14f));
+            IconTile(r, "user", new Color(rp.Tint.r * 0.8f, rp.Tint.g * 0.8f, rp.Tint.b * 0.8f), 0.02f, 0.12f, 0.16f, 0.88f);
+            Txt(r, rp.PlayerName, 24, TextAnchor.MiddleLeft, Color.white, 0.19f, 0.48f, 0.7f, 0.94f, true);
+            Txt(r, "Nivel " + rp.Level + "  ·  a " + Mathf.RoundToInt(Vector3.Distance(me, rp.transform.position)) + " m", 18, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.7f), 0.19f, 0.08f, 0.7f, 0.48f);
+            AddButton(r, "Ir con " + (rp.PlayerName.Length > 8 ? "él" : rp.PlayerName), Story.AwsOrange, 0.7f, 0.14f, 0.98f, 0.86f, () =>
+            {
+                if (rp == null) { OpenMenu(5); return; }
+                Vector3 p = rp.transform.position + new Vector3(2.5f, 0, -2.5f);
+                game.player.Teleport(World.Ground(p.x, p.z));
+                game.cam.SnapBehind();
+                CloseModal();
+                Toast("Has viajado junto a " + rp.PlayerName);
+                game.QuickChat(0);
+            }, 19);
+        }
+        Txt(bx, "En equipo: +25 % de XP, botín compartido de jefes y Snapshot EBS que cura a los que estén cerca.", 17, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.65f), 0.04f, 0.01f, 0.96f, 0.13f);
+    }
+
     void SettingsTab(RectTransform body)
     {
         AddButton(body, "Sonido: " + (AudioFx.SoundOn ? "Sí" : "No"), new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.82f, 0.32f, 0.98f, () => { AudioFx.SoundOn = !AudioFx.SoundOn; AudioFx.RefreshSettings(); OpenMenu(6); });
@@ -2198,13 +2358,15 @@ public class GameUI : MonoBehaviour
         Txt(panel.transform, "Un RPG de mundo abierto para aprender los servicios de AWS", 30, TextAnchor.MiddleLeft, new Color(1f, 0.93f, 0.8f), 0.055f, 0.54f, 0.6f, 0.6f);
 
         float y = 0.42f;
-        var main = GlassButton(panel.rectTransform, hasSave ? "Continuar" : "Comenzar aventura", true, 0.055f, y, 0.36f, y + 0.09f, () =>
+        Action enter = () =>
         {
             titleReopen = null;
             CloseModal();
             if (game.cam != null) game.cam.titleMode = false;
             play();
-        });
+        };
+        var main = GlassButton(panel.rectTransform, hasSave ? "Continuar" : "Comenzar aventura", true, 0.055f, y, 0.36f, y + 0.09f, enter);
+        TitleRooms(panel.rectTransform, enter);
         y -= 0.105f;
         if (hasSave)
         {
@@ -2218,6 +2380,73 @@ public class GameUI : MonoBehaviour
         Txt(panel.transform, "Hackathon de Código Facilito  ·  AWS: CloudFront, S3, API Gateway, Lambda y DynamoDB  ·  v2.0", 22, TextAnchor.MiddleLeft,
             new Color(1, 1, 1, 0.65f), 0.055f, 0.02f, 0.9f, 0.07f).gameObject.AddComponent<Shadow>();
         AudioFx.Music("explore");
+    }
+
+    // Partidas en línea del menú de inicio: cuatro salas con sus jugadores; un toque y entras
+    Text[] titleRoomCount;
+    Text[] titleRoomTag;
+    Image[] titleRoomRow;
+    Text titleRoomStatus;
+    float titleRoomTimer;
+
+    void TitleRooms(RectTransform panel, Action enter)
+    {
+        var box = UIFactory.Area(panel, "Partidas", new Color(0.03f, 0.05f, 0.1f, 0.7f), 0.385f, 0.105f, 0.612f, 0.51f);
+        box.sprite = Icons.Rounded;
+        box.type = Image.Type.Sliced;
+        Txt(box.transform, "Partidas en línea", 28, TextAnchor.MiddleLeft, Gold, 0.06f, 0.875f, 0.96f, 0.985f, true);
+        titleRoomStatus = Txt(box.transform, "", 19, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.75f), 0.06f, 0.795f, 0.96f, 0.875f);
+        int n = Net.Rooms.Length;
+        titleRoomCount = new Text[n];
+        titleRoomTag = new Text[n];
+        titleRoomRow = new Image[n];
+        for (int i = 0; i < n; i++)
+        {
+            string room = Net.Rooms[i];
+            float y1 = 0.78f - i * 0.19f, y0 = y1 - 0.17f;
+            var row = UIFactory.Area(box.transform, "Partida", new Color(1f, 1f, 1f, 0.08f), 0.04f, y0, 0.96f, y1);
+            row.sprite = Icons.RoundedSmall;
+            row.type = Image.Type.Sliced;
+            titleRoomRow[i] = row;
+            Txt(row.transform, "Partida " + (i + 1), 26, TextAnchor.MiddleLeft, Color.white, 0.05f, 0.48f, 0.6f, 0.98f, true);
+            titleRoomCount[i] = Txt(row.transform, "", 20, TextAnchor.MiddleLeft, new Color(0.7f, 0.95f, 0.8f), 0.05f, 0.04f, 0.62f, 0.5f);
+            Text l;
+            var b = UIFactory.Btn(row.transform, "Unirse", 24, new Color(1f, 0.6f, 0f, 0.95f), () =>
+            {
+                if (Net.I != null) Net.I.JoinRoom(room);
+                enter();
+            }, out l);
+            UIFactory.SetAnchors(b.image.rectTransform, 0.62f, 0.14f, 0.97f, 0.86f);
+            l.fontStyle = FontStyle.Bold;
+            titleRoomTag[i] = l;
+        }
+        titleRoomTimer = 0f;
+        UpdateTitleRooms();
+    }
+
+    void UpdateTitleRooms()
+    {
+        if (titleRoomStatus == null || titleRoomCount == null) return;
+        var net = Net.I;
+        titleRoomTimer -= Time.unscaledDeltaTime;
+        if (titleRoomTimer <= 0f) { titleRoomTimer = 2f; if (net != null) net.RequestRooms(); }
+        bool online = net != null && net.IsConnected;
+        titleRoomStatus.text = online ? "Elige con quién jugar: un toque y entras" : net == null ? "Sin conexión: jugarás en solitario" : "Conectando con AWS…";
+        for (int i = 0; i < titleRoomCount.Length; i++)
+        {
+            if (titleRoomCount[i] == null) return;
+            string room = Net.Rooms[i];
+            int players = 0;
+            if (net != null) foreach (var ri in net.RoomList) if (ri.room == room) players = ri.players;
+            bool here = net != null && net.Room == room;
+            // En tu sala te cuentas a ti: los demás son los que encontrarás al entrar
+            int others = here && online ? Mathf.Max(players, net.RoomPlayers) - 1 : players;
+            others = Mathf.Max(0, others);
+            titleRoomCount[i].text = !online ? "—" : others == 0 ? "Vacía: sé el primero" : others == 1 ? "1 jugador dentro" : others + " jugadores dentro";
+            titleRoomCount[i].color = others > 0 ? new Color(0.6f, 1f, 0.7f) : new Color(1f, 1f, 1f, 0.6f);
+            titleRoomRow[i].color = here ? new Color(1f, 0.6f, 0f, 0.22f) : new Color(1f, 1f, 1f, 0.08f);
+            titleRoomTag[i].text = here ? "Entrar" : "Unirse";
+        }
     }
 
     static Texture2D fade;
