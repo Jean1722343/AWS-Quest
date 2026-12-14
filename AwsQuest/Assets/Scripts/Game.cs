@@ -661,6 +661,8 @@ public class Game : MonoBehaviour
 
         UpdateDungeon();
         MapUI.Reveal(pp);
+        if (!save.squidDone && squid == null && Vector2.Distance(new Vector2(pp.x, pp.z), Story.LakeCenter) < Story.LakeRadius + 40f) SpawnSquid();
+        if (player.swimming) ui.Hint(12, "Nadar", "¡Cody nada! Toca Saltar para bucear hasta el fondo y vuelve a tocarlo para subir. Cuidado con el aire.");
         Teammate = Net.I != null ? Net.I.NearbyTeammate(pp, 30f) : null;
         if (Net.I != null) Net.I.SendState();
         TutorialTriggers(pp);
@@ -1093,8 +1095,39 @@ public class Game : MonoBehaviour
         if (helped) Reward(250, 250);
     }
 
+    // ------------------------------------------------------------------ Lago: nadar, bucear y el calamar del fondo
+
+    Enemy squid;
+    bool diveHinted;
+
+    void SpawnSquid()
+    {
+        if (save.squidDone || squid != null) return;
+        var def = new SpawnDef("Calamar del Cold Start", EnemyKind.Slime, new Color(0.45f, 0.2f, 0.75f), Story.LakeCenter, 6f, 1, 6);
+        squid = Enemy.Create(def, World.Ground(Story.LakeCenter), 6);
+        squid.requiresDive = true;
+        squid.maxHp = squid.hp = squid.maxHp * 2.5f;
+        squid.transform.localScale = Vector3.one * 2f;
+        squid.isBoss = false;
+        squid.gameObject.AddComponent<LakeLeash>();
+    }
+
+    public void OnDive()
+    {
+        if (diveHinted || save.squidDone) return;
+        diveHinted = true;
+        ui.Hint(11, "Bucear", "Buceando tienes 10 segundos de aire (las burbujas). En el fondo del lago vive el Calamar del Cold Start: solo puedes golpearlo buceando. Toca Saltar otra vez para subir a respirar.");
+    }
+
     public void OnEnemyKilled(Enemy e)
     {
+        if (e == squid)
+        {
+            save.squidDone = true;
+            squid = null;
+            ui.BigText("¡Calamar del Cold Start derrotado!", "Tus funciones ya no tardan en despertar  ·  +300 créditos  ·  Cartas: " + Crafting.GiveCards(save, 2, new System.Random()));
+            Reward(300, 250);
+        }
         save.kills++;
         player.ChargeUltimate(e == dungeonElite ? 30f : 8f);
         lastContribution = Time.unscaledTime;
@@ -1481,4 +1514,20 @@ public class Game : MonoBehaviour
 
     void OnApplicationPause(bool paused) { if (paused && player != null) SaveNow(); }
     void OnApplicationQuit() { if (player != null) SaveNow(); }
+}
+
+/// <summary>Mantiene a una criatura dentro del lago (el calamar del fondo no sale a tierra).</summary>
+public class LakeLeash : MonoBehaviour
+{
+    void LateUpdate()
+    {
+        Vector2 p = new Vector2(transform.position.x, transform.position.z);
+        Vector2 d = p - Story.LakeCenter;
+        float max = Story.LakeRadius - 10f;
+        if (d.magnitude > max)
+        {
+            p = Story.LakeCenter + d.normalized * max;
+            transform.position = World.Ground(p);
+        }
+    }
 }

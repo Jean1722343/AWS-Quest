@@ -10,6 +10,9 @@ public class Player : MonoBehaviour
     public Vector2 moveInput;
     public float hp, cap;
     public int ComboFinishers, Dodges, PotionsUsed, Jumps;
+    public bool swimming, diving;
+    public float air = 10f;
+    float bubbleT, rippleT;
     public bool sprinting;
 
     CharacterController cc;
@@ -224,12 +227,35 @@ public class Player : MonoBehaviour
         }
         else rig.SetMove(0f);
 
-        // No entrar en aguas profundas
-        Vector3 next = transform.position + move * dt;
-        if (World.IsDeepWater(next.x, next.z)) move = Vector3.zero;
-
-        Gravity(dt);
-        rig.SetAir(!cc.isGrounded && verticalSpeed > -6f && verticalSpeed != -2f);
+        // Nadar y bucear en el lago
+        Vector3 here = transform.position;
+        swimming = World.Height(here.x, here.z) < -1.3f;
+        if (swimming)
+        {
+            move *= diving ? 0.75f : 0.65f;
+            float bed = World.Height(here.x, here.z) + 0.7f;
+            float targetY = diving ? Mathf.Max(bed, World.WaterLevel - 5.5f) : World.WaterLevel - 1.05f;
+            verticalSpeed = Mathf.Clamp((targetY - here.y) * 3f, -6f, 6f);
+            if (diving)
+            {
+                air -= dt;
+                bubbleT -= dt;
+                if (bubbleT <= 0f) { bubbleT = 0.35f; VFX.Burst(here + Vector3.up * 1.4f, new Color(0.8f, 0.95f, 1f, 0.8f), 3, 1.5f, 0.15f, 1.2f, -3f); }
+                if (air <= 0f) { diving = false; Game.I.Toast("¡Sin aire! Cody sube a respirar"); }
+            }
+            else
+            {
+                air = Mathf.Min(10f, air + dt * 3f);
+                if (move.sqrMagnitude > 1f)
+                {
+                    rippleT -= dt;
+                    if (rippleT <= 0f) { rippleT = 0.45f; VFX.Ring(new Vector3(here.x, World.WaterLevel + 0.05f, here.z), new Color(0.85f, 0.95f, 1f, 0.6f), 1.6f, 0.5f); }
+                }
+            }
+        }
+        else { diving = false; air = 10f; Gravity(dt); }
+        rig.SetSwim(swimming, diving);
+        rig.SetAir(!swimming && !cc.isGrounded && verticalSpeed > -6f && verticalSpeed != -2f);
         cc.Move((move + Vector3.up * verticalSpeed) * dt);
 
         // Red de seguridad: nunca por debajo del terreno
@@ -425,7 +451,17 @@ public class Player : MonoBehaviour
     /// <summary>Salto (A en el mando, Espacio en el teclado o el botón de salto).</summary>
     public void Jump()
     {
-        if (!Alive || Game.I.Paused || dodgeTime > 0f || !cc.isGrounded) return;
+        if (!Alive || Game.I.Paused || dodgeTime > 0f) return;
+        if (swimming)
+        {
+            // En el agua, saltar alterna entre bucear y subir a la superficie
+            diving = !diving && air > 1f;
+            if (diving) { air = Mathf.Max(air, 3f); Game.I.OnDive(); }
+            VFX.Burst(transform.position + Vector3.up, new Color(0.7f, 0.9f, 1f), 14, 4f, 0.3f, 0.6f, 6f);
+            AudioFx.Play("dodge", 0.5f);
+            return;
+        }
+        if (!cc.isGrounded) return;
         verticalSpeed = 11.5f;
         Jumps++;
         VFX.Dust(transform.position, 6);

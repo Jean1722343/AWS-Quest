@@ -308,6 +308,9 @@ public class Cody : MonoBehaviour
     float moveS, lookYaw, lookGoal, lookTimer = 2f, bank, lastYaw, airT;
     bool air;
     public void SetAir(bool inAir) { air = inAir; }
+    bool swim, dive;
+    float swimT;
+    public void SetSwim(bool s, bool d) { swim = s; dive = d; }
 
     void Enter(State s, float length)
     {
@@ -387,6 +390,22 @@ public class Cody : MonoBehaviour
         Vector3 legRRot = new Vector3(-s * legSwing * mv - Mathf.Max(0f, -c2) * 18f * mv, 0, 0);
         float tailWag = Mathf.Sin(t * 2.2f) * 10f + Mathf.Sin(walkPhase) * 18f * mv - bank * 1.5f;
         float lid = 0.05f;
+
+        // Nadando: cuerpo horizontal, brazadas alternas y patadas; buceando, más inclinado hacia abajo
+        swimT = Mathf.MoveTowards(swimT, swim ? 1f : 0f, dt * 4f);
+        if (swimT > 0f && state == State.Normal)
+        {
+            float st = t * (4f + mv * 3f);
+            float stroke = Mathf.Sin(st);
+            modelRot = Vector3.Lerp(modelRot, new Vector3(dive ? 80f : 62f, 0, Mathf.Sin(st * 0.5f) * 6f), swimT);
+            modelPos = Vector3.Lerp(modelPos, new Vector3(0, 0.5f, 0), swimT);
+            armLRot = Vector3.Lerp(armLRot, new Vector3(-90f + stroke * 80f, 0, -30f), swimT);
+            armRRot = Vector3.Lerp(armRRot, new Vector3(-90f - stroke * 80f, 0, 30f), swimT);
+            legLRot = Vector3.Lerp(legLRot, new Vector3(Mathf.Sin(st * 2f) * 28f, 0, 0), swimT);
+            legRRot = Vector3.Lerp(legRRot, new Vector3(-Mathf.Sin(st * 2f) * 28f, 0, 0), swimT);
+            headRot = Vector3.Lerp(headRot, new Vector3(dive ? -10f : -45f, 0, 0), swimT);
+            tailWag = Mathf.Lerp(tailWag, Mathf.Sin(st * 1.5f) * 35f, swimT);
+        }
 
         // En el aire: piernas recogidas y brazos arriba
         airT = Mathf.MoveTowards(airT, air ? 1f : 0f, dt * 6f);
@@ -494,7 +513,7 @@ public class Cody : MonoBehaviour
         bool action = state != State.Normal;
         if (action) kLimb = kTail = k;
         model.localPosition = Vector3.Lerp(model.localPosition, modelPos, k);
-        model.localRotation = (state == State.Dodge || state == State.Attack || state == State.Down || state == State.Emote)
+        model.localRotation = (state == State.Dodge || state == State.Attack || state == State.Down || state == State.Emote) && swimT <= 0f
             ? Quaternion.Euler(modelRot) : Quaternion.Slerp(model.localRotation, Quaternion.Euler(modelRot), k);
         body.localRotation = Quaternion.Slerp(body.localRotation, Quaternion.Euler(bodyRot), k);
         body.localScale = Vector3.Lerp(body.localScale, bodyScale, k);

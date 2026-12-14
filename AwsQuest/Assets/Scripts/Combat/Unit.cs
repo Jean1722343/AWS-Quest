@@ -30,9 +30,18 @@ public abstract class Unit : MonoBehaviour
         block = new MaterialPropertyBlock();
     }
 
+    /// <summary>Solo se le puede golpear buceando (enemigos del fondo del lago).</summary>
+    public bool requiresDive;
+    float diveHintT;
+
     public void Hit(float amount, Vector3 from, float knockback, bool crit = false)
     {
         if (!Alive) return;
+        if (requiresDive && Player.I != null && !Player.I.diving)
+        {
+            if (Time.time > diveHintT) { diveHintT = Time.time + 1.5f; VFX.Number(Center + Vector3.up * 2f, "¡Bucea para alcanzarlo!", new Color(0.6f, 0.9f, 1f), 0.1f); }
+            return;
+        }
         amount = Mathf.Round(amount);
         hp -= amount;
         flash = 1f;

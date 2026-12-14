@@ -9,7 +9,8 @@ public class SaveData
     public int version = 2;
     public int storyVersion;
     public int[] cards = new int[12];   // cartas de servicio del Taller de Arquitectura
-    public int crafted;               // máscara de arquitecturas desplegadas      // 2: se añadió la misión de entrenamiento
+    public int crafted;
+    public bool squidDone;            // calamar del fondo del lago derrotado               // máscara de arquitecturas desplegadas      // 2: se añadió la misión de entrenamiento
     public int level = 1, xp, credits = 30, ammo = 25, potions = 2;
     public int mainStage;
     public int spells;            // máscara de hechizos aprendidos
