@@ -11,6 +11,7 @@ public class SaveData
     public int[] cards = new int[12];   // cartas de servicio del Taller de Arquitectura
     public int crafted;
     public bool squidDone;
+    public int threat;                 // nivel de amenaza: 0 Normal, 1 Incidente, 2 Caos
     public int scrolls;
     public List<string> weapons = new List<string>();   // armas conseguidas
     public string weapon = "garras";                       // arma equipada                // máscara de fragmentos de código encontrados            // calamar del fondo del lago derrotado               // máscara de arquitecturas desplegadas      // 2: se añadió la misión de entrenamiento

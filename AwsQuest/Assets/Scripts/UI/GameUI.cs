@@ -1613,6 +1613,13 @@ public class GameUI : MonoBehaviour
                       "Teclado: WASD, J atacar, Espacio rodar, L disparar, 1-5 hechizos, Q curar, E interactuar, Tab menú.\n\n" +
                       "Multijugador: " + (Net.I != null ? Net.I.Status : "desactivado");
         Txt(body, help, 26, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.35f, 0.2f, 0.98f, 0.8f);
+        AddButton(body, "Amenaza: " + Game.ThreatNames[Mathf.Clamp(game.save.threat, 0, 2)], game.save.threat == 2 ? new Color(0.7f, 0.2f, 0.25f) : game.save.threat == 1 ? new Color(0.75f, 0.45f, 0.15f) : new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.46f, 0.32f, 0.62f, () =>
+        {
+            game.save.threat = (game.save.threat + 1) % 3;
+            Toast(game.save.threat == 0 ? "Amenaza normal" : game.save.threat == 1 ? "Amenaza Incidente: enemigos +40 %, botín +30 %" : "Amenaza Caos: enemigos +90 %, botín +70 %");
+            game.SaveNow();
+            OpenMenu(6);
+        });
         AddButton(body, "Efectos visuales: " + (PostFX.Enabled ? "Altos" : "Bajos"), new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.64f, 0.32f, 0.8f, () =>
         {
             PostFX.Enabled = !PostFX.Enabled;

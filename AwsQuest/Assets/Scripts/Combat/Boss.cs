@@ -37,8 +37,8 @@ public class Boss : Unit
         isBoss = true;
         displayName = def.name;
         level = playerLevel;
-        maxHp = hp = def.hp * 1.6f * Game.PartyScale;          // dificultad aumentada (y por jugadores en la sala)
-        damage = def.damage * 1.35f * Mathf.Sqrt(Game.PartyScale);
+        maxHp = hp = def.hp * 1.6f * Game.PartyScale * Game.ThreatScale;          // dificultad aumentada (y por jugadores en la sala)
+        damage = def.damage * 1.35f * Mathf.Sqrt(Game.PartyScale * Game.ThreatScale);
         arenaCenter = World.Ground(def.arena);
         model = Geo.Pivot(transform, "Model", Vector3.zero);
         switch (def.id)

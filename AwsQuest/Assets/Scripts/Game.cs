@@ -187,6 +187,12 @@ public class Game : MonoBehaviour
 
     public bool CinematicActive { get; private set; }
 
+    public static readonly string[] ThreatNames = { "Normal", "Incidente", "Caos" };
+    static readonly float[] ThreatEnemy = { 1f, 1.4f, 1.9f }, ThreatLoot = { 1f, 1.3f, 1.7f };
+    /// <summary>Nivel de amenaza elegido: enemigos más fuertes a cambio de más créditos y experiencia.</summary>
+    public static float ThreatScale { get { return I != null ? ThreatEnemy[Mathf.Clamp(I.save.threat, 0, 2)] : 1f; } }
+    public static float LootScale { get { return I != null ? ThreatLoot[Mathf.Clamp(I.save.threat, 0, 2)] : 1f; } }
+
     /// <summary>Multiplicador de dificultad según los jugadores de la sala (+35 % por jugador extra, hasta +150 %).</summary>
     public static float PartyScale
     {
@@ -1201,8 +1207,9 @@ public class Game : MonoBehaviour
             }
         }
         if (e == dungeonElite) xp *= 4;
+        xp = Mathf.RoundToInt(xp * LootScale);
         GiveXp(xp);
-        int credits = 4 + e.level * 3 + UnityEngine.Random.Range(0, 6);
+        int credits = Mathf.RoundToInt((4 + e.level * 3 + UnityEngine.Random.Range(0, 6)) * LootScale);
         GiveCredits(credits);
         VFX.Number(e.Center + Vector3.up * 1.5f, "+" + credits + "¢", new Color(1f, 0.75f, 0.2f), 0.09f);
         if (UnityEngine.Random.value < 0.35f) { save.ammo += 3; VFX.Number(e.Center + Vector3.up * 2.2f, "+3 S3", Story.S3Color, 0.08f); }
