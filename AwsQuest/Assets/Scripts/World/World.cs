@@ -185,6 +185,7 @@ public static class World
         BuildVillages();
         BuildTowers();
         BuildArenas();
+        BuildColiseum();
         BuildFortress();
         BuildDungeons();
         BuildNature();
@@ -210,10 +211,12 @@ public static class World
         foreach (var b in Story.Bosses) flats.Add(new Flat(b.arena, b.arenaRadius));
         foreach (var t in Story.Towers) flats.Add(new Flat(t, 5));
         foreach (var d in Story.Dungeons) flats.Add(new Flat(d.pos, 15));
+        flats.Add(new Flat(Story.Coliseum, Story.ColiseumRadius + 8f));
 
         AddPath(new Vector2(0, -100), new Vector2(-100, -42));
         AddPath(new Vector2(0, -100), new Vector2(54, -20));
         AddPath(new Vector2(0, -100), new Vector2(60, -140));
+        AddPath(new Vector2(0, -100), Story.Coliseum);
         AddPath(new Vector2(-100, -42), new Vector2(-150, 30));
         AddPath(new Vector2(-100, -42), new Vector2(-80, 78));
         AddPath(new Vector2(-80, 78), new Vector2(-122, 124));
@@ -327,6 +330,7 @@ public static class World
             if (h < 1f || h > 20f || Slope(p.x, p.y) > 0.4f || DistToPaths(p) < 2.5f) continue;
             if (Vector2.Distance(p, new Vector2(0, 150)) < 45f) continue;
             if (NearFlat(p, -2f) && Vector2.Distance(p, new Vector2(0, -100)) < 16f) continue;
+            if (Vector2.Distance(p, Story.Coliseum) < Story.ColiseumRadius + 8.5f) continue;
             // Matorrales agrupados: 3 a 5 matas juntas
             int n = 3 + rng.Next(3);
             for (int k = 0; k < n; k++)
@@ -878,6 +882,81 @@ public static class World
         }
     }
 
+    // ------------------------------------------------------------------ Coliseo (duelos entre jugadores)
+
+    static void BuildColiseum()
+    {
+        Vector2 c = Story.Coliseum;
+        float R = Story.ColiseumRadius;
+        var t = Place("Coliseo", c);
+        Material sand = Mat.Toon(new Color(0.88f, 0.78f, 0.54f)), sandDark = Mat.Toon(new Color(0.8f, 0.69f, 0.46f));
+        Material stone = Mat.Toon(new Color(0.8f, 0.76f, 0.7f)), stoneDark = Mat.Toon(new Color(0.62f, 0.58f, 0.56f));
+        Material cloth = Mat.Toon(Story.AwsOrange, 0, Story.AwsOrange * 0.35f), blue = Mat.Toon(new Color(0.2f, 0.35f, 0.75f));
+        Geo.Cyl(t, new Vector3(0, 0.04f, 0), new Vector3((R + 7.5f) * 2f, 0.08f, (R + 7.5f) * 2f), stoneDark);
+        Geo.Cyl(t, new Vector3(0, 0.08f, 0), new Vector3(R * 2f, 0.1f, R * 2f), sand);
+        Geo.Cyl(t, new Vector3(0, 0.1f, 0), new Vector3(R * 1.1f, 0.1f, R * 1.1f), sandDark);
+        Geo.Cyl(t, new Vector3(0, 0.12f, 0), new Vector3(R * 1.02f, 0.1f, R * 1.02f), sand);
+        var rune = Geo.Mesh(Geo.FlatQuad, t, "Runa", new Vector3(0, 0.24f, 0), Vector3.one * R * 1.7f,
+                            Mat.FXInstance(new Color(1f, 0.7f, 0.3f, 0.3f), Mat.Ring));
+        rune.transform.SetParent(FoliageRoot, true);
+        rune.AddComponent<Spinner>().speed = new Vector3(0, 6, 0);
+
+        // Gradas en anillo, con una puerta al oeste (hacia la villa) y otra al este
+        const int N = 24;
+        for (int k = 0; k < N; k++)
+        {
+            float deg = k * 360f / N, a = deg * Mathf.Deg2Rad;
+            Vector2 dir = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+            bool gate = k == N / 4 || k == 3 * N / 4;
+            var st = Place(gate ? "Puerta del Coliseo" : "Grada", c + dir * (R + 0.7f), deg);
+            if (gate)
+            {
+                // Dos columnas, un dintel y el estandarte
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Solid(Geo.Box(st, new Vector3(s * 2.6f, 3.2f, 2.6f), new Vector3(1.3f, 6.4f, 6f), stone));
+                    Geo.PyramidObj(st, new Vector3(s * 2.6f, 7.2f, 2.6f), new Vector3(1.7f, 1.6f, 1.7f), cloth);
+                }
+                Geo.Box(st, new Vector3(0, 5.9f, 2.6f), new Vector3(4.4f, 1.1f, 6f), stoneDark);
+                Geo.Box(st, new Vector3(0, 4.5f, 5.66f), new Vector3(2.6f, 1.7f, 0.08f), cloth);
+                Geo.Box(st, new Vector3(0, 4.5f, 5.7f), new Vector3(1.2f, 0.8f, 0.08f), blue, new Vector3(0, 0, 45));
+                continue;
+            }
+            // Muro bajo de la arena (no se salta) y tres gradas, cada una más alta
+            Solid(Geo.Box(st, new Vector3(0, 1.3f, 0), new Vector3(4.1f, 2.6f, 0.8f), stone));
+            Geo.Box(st, new Vector3(0, 1.5f, 1.3f), new Vector3(4.5f, 3f, 1.8f), stoneDark);
+            Geo.Box(st, new Vector3(0, 2.1f, 3f), new Vector3(4.95f, 4.2f, 1.7f), stone);
+            Solid(Geo.Box(st, new Vector3(0, 3.1f, 4.6f), new Vector3(5.4f, 6.2f, 1.5f), stoneDark));
+            if (k % 2 == 0)
+            {
+                // Arco ciego y almena
+                Geo.Box(st, new Vector3(0, 2.4f, 5.37f), new Vector3(2.2f, 3.4f, 0.08f), Mat.Toon(new Color(0.4f, 0.37f, 0.38f)));
+                Geo.Box(st, new Vector3(0, 6.6f, 4.6f), new Vector3(1.6f, 0.9f, 1.5f), stone);
+            }
+            else if (k % 4 == 1)
+            {
+                // Estandarte colgando hacia la arena y mástil con banderín
+                Geo.Box(st, new Vector3(0, 1.5f, -0.44f), new Vector3(1.5f, 1.9f, 0.06f), k % 8 == 1 ? cloth : blue);
+                Geo.Box(st, new Vector3(0, 7.7f, 4.6f), new Vector3(0.16f, 3f, 0.16f), stoneDark);
+                Geo.Box(st, new Vector3(0.75f, 8.7f, 4.6f), new Vector3(1.4f, 0.8f, 0.06f), k % 8 == 1 ? cloth : blue);
+            }
+        }
+
+        // Altar de duelos (al norte de la arena, por dentro): aquí se reta a otro jugador
+        var altar = Place("Altar de duelos", c + new Vector2(0, R - 2.2f), 180f);
+        Solid(Geo.Cyl(altar, new Vector3(0, 0.45f, 0), new Vector3(2.4f, 0.45f, 2.4f), stoneDark));
+        Geo.Cyl(altar, new Vector3(0, 1f, 0), new Vector3(1.5f, 0.12f, 1.5f), stone);
+        Geo.Box(altar, new Vector3(0, 2.2f, 0), new Vector3(0.2f, 2.4f, 0.12f), Mat.Toon(new Color(0.85f, 0.88f, 0.95f)), new Vector3(0, 0, 35));
+        Geo.Box(altar, new Vector3(0, 2.2f, 0), new Vector3(0.2f, 2.4f, 0.12f), Mat.Toon(new Color(0.85f, 0.88f, 0.95f)), new Vector3(0, 0, -35));
+        Geo.Box(altar, new Vector3(0, 2.2f, 0.02f), new Vector3(0.7f, 0.7f, 0.1f), cloth, new Vector3(0, 0, 45));
+        altar.gameObject.AddComponent<ColiseumPoint>().range = 4.5f;
+
+        Lantern(c + new Vector2(-(R + 9f), -3.6f));
+        Lantern(c + new Vector2(-(R + 9f), 3.6f));
+        Lantern(c + new Vector2(R + 9f, -3.6f));
+        Lantern(c + new Vector2(R + 9f, 3.6f));
+    }
+
     // ------------------------------------------------------------------ Portales de mazmorra
 
     public static Transform[] Portals;
@@ -1268,6 +1347,7 @@ public static class World
             var p = new Vector2((float)rng.NextDouble() * 340f - 170f, (float)rng.NextDouble() * 340f - 170f);
             float h = Height(p.x, p.y);
             if (h < 1.2f || h > 24f || DistToPaths(p) < 2.5f || Vector2.Distance(p, new Vector2(0, 150)) < 40f) continue;
+            if (Vector2.Distance(p, Story.Coliseum) < Story.ColiseumRadius + 9f) continue;   // la arena del coliseo, despejada
             var t = new GameObject("Flores").transform;
             t.SetParent(StaticRoot, false);
             t.position = Ground(p);

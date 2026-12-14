@@ -1842,6 +1842,7 @@ public class Game : MonoBehaviour
     {
         if (player == null || titleOpen) return;
         string who = from != null ? from.PlayerName : "Un arquitecto";
+        if (code >= Duel.Challenge && code <= Duel.TimeUp) { if (Duel.I != null) Duel.I.OnEvent(from, code, msg); return; }
         if (code >= 1 && code <= ChatLines.Length)
         {
             string line = ChatLines[code - 1];

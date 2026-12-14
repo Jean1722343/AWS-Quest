@@ -1346,13 +1346,94 @@ public class GameUI : MonoBehaviour
         AddButton(c, "Continuar", Story.AwsOrange, 0.35f, 0f, 0.65f, 0.18f, () => { CloseModal(); if (done != null) done(); });
     }
 
-    public void Confirm(string title, string body, string yes, string no, Action onYes)
+    public void Confirm(string title, string body, string yes, string no, Action onYes, Action onNo = null)
     {
         if (Autopilot) { onYes(); return; }
         var c = OpenModal(title, 1200, 640, false);
         Txt(c, body, 30, TextAnchor.MiddleCenter, Color.white, 0.03f, 0.25f, 0.97f, 0.98f);
         AddButton(c, yes, Story.AwsOrange, 0.18f, 0f, 0.48f, 0.18f, () => { CloseModal(); onYes(); });
-        AddButton(c, no, new Color(0.35f, 0.35f, 0.42f), 0.52f, 0f, 0.82f, 0.18f, CloseModal);
+        AddButton(c, no, new Color(0.35f, 0.35f, 0.42f), 0.52f, 0f, 0.82f, 0.18f, () => { CloseModal(); if (onNo != null) onNo(); });
+    }
+
+    // ------------------------------------------------------------------ Coliseo
+
+    /// <summary>Ventana del Coliseo: a quién puedes retar y por cuántos créditos.</summary>
+    public void OpenColiseum()
+    {
+        var s = game.save;
+        var c = OpenModal("Coliseo de Nubaria", 1500, 900);
+        Txt(c, "Reta a otro jugador de tu sala que esté dentro del coliseo. Cada uno pone la apuesta al empezar y el ganador se lleva las dos: quien pierde le paga al otro.\n" +
+               "Los dos luchan con 100 puntos de vida y cada golpe quita lo mismo sea cual sea el nivel. Gana quien deja al rival sin vida, o quien tenga más al acabar los 2 minutos. " +
+               "Rodar esquiva los golpes. Salir de la arena o desconectarse es rendirse.",
+            24, TextAnchor.UpperLeft, new Color(0.9f, 0.93f, 1f), 0f, 0.74f, 1f, 1f);
+        var rec = UIFactory.Area(c, "Marcador", new Color(1f, 1f, 1f, 0.07f), 0f, 0.62f, 1f, 0.72f);
+        rec.sprite = Icons.Rounded;
+        rec.type = Image.Type.Sliced;
+        Txt(rec.transform, "Tus duelos:  " + s.duelWins + " ganados  ·  " + s.duelLosses + " perdidos", 26, TextAnchor.MiddleLeft, Gold, 0.02f, 0f, 0.6f, 1f, true);
+        Txt(rec.transform, "Tienes " + s.credits + " créditos", 26, TextAnchor.MiddleRight, Color.white, 0.6f, 0f, 0.98f, 1f);
+
+        var players = new List<RemotePlayer>();
+        if (Net.I != null) foreach (var rp in Net.I.Players) if (rp != null) players.Add(rp);
+        if (players.Count == 0)
+        {
+            Txt(c, "No hay más jugadores en tu sala" + (Net.I != null && Net.I.IsConnected ? " (" + Net.I.Room + ")" : "") + ".\n\nPara un duelo hacen falta dos jugadores en la misma sala y dentro del coliseo. " +
+                   "Invita a alguien o cambia de sala desde el menú de salas.", 28, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.8f), 0.08f, 0.1f, 0.92f, 0.58f);
+            return;
+        }
+        Vector3 me = game.player.transform.position;
+        players.Sort((a, b) => (a.transform.position - me).sqrMagnitude.CompareTo((b.transform.position - me).sqrMagnitude));
+        var rows = ScrollList(c, 0, 0, 1, 0.6f, players.Count, 122);
+        for (int i = 0; i < players.Count; i++)
+        {
+            var rp = players[i];
+            bool inside = Duel.InArena(rp.transform.position, 3f);
+            var r = Row(rows, i, 122, inside ? new Color(0.3f, 0.9f, 0.4f, 0.12f) : new Color(1, 1, 1, 0.05f));
+            IconTile(r, "user", inside ? new Color(0.2f, 0.65f, 0.45f) : new Color(0.35f, 0.38f, 0.45f), 0.012f, 0.14f, 0.08f, 0.86f);
+            Txt(r, rp.PlayerName + "  ·  nivel " + rp.Level, 30, TextAnchor.MiddleLeft, Color.white, 0.1f, 0.5f, 0.55f, 0.95f, true);
+            Txt(r, inside ? "Dentro del coliseo: puedes retarle" : "A " + Mathf.RoundToInt(Vector3.Distance(rp.transform.position, me)) + " m: tiene que entrar al coliseo",
+                22, TextAnchor.MiddleLeft, inside ? new Color(0.6f, 1f, 0.7f) : new Color(1f, 0.8f, 0.6f), 0.1f, 0.08f, 0.55f, 0.5f);
+            for (int k = 0; k < Duel.Stakes.Length; k++)
+            {
+                int stake = Duel.Stakes[k];
+                bool can = inside && s.credits >= stake;
+                var target = rp;
+                AddButton(r, stake + " ¢", can ? Story.AwsOrange : new Color(0.3f, 0.3f, 0.36f), 0.56f + k * 0.145f, 0.16f, 0.69f + k * 0.145f, 0.84f,
+                    () => { if (Duel.I.WhyNot(target, stake) == null) CloseModal(); Duel.I.Ask(target, stake); }, 28);
+            }
+        }
+    }
+
+    RectTransform duelHud, duelMine, duelTheirs;
+    Text duelMe, duelRival, duelCenter;
+
+    /// <summary>Marcador del duelo, arriba en el centro: tu vida, la del rival, el tiempo y la apuesta.</summary>
+    public void DuelHud(bool show, string me, string rival, float mine, float theirs, string center)
+    {
+        if (duelHud == null)
+        {
+            if (!show) return;
+            var bg = UIFactory.Box(hudRoot.transform, "Duelo", new Color(0.05f, 0.06f, 0.12f, 0.78f));
+            bg.sprite = Icons.Rounded;
+            bg.type = Image.Type.Sliced;
+            bg.raycastTarget = false;
+            UIFactory.Place(bg.rectTransform, new Vector2(0.5f, 1f), new Vector2(0, -22), new Vector2(860, 118));
+            bg.rectTransform.pivot = new Vector2(0.5f, 1f);
+            duelHud = bg.rectTransform;
+            duelMe = Txt(duelHud, "", 24, TextAnchor.MiddleLeft, new Color(0.6f, 1f, 0.75f), 0.03f, 0.52f, 0.4f, 0.95f, true);
+            duelRival = Txt(duelHud, "", 24, TextAnchor.MiddleRight, new Color(1f, 0.6f, 0.55f), 0.6f, 0.52f, 0.97f, 0.95f, true);
+            duelCenter = Txt(duelHud, "", 26, TextAnchor.MiddleCenter, Gold, 0.4f, 0.04f, 0.6f, 0.96f, true);
+            UIFactory.Area(duelHud, "FondoA", new Color(0, 0, 0, 0.55f), 0.03f, 0.16f, 0.4f, 0.42f);
+            UIFactory.Area(duelHud, "FondoB", new Color(0, 0, 0, 0.55f), 0.6f, 0.16f, 0.97f, 0.42f);
+            duelMine = UIFactory.Area(duelHud, "VidaA", new Color(0.3f, 0.9f, 0.5f), 0.03f, 0.16f, 0.4f, 0.42f).rectTransform;
+            duelTheirs = UIFactory.Area(duelHud, "VidaB", new Color(0.95f, 0.35f, 0.3f), 0.6f, 0.16f, 0.97f, 0.42f).rectTransform;
+        }
+        duelHud.gameObject.SetActive(show);
+        if (!show) return;
+        duelMe.text = me + "  " + Mathf.CeilToInt(mine * 100f);
+        duelRival.text = Mathf.CeilToInt(theirs * 100f) + "  " + rival;
+        duelCenter.text = center;
+        duelMine.anchorMax = new Vector2(0.03f + 0.37f * Mathf.Clamp01(mine), 0.42f);
+        duelTheirs.anchorMin = new Vector2(0.97f - 0.37f * Mathf.Clamp01(theirs), 0.16f);
     }
 
     public void ShowDeath(Action respawn)
@@ -1985,6 +2066,12 @@ public class GameUI : MonoBehaviour
         Bar(duo, duoProg, new Color(0.3f, 0.85f, 0.55f), 0.09f, 0.08f, 0.68f, 0.18f);
         Txt(duo, Mathf.RoundToInt(duoProg * 100f) + " %", 23, TextAnchor.MiddleLeft, Color.white, 0.695f, 0.02f, 0.78f, 0.24f, true);
         Chip(duo, s.teamDone ? "Completada" : Mathf.Min(s.teamKills, 10) + " / 10", s.teamDone ? stateColors[3] : new Color(0.2f, 0.6f, 0.4f), 0.81f, 0.4f, 0.985f, 0.8f);
+
+        var arena = MissionBlock(rows, ref y, 128, new Color(1f, 0.6f, 0.2f, 0.16f));
+        IconTile(arena, "attack", Story.AwsOrange, 0.012f, 0.14f, 0.075f, 0.86f);
+        Txt(arena, "Coliseo  ·  duelos entre jugadores", 28, TextAnchor.MiddleLeft, Gold, 0.09f, 0.5f, 0.78f, 0.95f, true);
+        Txt(arena, "Al este de Villa Bucket. Reta a otro jugador de tu sala y apuesta créditos: quien pierde le paga al ganador.", 21, TextAnchor.MiddleLeft, Color.white, 0.09f, 0.08f, 0.78f, 0.5f);
+        Chip(arena, s.duelWins + " ganados · " + s.duelLosses + " perdidos", new Color(0.65f, 0.4f, 0.1f), 0.79f, 0.3f, 0.99f, 0.7f);
 
         rows.sizeDelta = new Vector2(0, y);
     }

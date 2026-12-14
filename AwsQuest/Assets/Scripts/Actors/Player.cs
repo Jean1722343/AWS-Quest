@@ -782,6 +782,20 @@ public class Player : MonoBehaviour
 
     // ------------------------------------------------------------------ Recibir daño
 
+    /// <summary>Golpe de otro jugador en un duelo: sacude y empuja, pero no quita vida real. Falso si lo esquivaste rodando.</summary>
+    public bool DuelHit(Vector3 from)
+    {
+        if (invuln > 0f) return false;
+        rig.PlayHurt();
+        CameraRig.Shake(0.2f);
+        if (hurtSound <= 0f) { AudioFx.Play("hurt", 0.7f); hurtSound = 0.2f; }
+        VFX.Burst(transform.position + Vector3.up * 1.2f, new Color(1f, 0.6f, 0.4f), 8, 5f, 0.35f, 0.35f);
+        Vector3 push = transform.position - from;
+        push.y = 0;
+        if (push.sqrMagnitude > 0.01f) cc.Move(push.normalized * 0.5f);
+        return true;
+    }
+
     public void Hurt(float amount, Vector3 from)
     {
         if (!Alive || invuln > 0f || Game.I.Paused) return;

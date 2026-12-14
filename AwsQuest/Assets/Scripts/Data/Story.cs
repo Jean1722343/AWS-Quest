@@ -127,6 +127,9 @@ public static class Story
     };
 
     public static readonly Vector2 StartPos = new Vector2(0, -88);
+    /// <summary>Coliseo de duelos entre jugadores, al este de Villa Bucket.</summary>
+    public static readonly Vector2 Coliseum = new Vector2(58, -100);
+    public const float ColiseumRadius = 14f;
     public static readonly Vector2 LakeCenter = new Vector2(112, 18);
     public const float LakeRadius = 44f;
     public static readonly Vector2 GatePos = new Vector2(0, 128);

@@ -468,6 +468,8 @@ public static class MapUI
         var quest = Icon(holder, g.TrackTarget, "diamond", new Color(1f, 0.78f, 0.15f), 36, false);
         quest.gameObject.AddComponent<MapPulse>();
         Tap(quest, "Objetivo de la misión", g.TrackTitle, g.TrackTarget);
+        var coliseum = Icon(holder, World.Ground(Story.Coliseum), "attack", new Color(0.85f, 0.45f, 0.1f), 32);
+        Tap(coliseum, "Coliseo", "Duelos entre jugadores con apuesta de créditos", World.Ground(Story.Coliseum));
         var me = UIFactory.Box(holder, "Cody", Cody.Skin);
         me.sprite = Icons.Get("arrow");
         me.raycastTarget = false;
