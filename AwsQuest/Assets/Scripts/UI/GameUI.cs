@@ -507,7 +507,8 @@ public class GameUI : MonoBehaviour
 
     void Update()
     {
-        if (game == null || game.player == null) return;
+        // Game.I queda vacío un instante al volver al título (se recarga la escena)
+        if (game == null || game.player == null || Game.I == null) return;
         if (showingTitle) UpdateTitleRooms();
         var s = game.save;
         var p = game.player;
