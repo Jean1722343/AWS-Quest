@@ -47,6 +47,11 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 - **Saltar, correr, nadar y bucear**: en el Lago de Datos Cody nada y bucea con aire limitado; en el fondo vive el **Calamar del Cold Start**, que solo puede derrotarse buceando.
 - **Armaduras visibles**: casco IAM, cinturón VPC, escudo WAF, botas CloudFront, capa Auto Scaling y amuleto Multi-AZ aparecen sobre Cody.
 - **Selección de clase con diagrama de habilidades**: radar de estadísticas y árbol de habilidades de cada clase.
+- **Armas de AWS** con rareza (rara, épica, legendaria) y un efecto de su servicio: Espada Lambda, Lanza Kinesis, Daga de Mínimo Privilegio, Martillo de Instancia, Hacha Auto Scaling, Mandoble Glacier y Báculo Bedrock. Se ven en la mano de Cody.
+- **Fragmentos de código**: 14 pergaminos y libros con código real (AWS CLI, Python con boto3, políticas IAM y CloudFormation), su explicación y el diagrama del servicio; quedan guardados en el Códex.
+- **Salas multijugador**: cuatro salas; cuantos más jugadores hay en la tuya, más fuertes son los enemigos (+35 % por jugador).
+- **Ciclo de día y noche** con amanecer, atardecer y luna.
+- **Mapa ilustrado** con relieve, iconos de servicios, torres, jefes, mazmorras y cofres.
 - **Naturaleza viva**: árboles, arbustos, rocas con musgo y césped que se mecen con el viento; montañas con crestas y nieve.
 - **Mundo abierto** de 400 × 400 m: montañas nevadas, un lago con olas, bosques que se mecen con el viento, seis pueblos, cristales de datos y una fortaleza final.
 - **Cody en 3D**, inspirado en la mascota de Código Facilito, con animación procedural: correr, combo de 3 golpes (zarpazo, mordisco y giro de cola), rodar con invulnerabilidad, lanzar hechizos, recibir golpes y caer.
@@ -92,6 +97,8 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 | ![Lago de Datos](docs/capturas/lake.png) | ![Emote ¡Idea!](docs/capturas/emote.png) |
 | ![Diagrama de combinación](docs/capturas/diagram.png) | ![Salón de Gremios](docs/capturas/guild.png) |
 | ![Taller de Arquitectura](docs/capturas/taller.png) | ![Cinemática de origen](docs/capturas/cinematica.png) |
+| ![Mapa del reino](docs/capturas/mapa.png) | ![Fragmento de código](docs/capturas/codigo.png) |
+| ![Inventario y armas](docs/capturas/equipo.png) | |
 
 ## Controles
 
@@ -189,7 +196,7 @@ backend/
 
 ## Pruebas
 
-- **Partida completa automatizada** en Unity: recorre los 21 capítulos (incluidos los 7 pasos del entrenamiento), derrota a los 6 jefes, completa las 6 misiones secundarias, una mazmorra y un contrato de gremio, y prueba la tienda, las combinaciones, el Taller de Arquitectura, entrar y salir de las casas, el Amuleto Multi-AZ, la caída y reaparición de Cody y el guardado y el calamar que solo se derrota buceando (51 comprobaciones).
+- **Partida completa automatizada** en Unity: recorre los 21 capítulos (incluidos los 7 pasos del entrenamiento), derrota a los 6 jefes, completa las 6 misiones secundarias, una mazmorra y un contrato de gremio, y prueba la tienda, las combinaciones, el Taller de Arquitectura, entrar y salir de las casas, el Amuleto Multi-AZ, la caída y reaparición de Cody y el guardado y el calamar que solo se derrota buceando (54 comprobaciones). Las salas del multijugador tienen además su propia prueba local.
 - **Capturas automáticas** de título, pueblo, combate, jefe, lago, montañas, emotes, menús, diagramas, examen y gremio.
 - **Backend**: pruebas locales de las dos Lambdas (validación de datos, mejor puntuación, difusión y conexiones caídas), plantilla validada con `cfn-lint` y prueba real contra AWS con dos clientes WebSocket.
 
@@ -197,6 +204,6 @@ backend/
 
 - Cody es la mascota de Código Facilito; aparece aquí como homenaje para su hackathon.
 - Voces del narrador, de la Maestra Ada, de los jefes y de Lord Downtime generadas con ElevenLabs.
-- Modelos 3D CC0: [Quaternius](https://quaternius.com) (Ultimate Animated Character Pack, Medieval Village Pack y Animated Monster Pack) y [Kenney](https://kenney.nl) (Nature Kit, Fantasy Town Kit y Castle Kit).
+- Modelos 3D CC0: [Quaternius](https://quaternius.com) (Ultimate Animated Character Pack, Medieval Village Pack, Ultimate Nature Pack y Animated Monster Pack) y [Kenney](https://kenney.nl) (Nature Kit, Fantasy Town Kit y Castle Kit).
 - Iconos de servicios dibujados por código al estilo de los iconos de arquitectura de AWS (no son los archivos oficiales).
 - Mundo, Cody, shaders (cel shading, agua, cielo, holograma y posprocesado), música y efectos de sonido creados por código para este proyecto.
