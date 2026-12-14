@@ -38,8 +38,8 @@ public class Enemy : Unit
 
     void Setup()
     {
-        maxHp = hp = 58f + level * 35f;      // dificultad aumentada
-        damage = 9f + level * 3.6f;
+        maxHp = hp = (58f + level * 35f) * Game.PartyScale;      // dificultad aumentada (y por jugadores en la sala)
+        damage = (9f + level * 3.6f) * Mathf.Sqrt(Game.PartyScale);
         ranged = kind == EnemyKind.Drone || kind == EnemyKind.Wraith;
         attackRange = ranged ? 11f : 2.4f;
         speed = kind == EnemyKind.Slime ? 3.2f : kind == EnemyKind.Rockling ? 3f : 4.4f;

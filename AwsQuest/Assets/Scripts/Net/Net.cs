@@ -18,12 +18,35 @@ public class Net : MonoBehaviour
     public static Net I { get; private set; }
 
     [Serializable]
+    public class RoomInfo { public string room; public int players; }
+
+    [Serializable]
     class Msg
     {
-        public string action, t, id, n, msg;
+        public string action, t, id, n, msg, room;
         public float x, z, r;
-        public int a, e, l, c, k, goal, total;
+        public int a, e, l, c, k, goal, total, players;
+        public RoomInfo[] list;
     }
+
+    // ------------------------------------------------------------------ Salas
+    public static readonly string[] Rooms = { "nubaria-1", "nubaria-2", "nubaria-3", "nubaria-4" };
+    public string Room { get; private set; }
+    public int RoomPlayers { get; private set; }
+    public RoomInfo[] RoomList = new RoomInfo[0];
+    public bool IsConnected { get { return connected; } }
+
+    /// <summary>Entra en otra sala: dejas de ver a los de la anterior y la dificultad se ajusta a la nueva.</summary>
+    public void JoinRoom(string room)
+    {
+        if (Array.IndexOf(Rooms, room) < 0) room = Rooms[0];
+        Room = room;
+        PlayerPrefs.SetString("room", room);
+        foreach (var id in new List<string>(others.Keys)) Remove(id);
+        if (connected) { Send("{\"action\":\"join\",\"room\":\"" + room + "\"}"); SendState(true); }
+    }
+
+    public void RequestRooms() { if (connected) Send("{\"action\":\"rooms\"}"); }
 
     public string Status = "desconectado";
     public int Online { get { return others.Count + (connected ? 1 : 0); } }
@@ -48,6 +71,8 @@ public class Net : MonoBehaviour
     void Awake()
     {
         I = this;
+        Room = PlayerPrefs.GetString("room", Rooms[0]);
+        RoomPlayers = 1;
         url = AwsConfig.Get.ws;
         Status = string.IsNullOrEmpty(url) ? "sin configurar (despliega el backend)" : "conectando...";
     }
@@ -91,6 +116,19 @@ public class Net : MonoBehaviour
         else if (m.t == "world" && Game.I != null) Game.I.OnWorldProgress(m.k, m.goal);
         else if (m.t == "worldwin" && Game.I != null) Game.I.OnWorldWin(m.goal);
         else if (m.t == "event" && Game.I != null && !string.IsNullOrEmpty(m.msg)) Game.I.Toast(m.msg);
+        else if (m.t == "rooms" && m.list != null)
+        {
+            RoomList = m.list;
+            foreach (var ri in m.list) if (ri.room == Room) RoomPlayers = Mathf.Max(1, ri.players);
+        }
+        else if (m.t == "roomcount" && m.room == Room)
+        {
+            int before = RoomPlayers;
+            RoomPlayers = Mathf.Max(1, m.players);
+            if (RoomPlayers != before && Game.I != null)
+                Game.I.Toast("Sala " + Room + ": " + RoomPlayers + (RoomPlayers == 1 ? " jugador" : " jugadores") +
+                             (RoomPlayers > 1 ? "  ·  dificultad +" + Mathf.RoundToInt((Game.PartyScale - 1f) * 100f) + " %" : ""));
+        }
     }
 
     void Remove(string id)
@@ -118,7 +156,7 @@ public class Net : MonoBehaviour
         var m = new Msg
         {
             action = "move", n = LeaderboardUI.PlayerName, x = Mathf.Round(p.transform.position.x * 10f) / 10f, z = Mathf.Round(p.transform.position.z * 10f) / 10f,
-            r = Mathf.Round(p.transform.eulerAngles.y), a = anim, e = emote, l = Game.I.save.level, c = ColorIndex
+            r = Mathf.Round(p.transform.eulerAngles.y), a = anim, e = emote, l = Game.I.save.level, c = ColorIndex, room = Room
         };
         Send(JsonUtility.ToJson(m));
     }
@@ -139,7 +177,7 @@ public class Net : MonoBehaviour
     public void SendEvent(string text)
     {
         if (!connected) return;
-        Send(JsonUtility.ToJson(new Msg { action = "event", msg = text }));
+        Send(JsonUtility.ToJson(new Msg { action = "event", msg = text, room = Room }));
     }
 
     void Send(string json)
@@ -154,6 +192,7 @@ public class Net : MonoBehaviour
         connected = true;
         connecting = false;
         Status = "conectado a AWS (API Gateway WebSocket)";
+        Send("{\"action\":\"join\",\"room\":\"" + Room + "\"}");
         SendState(true);
         Send("{\"action\":\"world\"}");
     }

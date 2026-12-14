@@ -187,6 +187,16 @@ public class Game : MonoBehaviour
 
     public bool CinematicActive { get; private set; }
 
+    /// <summary>Multiplicador de dificultad según los jugadores de la sala (+35 % por jugador extra, hasta +150 %).</summary>
+    public static float PartyScale
+    {
+        get
+        {
+            int n = Net.I != null && Net.I.IsConnected ? Net.I.RoomPlayers : 1;
+            return Mathf.Min(2.5f, 1f + 0.35f * Mathf.Max(0, n - 1));
+        }
+    }
+
     /// <summary>
     /// Historia de origen: el reino flotante visto desde lejos, los Núcleos de Servicio, la paz del pueblo,
     /// Lord Downtime surgiendo del abismo, el rugido que apaga los Núcleos, sus generales y el despertar de Cody.

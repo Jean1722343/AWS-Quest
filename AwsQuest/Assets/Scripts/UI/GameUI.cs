@@ -1321,7 +1321,12 @@ public class GameUI : MonoBehaviour
             case 2: GearTab(body); break;
             case 3: SpellsTab(body); break;
             case 4: CodexTab(body); break;
-            case 5: LeaderboardUI.Build(body, this); break;
+            case 5:
+                RoomsPanel(body);
+                var lb = UIFactory.Rect(body, "Ranking");
+                UIFactory.SetAnchors(lb, 0f, 0f, 1f, 0.72f);
+                LeaderboardUI.Build(lb, this);
+                break;
             case 7: WorkshopTab(body); break;
             default: SettingsTab(body); break;
         }
@@ -1543,6 +1548,32 @@ public class GameUI : MonoBehaviour
                     CloseModal();
                     game.Craft(idx);
                 }, 24);
+        }
+    }
+
+    // ------------------------------------------------------------------ Salas multijugador
+
+    void RoomsPanel(RectTransform body)
+    {
+        var net = Net.I;
+        if (net != null) net.RequestRooms();
+        Txt(body, "Salas multijugador", 26, TextAnchor.MiddleLeft, Gold, 0f, 0.93f, 0.5f, 1f, true);
+        string status = net == null ? "sin conexión" : net.IsConnected ? "Estás en " + net.Room + "  ·  dificultad " + (Game.PartyScale > 1.01f ? "+" + Mathf.RoundToInt((Game.PartyScale - 1f) * 100f) + " %" : "normal") : net.Status;
+        Txt(body, status + "   (cuantos más jugadores en la sala, más fuertes los enemigos y mejor el botín en equipo)", 20, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.75f), 0.3f, 0.93f, 1f, 1f);
+        for (int i = 0; i < Net.Rooms.Length; i++)
+        {
+            string room = Net.Rooms[i];
+            int players = 0;
+            if (net != null) foreach (var ri in net.RoomList) if (ri.room == room) players = ri.players;
+            bool here = net != null && net.Room == room;
+            float x0 = i * 0.25f;
+            var b = AddButton(body, "Nubaria " + (i + 1) + "\n" + players + (players == 1 ? " jugador" : " jugadores"),
+                              here ? Story.AwsOrange : new Color(0.22f, 0.28f, 0.45f), x0 + 0.005f, 0.75f, x0 + 0.245f, 0.92f, () =>
+                              {
+                                  if (Net.I != null) { Net.I.JoinRoom(room); Toast("Entraste en la sala " + room); }
+                                  OpenMenu(5);
+                              }, 24);
+            if (here) b.gameObject.AddComponent<Outline>().effectColor = Color.white;
         }
     }
 
