@@ -292,7 +292,14 @@ public class Cody : MonoBehaviour
                 }
             }
         }
+        SyncLayers();
         renderers = GetComponentsInChildren<Renderer>(true);
+    }
+
+    void SyncLayers()
+    {
+        int layer = gameObject.layer;
+        foreach (var t in GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
     }
 
     GameObject weaponModel;
@@ -305,6 +312,7 @@ public class Cody : MonoBehaviour
         weaponId = id;
         if (weaponModel != null) Destroy(weaponModel);
         weaponModel = Weapons.BuildModel(armR, Weapons.Get(id));
+        SyncLayers();
         renderers = GetComponentsInChildren<Renderer>(true);
     }
 

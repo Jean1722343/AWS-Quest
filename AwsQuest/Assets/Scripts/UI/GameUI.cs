@@ -1585,6 +1585,7 @@ public class GameUI : MonoBehaviour
             int players = 0;
             if (net != null) foreach (var ri in net.RoomList) if (ri.room == room) players = ri.players;
             bool here = net != null && net.Room == room;
+            if (here && net.IsConnected) players = Mathf.Max(players, net.RoomPlayers);
             float x0 = i * 0.25f;
             var b = AddButton(body, "Nubaria " + (i + 1) + "\n" + players + (players == 1 ? " jugador" : " jugadores"),
                               here ? Story.AwsOrange : new Color(0.22f, 0.28f, 0.45f), x0 + 0.005f, 0.75f, x0 + 0.245f, 0.92f, () =>

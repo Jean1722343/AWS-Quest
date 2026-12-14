@@ -44,7 +44,11 @@ public static class Icons
             case "disk": Ellipse(a, 64, 98, 40, 13, 8); Ellipse(a, 64, 30, 40, 13, 8); Line(a, 24, 30, 24, 98, 8); Line(a, 104, 30, 104, 98, 8); break;
             case "jump": Poly(a, new[] { new Vector2(64, 118), new Vector2(108, 70), new Vector2(80, 70), new Vector2(80, 36), new Vector2(48, 36), new Vector2(48, 70), new Vector2(20, 70) }); Box(a, 30, 12, 98, 24); break;
             case "bolt": Poly(a, new[] { new Vector2(74, 120), new Vector2(30, 58), new Vector2(60, 58), new Vector2(50, 8), new Vector2(98, 72), new Vector2(68, 72) }); break;
-            case "kick": Poly(a, new[] { new Vector2(40, 118), new Vector2(66, 118), new Vector2(66, 56), new Vector2(112, 40), new Vector2(112, 14), new Vector2(40, 14) }); break;
+            case "kick":   // bota con líneas de velocidad
+                Poly(a, new[] { new Vector2(44, 120), new Vector2(82, 120), new Vector2(84, 66), new Vector2(104, 56), new Vector2(120, 40), new Vector2(120, 22), new Vector2(44, 22) });
+                Box(a, 44, 8, 120, 16);
+                Line(a, 8, 96, 30, 96, 7); Line(a, 4, 72, 30, 72, 7); Line(a, 10, 48, 30, 48, 7);
+                break;
             case "cloud": Disc(a, 46, 58, 24); Disc(a, 72, 70, 30); Disc(a, 94, 56, 20); Box(a, 26, 36, 108, 60); break;
             default: Disc(a, 64, 64, 40); break;
         }

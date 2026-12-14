@@ -71,7 +71,7 @@ public class DayNight : MonoBehaviour
         if (g != null && night != wasNight)
         {
             wasNight = night;
-            g.Toast(night ? "Anochece en Nubaria: los faroles se encienden" : "Amanece en Nubaria");
+            g.Toast(night ? "Anochece en Nubaria" : "Amanece en Nubaria");
         }
     }
 }

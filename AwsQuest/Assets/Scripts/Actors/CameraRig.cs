@@ -116,6 +116,9 @@ public class CameraRig : MonoBehaviour
         pos = pivot + dir.normalized * currentDist;
         float ground = World.Height(pos.x, pos.z) + 1f;
         if (pos.y < ground) pos.y = Mathf.Lerp(pos.y, ground, 1f - Mathf.Exp(-dt * 20f));
+        // Sobre el lago, la cámara se queda por encima del agua (salvo al bucear)
+        bool diving = Player.I != null && Player.I.diving;
+        if (!diving && World.Height(pos.x, pos.z) < World.WaterLevel && pos.y < World.WaterLevel + 0.8f) pos.y = World.WaterLevel + 0.8f;
 
         if (shake > 0f)
         {
