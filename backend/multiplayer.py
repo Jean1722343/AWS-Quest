@@ -71,7 +71,7 @@ def handler(event, context):
             k = int(body.get("k", 0))
         except (TypeError, ValueError):
             k = 0
-        broadcast(api, cid, {"t": "event", "id": cid, "k": k, "msg": str(body.get("msg", ""))[:120]}, room)
+        broadcast(api, cid, {"t": "event", "id": cid, "k": k, "msg": str(body.get("msg", ""))[:400]}, room)
     elif action == "voice":
         # Voz por proximidad: el audio comprimido va a la sala y cada juego ajusta el volumen según la distancia
         broadcast(api, cid, {"t": "voice", "id": cid, "d": str(body.get("d", ""))[:12000]}, room)
