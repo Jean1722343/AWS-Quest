@@ -180,7 +180,21 @@ public class Player : MonoBehaviour
 
         Vector3 move = Vector3.zero;
         bool canMove = !Game.I.Paused && !Game.I.InDialogue && !Game.I.CinematicActive;
-        if (dodgeTime > 0f)
+        seqTimer -= dt;
+        if (flyKick > 0f)
+        {
+            flyKick -= dt;
+            move = transform.forward * 18f;
+            verticalSpeed = Mathf.Min(verticalSpeed, -3f);
+            if (flyKick <= 0f || cc.isGrounded)
+            {
+                flyKick = 0f;
+                VFX.Ring(transform.position, new Color(1f, 0.85f, 0.5f), 4f, 0.35f);
+                VFX.Dust(transform.position, 12);
+                MeleeHit(3.5f, (12f + S.level * 3f) * Power * 1.2f, -1f, 6f);
+            }
+        }
+        else if (dodgeTime > 0f)
         {
             dodgeTime -= dt;
             move = dodgeDir * 16f;
@@ -239,6 +253,107 @@ public class Player : MonoBehaviour
         if (d.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(d);
     }
 
+    // ------------------------------------------------------------------ Patadas y combos de golpes + patadas
+    string seq = "";
+    float seqTimer, flyKick;
+    public int Kicks, SpecialCombos;
+
+    bool MeleeHit(float reach, float dmg, float frontDot, float knock)
+    {
+        bool any = false;
+        foreach (var u in Unit.All.ToArray())
+        {
+            if (!u.Alive) continue;
+            Vector3 d = u.transform.position - transform.position;
+            d.y = 0;
+            float dist = d.magnitude - u.radius;
+            if (dist < reach && (Vector3.Dot(d.normalized, transform.forward) > frontDot || dist < 0.8f))
+            {
+                bool crit = Random.value < 0.15f + Class.crit;
+                u.Hit(dmg * (crit ? 1.8f : 1f), transform.position, knock, crit);
+                any = true;
+            }
+        }
+        return any;
+    }
+
+    void Remember(char c)
+    {
+        seq = (seqTimer > 0f ? seq : "") + c;
+        if (seq.Length > 3) seq = seq.Substring(seq.Length - 3);
+        seqTimer = 1.1f;
+        if (seq.Length < 3) return;
+        string name = null;
+        float baseDmg = (12f + S.level * 3f) * Power;
+        Vector3 center = transform.position + Vector3.up * 1.1f;
+        switch (seq)
+        {
+            case "GGP":
+                name = "¡Ráfaga Lambda!";
+                MeleeHit(4.2f, baseDmg * 2.4f, -1f, 8f);
+                for (int i = 0; i < 3; i++) VFX.Slash(center, transform.rotation * Quaternion.Euler(0, i * 120f, 0), 4f, Story.LambdaColor);
+                VFX.Ring(transform.position, Story.LambdaColor, 5f, 0.4f);
+                break;
+            case "PPG":
+                name = "¡Uppercut de Instancia!";
+                MeleeHit(3.4f, baseDmg * 2.2f, 0.2f, 10f);
+                VFX.Pillar(transform.position + transform.forward * 2f, Story.EC2Color, 6f);
+                break;
+            case "GPG":
+                name = "¡Golpe Serverless!";
+                MeleeHit(3.2f, baseDmg * 2f, 0.2f, 6f);
+                var near = Unit.Nearest(transform.position, 12f);
+                if (near != null) { VFX.Lightning(center, near.Center, Story.LambdaColor, 0.6f); near.Hit(baseDmg * 1.2f, transform.position, 2f); }
+                break;
+            case "PPP":
+                name = "¡Patada Auto Scaling!";
+                MeleeHit(5f, baseDmg * 2.6f, -1f, 9f);
+                VFX.Ring(transform.position, Story.AwsOrange, 6f, 0.5f);
+                VFX.Burst(transform.position + Vector3.up * 0.5f, Story.AwsOrange, 30, 9f, 0.5f, 0.6f);
+                break;
+        }
+        if (name == null) return;
+        seq = "";
+        SpecialCombos++;
+        AudioFx.Play("slam", 0.7f);
+        CameraRig.Shake(0.35f);
+        Game.I.HitStop(0.09f);
+        ChargeUltimate(10f);
+        VFX.Number(transform.position + Vector3.up * 3.4f, name, new Color(1f, 0.85f, 0.3f), 0.16f);
+    }
+
+    /// <summary>Patada: en el suelo se encadena con los golpes; en el aire es una patada voladora.</summary>
+    public void Kick()
+    {
+        if (!Alive || attackLock > 0f || dodgeTime > 0f || flyKick > 0f || Game.I.Paused) return;
+        Kicks++;
+        FaceTarget(8f);
+        bool inAir = !cc.isGrounded && verticalSpeed != -2f;
+        float dmg = (12f + S.level * 3f) * Power;
+        if (inAir)
+        {
+            // Patada voladora: se lanza hacia delante y golpea todo a su paso
+            flyKick = 0.38f;
+            attackLock = 0.45f;
+            invuln = 0.3f;
+            rig.PlayAttack(4);
+            AudioFx.Play("dodge", 0.8f);
+            bool hit = MeleeHit(5.5f, dmg * 2.6f, 0.3f, 10f);
+            VFX.Slash(transform.position + Vector3.up * 0.8f + transform.forward, transform.rotation * Quaternion.Euler(0, 0, 90), 3.5f, Story.AwsOrange);
+            if (hit) { CameraRig.Shake(0.3f); Game.I.HitStop(0.07f); ChargeUltimate(6f); }
+            VFX.Number(transform.position + Vector3.up * 3f, "¡Patada voladora!", new Color(1f, 0.8f, 0.3f), 0.13f);
+            return;
+        }
+        attackLock = 0.32f;
+        comboWindow = 0.8f;
+        rig.PlayAttack(3);
+        AudioFx.Play("swing", 0.8f);
+        bool any = MeleeHit(3.1f, dmg * 1.3f, 0.2f, 5f);
+        VFX.Slash(transform.position + Vector3.up * 0.6f + transform.forward * 0.5f, transform.rotation * Quaternion.Euler(0, 0, 70), 2.8f, Story.Class(S.playerClass).color + new Color(0.3f, 0.3f, 0.3f));
+        if (any) { ChargeUltimate(4f); CameraRig.Shake(0.15f); Game.I.HitStop(0.045f); }
+        Remember('P');
+    }
+
     public void Attack()
     {
         if (!Alive || attackLock > 0f || dodgeTime > 0f || Game.I.Paused) return;
@@ -285,6 +400,7 @@ public class Player : MonoBehaviour
         }
         if (comboStep == 2) VFX.Ring(transform.position, new Color(1f, 0.9f, 0.6f, 0.8f), 3.4f, 0.3f);
         if (comboStep == 2 && any) ComboFinishers++;
+        Remember('G');
     }
 
     public void Dodge()
