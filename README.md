@@ -1,69 +1,180 @@
-# AWS-proyecto
+<p align="center">
+  <img src="docs/capturas/icono.png" width="140" alt="Cody">
+</p>
 
-Proyecto del hackathon de Código Facilito.
+<h1 align="center">AWS Quest: Las Crónicas de Cody</h1>
 
-## AWS Quest: la aventura de Dino
+<p align="center">
+  <b>RPG de acción en mundo abierto para celular donde aprendes los servicios de AWS lanzándolos como hechizos.</b><br>
+  Proyecto para el hackathon de Código Facilito · Unity 6 · Android, web y mandos de Xbox y PlayStation
+</p>
 
-RPG 3D para celular hecho en Unity. Dino, un dinosaurio aprendiz de arquitecto cloud, recorre el Reino de la Nube para aprender los servicios de AWS.
+<p align="center">
+  <a href="https://d38ml420q761te.cloudfront.net"><b>Jugar en el navegador</b></a> ·
+  <a href="https://d38ml420q761te.cloudfront.net/descargas/AwsQuest.apk"><b>Descargar APK para Android</b></a>
+</p>
 
-- **Seis guardianes**, uno por servicio: S3, EC2, Lambda, DynamoDB, CloudFront e IAM. Cada uno enseña su servicio en un diálogo.
-- **Combates por turnos con preguntas**: acertar golpea al bug, fallar hace que el bug golpee a Dino. Dos aciertos seguidos dan golpe crítico. Hay 48 preguntas, 8 por servicio.
-- **Progresión**: experiencia, niveles, vida e insignias. Con las seis insignias aparece el jefe final, La Gran Caída.
-- **Ranking mundial en AWS**: al ganar un combate se suman 10 puntos por acierto, 100 por insignia (500 por el jefe) y 50 extra si no hubo fallos. Se envían a un backend con API Gateway, Lambda y DynamoDB.
-- El progreso se guarda solo en el dispositivo.
+![Pantalla de título](docs/capturas/title.png)
 
-El proyecto está en la carpeta `AwsQuest/`. Todo (mundo, personajes e interfaz) se genera por código, así que no hay escenas ni modelos que montar a mano.
+## La historia
 
-### Cómo abrirlo
+En el reino flotante de **Nubaria** todos los servicios de la nube vivían en armonía, hasta que **Lord Downtime, Señor de la Gran Caída**, apagó una a una sus regiones. En la Villa Bucket despierta **Cody**, un cocodrilo capaz de canalizar el poder de los servicios de AWS.
 
-Hecho y probado con **Unity 6000.7.0f1**.
+Para restaurar la nube, Cody recorre seis regiones, aprende cada servicio con sus maestros, supera sus **Pruebas de Certificación** y derrota a los jefes que ocupan cada región. Cada jefe representa un problema real de arquitectura:
 
-1. En Unity Hub: **Add > Add project from disk** y elige la carpeta `AwsQuest`.
-2. Abre la escena `Assets/Scenes/Main.unity` y pulsa **Play**. En el editor se mueve con flechas o WASD, o arrastrando el joystick con el ratón.
+| Región | Servicio | Jefe | El problema que representa |
+|---|---|---|---|
+| Villa Bucket | Amazon S3 | Gólem de Datos Huérfanos | Archivos que nadie borró por no tener ciclo de vida |
+| Bosque de Cómputo | Lambda y EC2 | Hidra Sobrecargada | Una sola instancia, CPU al 100 % y sin Auto Scaling |
+| Lago de Datos | DynamoDB | Leviatán de la Consulta Lenta | Leer la tabla entera en vez de usar claves e índices |
+| Picos del Borde | CloudFront | Dragón DDoS | Un millón de peticiones por segundo sin CDN ni WAF |
+| Ciudadela IAM | IAM | Sombra Raíz | El usuario raíz sin MFA y con todos los permisos |
+| Fortaleza Downtime | Todos | **Lord Downtime** (3 fases) | La caída total: sin redundancia ni copias de seguridad |
 
-Si la escena no existe, créala con el menú **AWS Quest > 1. Preparar proyecto (escena + Android)**.
+La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escenas clave.
 
-### Cómo pasarlo al celular (Android)
+## Características
 
-Hace falta el módulo **Android Build Support** de Unity (con SDK, NDK y OpenJDK).
+- **Mundo abierto** de 400 × 400 m: montañas nevadas, un lago con olas, bosques que se mecen con el viento, seis pueblos, cristales de datos y una fortaleza final.
+- **Cody en 3D**, inspirado en la mascota de Código Facilito, con animación procedural: correr, combo de 3 golpes (zarpazo, mordisco y giro de cola), rodar con invulnerabilidad, lanzar hechizos, recibir golpes y caer.
+- **6 emotes y bailes**: Hola, Sígueme, Baile del Deploy, ¡Idea! (con su foco, como en el logo), Celebrar y Floss en la nube. Los demás jugadores los ven en tiempo real.
+- **Hechizos de servicios de AWS**:
 
-- Menú **AWS Quest > 2. Compilar APK para Android**: genera `AwsQuest/Builds/AwsQuest.apk`, que se copia al celular y se instala.
-- O bien **File > Build Profiles > Android > Switch Platform > Build And Run** con el celular conectado por USB y la depuración USB activada.
+  | Hechizo | Servicio | Efecto |
+  |---|---|---|
+  | Lanzador de Objetos | S3 | Dispara Objetos S3 (la munición del juego) |
+  | Rayo Lambda | Lambda | Rayo instantáneo al enemigo más cercano |
+  | Martillo de Instancia | EC2 | Una instancia gigante cae y golpea en área |
+  | Tormenta de Particiones | DynamoDB | Seis particiones orbitan y golpean a su paso |
+  | Salto al Borde | CloudFront | Teletransporte con daño al llegar |
+  | Política de Denegación | IAM | Escudo que absorbe el daño ("Deny") |
 
-### Ranking en AWS
+- **Combinaciones de servicios**, cada una con su **diagrama de arquitectura**:
 
-La carpeta `backend/` contiene el ranking mundial:
+  | Combinación | Secuencia | Qué enseña |
+  |---|---|---|
+  | Evento S3 → Lambda | S3 y luego λ | Arquitecturas dirigidas por eventos |
+  | DynamoDB Streams | DDB y luego λ | Procesar los cambios de una tabla |
+  | Distribución global | CF y luego S3 | Sitio estático con CDN (como la web de este juego) |
+  | Rol de instancia | IAM y luego EC2 | Credenciales temporales en vez de claves |
+  | Auto Scaling | EC2 y luego DDB | Balanceador y escalado automático |
 
-| Archivo | Contenido |
+- **Armaduras de AWS**: Armadura VPC, Casco IAM, Escudo WAF, Botas CloudFront, Capa Auto Scaling y Amuleto Multi-AZ (te levanta si caes).
+- **Cofres del tesoro** por todo el mapa con créditos AWS, munición y Snapshots EBS (curación).
+- **6 misiones secundarias**, **3 mazmorras** con oleadas y guardián, **tienda** de Don Billing y **viaje rápido** con las torres Route 53.
+- **Gremios** (Arquitectos de Soluciones, DevOps y Seguridad) con contratos repetibles y rangos que siguen las certificaciones de AWS: Cloud Practitioner, Associate, Professional, Specialty y Hero de la Comunidad.
+- **Prueba de Certificación** con cada maestro: 48 preguntas sobre los servicios, con la explicación de cada respuesta.
+- **Códex**: todos los diagramas desbloqueados, más el de la arquitectura del propio juego.
+- **Multijugador en tiempo real**: ves a otros Codys con su pañuelo de color, sus emotes y sus hazañas.
+- **Ranking mundial** servido por AWS.
+- **Estilo anime**: shaders propios de cel shading con contorno, cielo con nubes animadas, agua, niebla atmosférica y efectos de partículas.
+- **Música** de exploración, de pueblo, de jefe y de jefe final, y efectos de sonido; todo sintetizado por código.
+
+| | |
 |---|---|
-| `template.yaml` | Plantilla de CloudFormation: tabla de DynamoDB, función Lambda y API HTTP de API Gateway. |
-| `leaderboard.py` | Código de la función Lambda (`GET /scores` y `POST /scores`). |
-| `deploy.py` | Despliega o elimina todo y escribe la URL del API en el proyecto de Unity. |
+| ![Villa Bucket](docs/capturas/village.png) | ![Lord Downtime](docs/capturas/boss.png) |
+| ![Lago de Datos](docs/capturas/lake.png) | ![Emote ¡Idea!](docs/capturas/emote.png) |
+| ![Diagrama de combinación](docs/capturas/diagram.png) | ![Salón de Gremios](docs/capturas/guild.png) |
 
-Para desplegarlo hacen falta credenciales de AWS válidas (`aws configure`) y `pip install boto3`:
+## Controles
+
+| Acción | Celular | Mando Xbox / PlayStation | Teclado |
+|---|---|---|---|
+| Moverse | Joystick izquierdo | Stick izquierdo | WASD |
+| Cámara | Arrastrar en la mitad derecha | Stick derecho | Clic derecho + ratón |
+| Atacar (combo) | Atacar | A / ✕ | J o clic |
+| Rodar | Rodar | B / ○ | Espacio |
+| Disparar Objetos S3 | S3 | X / □ | L |
+| Interactuar | Botón naranja contextual | Y / △ | E |
+| Hechizos λ, EC2, DDB, CF, IAM | Botones de colores | RB, RT, LB, LT y cruceta arriba (R1, R2, L1, L2 en PlayStation) | 1 a 5 |
+| Curarse (Snapshot EBS) | EBS | Cruceta abajo | Q |
+| Emotes | Emotes | Cruceta izquierda y derecha, Select | — |
+| Menú | Menú | Start / Options | Tab |
+
+Al usar un mando, los controles táctiles se ocultan y los menús se navegan con la cruceta.
+
+## Arquitectura en AWS
+
+```mermaid
+flowchart LR
+    J[Celular / navegador] -- HTTPS --> CF[Amazon CloudFront]
+    CF -- OAC --> S3[(S3: juego web y APK)]
+    J -- HTTPS --> HTTP[API Gateway HTTP]
+    HTTP --> LR[Lambda: ranking]
+    LR --> DR[(DynamoDB: puntuaciones + GSI)]
+    J -- WSS --> WS[API Gateway WebSocket]
+    WS --> LM[Lambda: multijugador]
+    LM --> DC[(DynamoDB: conexiones con TTL)]
+    LM -- postToConnection --> WS
+```
+
+Todo se define en una sola plantilla de CloudFormation ([`backend/template.yaml`](backend/template.yaml)):
+
+- **Web**: bucket S3 privado (cifrado y sin acceso público) servido solo por CloudFront mediante Origin Access Control, con HTTPS, HTTP/3 y compresión Brotli.
+- **Ranking**: API HTTP de API Gateway con límite de peticiones, Lambda en Python y DynamoDB bajo demanda con un índice secundario global para ordenar por puntuación. Solo guarda una puntuación si mejora la anterior y valida todos los datos.
+- **Multijugador**: API WebSocket de API Gateway, una Lambda que difunde posiciones, emotes y eventos, y DynamoDB con TTL para las conexiones. Las conexiones caídas se limpian solas.
+- **Seguridad**: roles de IAM con mínimo privilegio (cada Lambda solo puede tocar su tabla y su API).
+- **Costo**: todo es serverless y bajo demanda; con el tráfico de un hackathon cabe en la capa gratuita o cuesta céntimos.
+
+## Despliegue
+
+Solo hace falta una cuenta de AWS. Lo más fácil es usar **AWS CloudShell**, que ya trae Python, boto3 y credenciales.
+
+```bash
+git clone -b aws-quest https://github.com/Jean1722343/AWS-proyecto.git
+cd AWS-proyecto
+python3 backend/deploy.py                                            # infraestructura
+python3 backend/deploy.py --web RUTA/WebGL --apk RUTA/AwsQuest.apk   # también sube el juego
+python3 backend/deploy.py --delete                                   # borrarlo todo
+```
+
+El script crea la pila `aws-quest`, escribe las URLs en `AwsQuest/Assets/Resources/aws_config.json` y muestra las direcciones del juego web y del APK.
+
+## Compilar el juego
+
+Hecho con **Unity 6000.7.0f1** y los módulos **Android Build Support** y **WebGL Build Support**.
+
+1. En Unity Hub, **Add > Add project from disk** y elige la carpeta `AwsQuest`.
+2. Abre `Assets/Scenes/Main.unity` y pulsa **Play**.
+3. Menú **AWS Quest**:
+   - **2. Compilar APK para Android**: genera `AwsQuest/Builds/AwsQuest.apk` (IL2CPP, ARM64).
+   - **3. Compilar versión web (WebGL)**: genera `AwsQuest/Builds/WebGL`.
+
+El mundo, los personajes, la interfaz, la música y los efectos se generan por código, así que no hay modelos ni escenas que montar a mano.
+
+## Estructura del proyecto
 
 ```
-python backend/deploy.py            # crea o actualiza
-python backend/deploy.py --delete   # elimina todo
+AwsQuest/Assets/
+├── Scripts/
+│   ├── Game.cs              Orquestador: historia, misiones, cofres, jefes, mazmorras, gremios y guardado
+│   ├── Data/Story.cs        Historia, regiones, NPC, jefes, hechizos, combinaciones, diagramas y armaduras
+│   ├── GameData.cs          Las 48 preguntas de certificación con sus explicaciones
+│   ├── World/               Terreno, lago, pueblos, torres, arenas, cofres y objetos interactivos
+│   ├── Actors/              Cody (modelo y animación), jugador y cámara
+│   ├── Combat/              Enemigos con IA, jefes con fases, proyectiles y efectos visuales
+│   ├── UI/                  Interfaz táctil, menús, diálogos, exámenes y diagramas
+│   ├── Net/Net.cs           Multijugador (WebSocket nativo en celular y puente JavaScript en la web)
+│   ├── LeaderboardUI.cs     Ranking mundial
+│   └── AudioFx.cs           Música y efectos sintetizados, y voces
+├── Resources/Shaders/       Cel shading con contorno, cielo, agua, partículas y áreas de ataque
+├── Resources/Voice/         Voces de la historia generadas con IA
+└── Plugins/WebGL/           Puente WebSocket para el navegador
+backend/
+├── template.yaml            Infraestructura completa (CloudFormation)
+├── leaderboard.py           Lambda del ranking
+├── multiplayer.py           Lambda del multijugador
+└── deploy.py                Despliegue y subida del juego web y del APK
 ```
 
-El script guarda la URL en `AwsQuest/Assets/Resources/aws_api_url.txt`. Mientras ese archivo esté vacío, el juego funciona igual y el ranking avisa de que no está configurado.
+## Pruebas
 
-El API es público y sin autenticación (limitado a 5 peticiones por segundo): sirve para el hackathon, pero cualquiera podría enviar puntuaciones falsas.
+- **Partida completa automatizada** en Unity: recorre los 20 capítulos, derrota a los 6 jefes, completa las 6 misiones secundarias, una mazmorra y un contrato de gremio, y prueba la tienda, las combinaciones, el Amuleto Multi-AZ, la caída y reaparición de Cody y el guardado (33 comprobaciones).
+- **Capturas automáticas** de título, pueblo, combate, jefe, lago, montañas, emotes, menús, diagramas, examen y gremio.
+- **Backend**: pruebas locales de las dos Lambdas (validación de datos, mejor puntuación, difusión y conexiones caídas), plantilla validada con `cfn-lint` y prueba real contra AWS con dos clientes WebSocket.
 
-### Dónde cambiar cosas
+## Créditos
 
-| Archivo (`AwsQuest/Assets/Scripts/`) | Contenido |
-|---|---|
-| `GameData.cs` | Servicios, diálogos y preguntas. Aquí se añaden servicios o preguntas nuevas. |
-| `GameManager.cs` | Mundo, misiones, niveles y guardado. |
-| `BattleUI.cs` | Combate por preguntas. |
-| `DialogueUI.cs` | Caja de diálogo. |
-| `WorldBuilder.cs` | Dino, guardianes, bugs, templos y árboles hechos con figuras primitivas. |
-| `Actors.cs` | Joystick, movimiento de Dino, cámara y enemigos. |
-| `LeaderboardUI.cs` | Pantalla del ranking y comunicación con AWS. |
-| `TitleUI.cs` | Pantalla de título (jugar, nueva partida, ranking). |
-| `AudioFx.cs` | Efectos de sonido sintetizados por código. |
-| `UIFactory.cs` | Utilidades para crear la interfaz. |
-
-Para empezar de cero: botón **Nueva partida** en la pantalla de título, o menú **AWS Quest > 3. Borrar progreso guardado** en el editor.
+- Cody es la mascota de Código Facilito; aparece aquí como homenaje para su hackathon.
+- Voces del narrador, de la Maestra Ada, de los jefes y de Lord Downtime generadas con ElevenLabs.
+- Modelos, mundo, shaders, música y efectos de sonido creados por código para este proyecto.
