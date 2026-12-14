@@ -18,6 +18,7 @@ public class SaveData
     public string weapon = "garras";                       // arma equipada                // máscara de fragmentos de código encontrados            // calamar del fondo del lago derrotado               // máscara de arquitecturas desplegadas      // 2: se añadió la misión de entrenamiento
     public int level = 1, xp, credits = 30, ammo = 25, potions = 2;
     public int mainStage;
+    public int tracked = -1;                // misión que sigue el jugador: -1 la historia, 0 en adelante una secundaria
     public int spells;            // máscara de hechizos aprendidos
     public float capacityBonus;
     public List<string> armors = new List<string>();

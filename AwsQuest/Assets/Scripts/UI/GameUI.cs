@@ -556,13 +556,15 @@ public class GameUI : MonoBehaviour
         }
 
         // Misión y brújula
-        var q = game.Quest;
-        questTitle.text = q.title;
-        questDesc.text = q.description;
-        Vector3 target = World.Ground(q.target);
+        // Misión que sigue el jugador (la historia o la secundaria que haya elegido)
+        bool sideTracked = game.Tracked >= 0;
+        questTitle.text = game.TrackTitle;
+        questTitle.color = sideTracked ? new Color(0.55f, 0.85f, 1f) : Gold;
+        questDesc.text = game.TrackDesc;
+        Vector3 target = game.TrackTarget;
         Vector3 to = target - p.transform.position;
         to.y = 0;
-        questDist.text = q.kind == QuestKind.Done ? "" : "a " + Mathf.RoundToInt(to.magnitude) + " m";
+        questDist.text = game.TrackDone ? "" : (sideTracked ? "Secundaria  ·  " : "") + "a " + Mathf.RoundToInt(to.magnitude) + " m";
         var cam = CameraRig.Cam;
         if (cam != null)
         {
@@ -599,7 +601,7 @@ public class GameUI : MonoBehaviour
     void UpdateEdgeArrow(Vector3 target, Vector3 player)
     {
         var cam = CameraRig.Cam;
-        bool show = cam != null && game.Quest.kind != QuestKind.Done && !game.Paused && Vector3.Distance(target, player) > 12f;
+        bool show = cam != null && !game.TrackDone && !game.Paused && Vector3.Distance(target, player) > 12f;
         Vector3 sp = show ? cam.WorldToViewportPoint(target + Vector3.up * 3f) : Vector3.zero;
         bool onScreen = sp.z > 0 && sp.x > 0.08f && sp.x < 0.92f && sp.y > 0.1f && sp.y < 0.9f;
         edgeArrow.gameObject.SetActive(show && !onScreen);
@@ -1861,64 +1863,130 @@ public class GameUI : MonoBehaviour
 
     static string SpellIcon(string id) { return id == "dynamo" ? "dynamo" : id; }
 
+    /// <summary>Bloque de la lista de misiones, colocado a la altura que toca (cada uno puede medir distinto).</summary>
+    RectTransform MissionBlock(RectTransform rows, ref float y, float h, Color bg, bool card = true)
+    {
+        var r = UIFactory.Box(rows, "Bloque", card ? bg : new Color(0, 0, 0, 0));
+        if (card)
+        {
+            r.sprite = Icons.Rounded;
+            r.type = Image.Type.Sliced;
+            r.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 1f, 1f, 0.08f);
+        }
+        var rt = r.rectTransform;
+        rt.anchorMin = new Vector2(0, 1);
+        rt.anchorMax = new Vector2(1, 1);
+        rt.pivot = new Vector2(0.5f, 1);
+        rt.anchoredPosition = new Vector2(0, -y);
+        rt.sizeDelta = new Vector2(0, h - 10);
+        y += h;
+        return rt;
+    }
+
+    /// <summary>Cabecera de sección: barra de color, título y recuento, con una línea que separa del bloque anterior.</summary>
+    void MissionHeader(RectTransform rows, ref float y, string title, string count, Color color)
+    {
+        var h = MissionBlock(rows, ref y, 70, Color.clear, false);
+        UIFactory.Area(h, "Marca", color, 0f, 0.12f, 0.008f, 0.82f);
+        Txt(h, title, 30, TextAnchor.MiddleLeft, color, 0.02f, 0.05f, 0.7f, 0.9f, true);
+        Txt(h, count, 23, TextAnchor.MiddleRight, new Color(1f, 1f, 1f, 0.75f), 0.6f, 0.05f, 0.99f, 0.9f);
+        UIFactory.Area(h, "Línea", new Color(color.r, color.g, color.b, 0.45f), 0f, 0f, 1f, 0.03f);
+    }
+
+    /// <summary>Botón «Seguir» de una misión, o la marca de que ya es la que se sigue.</summary>
+    void TrackControl(RectTransform row, int mission, float x0, float y0, float x1, float y1)
+    {
+        if (game.Tracked == mission) Chip(row, "SIGUIENDO", new Color(0.15f, 0.62f, 0.32f), x0, y0, x1, y1);
+        else AddButton(row, "Seguir", new Color(0.2f, 0.45f, 0.85f), x0, y0, x1, y1, () => { game.TrackMission(mission); OpenMenu(0); }, 24);
+    }
+
     void QuestsTab(RectTransform body)
     {
         var s = game.save;
         var q = game.Quest;
-        // Tarjeta destacada de la historia principal
-        var hero = UIFactory.Area(body, "Historia", new Color(0.16f, 0.1f, 0.03f, 0.92f), 0f, 0.7f, 1f, 1f);
-        hero.sprite = Icons.Rounded;
-        hero.type = Image.Type.Sliced;
-        hero.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.75f, 0.3f, 0.8f);
-        IconTile(hero.transform, "diamond", Story.AwsOrange, 0.015f, 0.18f, 0.1f, 0.86f);
-        Txt(hero.transform, "HISTORIA PRINCIPAL  ·  CAPÍTULO " + (s.mainStage + 1) + " DE " + Story.Main.Length, 20, TextAnchor.MiddleLeft, Gold, 0.115f, 0.76f, 0.75f, 0.96f, true);
-        Txt(hero.transform, q.title, 40, TextAnchor.MiddleLeft, Color.white, 0.115f, 0.46f, 0.78f, 0.8f, true);
-        Txt(hero.transform, q.description, 24, TextAnchor.UpperLeft, new Color(1f, 0.95f, 0.85f), 0.115f, 0.16f, 0.78f, 0.48f);
-        Bar(hero.transform, s.mainStage / (float)(Story.Main.Length - 1), Story.AwsOrange, 0.115f, 0.06f, 0.78f, 0.13f);
-        Txt(hero.transform, "Disponibilidad de Nubaria", 20, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.7f), 0.8f, 0.7f, 0.99f, 0.92f);
-        Txt(hero.transform, s.Availability.ToString("0.##") + " %", 44, TextAnchor.MiddleCenter, new Color(0.5f, 1f, 0.7f), 0.8f, 0.36f, 0.99f, 0.74f, true);
-        if (q.credits > 0 || q.xp > 0) Chip(hero.transform, "+" + q.credits + " ¢  ·  +" + q.xp + " XP", new Color(0.75f, 0.45f, 0.1f), 0.82f, 0.1f, 0.97f, 0.3f);
+        int sidesDone = 0, sidesActive = 0;
+        for (int i = 0; i < Story.Sides.Length; i++) { if (s.sideState[i] == 3) sidesDone++; else if (s.sideState[i] > 0) sidesActive++; }
+        bool storyDone = q.kind == QuestKind.Done;
+        float total = Mathf.Clamp01((s.mainStage + sidesDone) / (float)(Story.Main.Length - 1 + Story.Sides.Length));
 
+        // Resumen: cuánto llevas del juego
+        var top = UIFactory.Area(body, "Resumen", new Color(1f, 1f, 1f, 0.06f), 0f, 0.895f, 1f, 1f);
+        top.sprite = Icons.Rounded;
+        top.type = Image.Type.Sliced;
+        Txt(top.transform, "Progreso total", 24, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.8f), 0.015f, 0.1f, 0.17f, 0.9f);
+        Bar(top.transform, total, new Color(0.35f, 0.9f, 0.55f), 0.17f, 0.36f, 0.56f, 0.64f);
+        Txt(top.transform, Mathf.RoundToInt(total * 100f) + " %", 32, TextAnchor.MiddleLeft, new Color(0.5f, 1f, 0.7f), 0.575f, 0.1f, 0.67f, 0.9f, true);
+        Txt(top.transform, "Historia " + Mathf.RoundToInt(game.MainProgress * 100f) + " %   ·   Secundarias " + sidesDone + "/" + Story.Sides.Length + "   ·   Nubaria " + s.Availability.ToString("0.##") + " %",
+            22, TextAnchor.MiddleRight, new Color(1, 1, 1, 0.8f), 0.6f, 0.1f, 0.985f, 0.9f);
+
+        var rows = ScrollList(body, 0, 0, 1, 0.88f, 1, 100);
+        float y = 0f;
+
+        // ---------------- Historia principal
+        MissionHeader(rows, ref y, "HISTORIA PRINCIPAL", "Capítulo " + Mathf.Min(s.mainStage + 1, Story.Main.Length) + " de " + Story.Main.Length, Story.AwsOrange);
+        var hero = MissionBlock(rows, ref y, 196, new Color(0.2f, 0.12f, 0.03f, 0.92f));
+        hero.GetComponent<Outline>().effectColor = new Color(1f, 0.75f, 0.3f, 0.7f);
+        IconTile(hero, "diamond", Story.AwsOrange, 0.012f, 0.2f, 0.085f, 0.84f);
+        Txt(hero, q.title, 36, TextAnchor.MiddleLeft, Color.white, 0.1f, 0.62f, 0.78f, 0.95f, true);
+        Txt(hero, storyDone ? q.description : game.Tracked < 0 ? game.TrackDesc : q.description, 23, TextAnchor.UpperLeft, new Color(1f, 0.95f, 0.85f), 0.1f, 0.26f, 0.78f, 0.62f);
+        Bar(hero, game.MainProgress, Story.AwsOrange, 0.1f, 0.1f, 0.68f, 0.2f);
+        Txt(hero, Mathf.RoundToInt(game.MainProgress * 100f) + " %", 26, TextAnchor.MiddleLeft, Gold, 0.695f, 0.04f, 0.79f, 0.26f, true);
+        if (storyDone) Chip(hero, "COMPLETADA", new Color(0.15f, 0.62f, 0.32f), 0.81f, 0.56f, 0.985f, 0.88f);
+        else TrackControl(hero, -1, 0.81f, 0.52f, 0.985f, 0.9f);
+        if (!storyDone && (q.credits > 0 || q.xp > 0)) Txt(hero, "+" + q.credits + " ¢  ·  +" + q.xp + " XP", 21, TextAnchor.MiddleCenter, Gold, 0.8f, 0.1f, 0.995f, 0.42f);
+
+        // ---------------- Secundarias
         string[] states = { "Disponible", "En curso", "¡Entrégala!", "Completada" };
         Color[] stateColors = { new Color(0.25f, 0.5f, 0.9f), new Color(0.9f, 0.55f, 0.1f), new Color(0.2f, 0.7f, 0.35f), new Color(0.35f, 0.38f, 0.45f) };
-        var rows = ScrollList(body, 0, 0, 1, 0.68f, 3 + Story.Sides.Length, 128);
-        int row = 0;
-
-        // Gremio
-        var guild = Row(rows, row++, 128, new Color(0.3f, 0.4f, 1f, 0.12f));
-        IconTile(guild, "ranking", new Color(0.35f, 0.45f, 0.95f), 0.012f, 0.14f, 0.075f, 0.86f);
-        Txt(guild, s.guild.Length > 0 ? "Gremio  ·  " + Story.GuildRanks[s.GuildRank] : "Gremio", 28, TextAnchor.MiddleLeft, Color.white, 0.09f, 0.5f, 0.8f, 0.95f, true);
-        Txt(guild, s.guild.Length > 0 ? "Contrato: " + game.ContractText() : "Habla con la Maestra Certa en la Villa Bucket para unirte a un gremio y conseguir contratos y bonos.", 22, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f), 0.09f, 0.06f, 0.98f, 0.5f);
-
-        // Secundarias
-        for (int i = 0; i < Story.Sides.Length; i++)
+        Color sideColor = new Color(0.45f, 0.75f, 1f);
+        MissionHeader(rows, ref y, "MISIONES SECUNDARIAS", sidesDone + " de " + Story.Sides.Length + " completadas" + (sidesActive > 0 ? "  ·  " + sidesActive + " en curso" : ""), sideColor);
+        // Primero las que tienes entre manos, luego las disponibles y al final las terminadas
+        var order = new List<int>();
+        foreach (int wanted in new[] { 2, 1, 0, 3 })
+            for (int i = 0; i < Story.Sides.Length; i++) if (s.sideState[i] == wanted) order.Add(i);
+        foreach (int i in order)
         {
             var side = Story.Sides[i];
             int st = s.sideState[i];
-            var r = Row(rows, row++, 128, st == 3 ? new Color(0.3f, 0.8f, 0.4f, 0.06f) : st == 2 ? new Color(0.3f, 0.9f, 0.4f, 0.16f) : new Color(1, 1, 1, 0.05f));
-            IconTile(r, st == 3 ? "ring" : "map", stateColors[st], 0.012f, 0.14f, 0.075f, 0.86f);
-            Txt(r, side.title, 28, TextAnchor.MiddleLeft, st == 3 ? new Color(0.7f, 0.9f, 0.7f) : Color.white, 0.09f, 0.5f, 0.78f, 0.95f, true);
-            Txt(r, side.description + "  ·  " + Story.Npc(side.giver).name, 21, TextAnchor.MiddleLeft, new Color(0.8f, 0.85f, 0.95f), 0.09f, 0.06f, 0.78f, 0.5f);
-            Chip(r, states[st], stateColors[st], 0.8f, 0.55f, 0.985f, 0.9f);
-            Txt(r, side.rewardText, 19, TextAnchor.MiddleCenter, Gold, 0.79f, 0.08f, 0.99f, 0.5f);
+            float prog = game.SideProgress(i);
+            var r = MissionBlock(rows, ref y, 150, st == 3 ? new Color(0.3f, 0.8f, 0.4f, 0.1f) : st == 2 ? new Color(0.3f, 0.9f, 0.4f, 0.22f) : new Color(1, 1, 1, 0.1f));
+            IconTile(r, st == 3 ? "ring" : "map", stateColors[st], 0.012f, 0.2f, 0.07f, 0.82f);
+            Txt(r, side.title, 29, TextAnchor.MiddleLeft, st == 3 ? new Color(0.7f, 0.9f, 0.7f) : Color.white, 0.085f, 0.6f, 0.6f, 0.96f, true);
+            Chip(r, states[st], stateColors[st], 0.61f, 0.64f, 0.775f, 0.92f);
+            Txt(r, (st == 0 ? "La da " + Story.Npc(side.giver).name + ".  " : "") + side.description, 21, TextAnchor.UpperLeft, new Color(0.8f, 0.85f, 0.95f), 0.085f, 0.24f, 0.775f, 0.6f);
+            Bar(r, prog, st == 3 ? stateColors[3] : sideColor, 0.085f, 0.08f, 0.66f, 0.18f);
+            Txt(r, Mathf.RoundToInt(prog * 100f) + " %", 23, TextAnchor.MiddleLeft, Color.white, 0.675f, 0.02f, 0.775f, 0.24f, true);
+            if (st < 3) TrackControl(r, i, 0.81f, 0.5f, 0.985f, 0.9f);
+            Txt(r, side.rewardText, 19, TextAnchor.MiddleCenter, Gold, 0.785f, 0.06f, 0.995f, st < 3 ? 0.46f : 0.94f);
         }
 
-        // Misiones en equipo
-        int goal = game.WorldGoal > 0 ? game.WorldGoal : 150;
-        var team = Row(rows, row++, 128, new Color(0.3f, 1f, 0.6f, 0.1f));
-        IconTile(team, "cloud", new Color(0.2f, 0.65f, 0.45f), 0.012f, 0.14f, 0.075f, 0.86f);
-        Txt(team, "Incidente global  ·  toda la comunidad", 28, TextAnchor.MiddleLeft, new Color(0.6f, 1f, 0.75f), 0.09f, 0.5f, 0.78f, 0.95f, true);
-        Txt(team, "Todos los jugadores suman derrotas. Al llegar a la meta, quien ayudó recibe 250 créditos.", 21, TextAnchor.MiddleLeft, Color.white, 0.09f, 0.22f, 0.78f, 0.52f);
-        Bar(team, game.WorldKills / (float)goal, new Color(0.3f, 0.85f, 0.55f), 0.09f, 0.08f, 0.78f, 0.18f);
-        Chip(team, game.WorldKills + " / " + goal, new Color(0.2f, 0.6f, 0.4f), 0.8f, 0.55f, 0.985f, 0.9f);
-        Txt(team, Net.I != null && Net.I.IsConnected ? "Sala " + Net.I.Room : "Sin conexión", 19, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.75f), 0.79f, 0.08f, 0.99f, 0.5f);
+        // ---------------- En equipo y gremio
+        Color teamColor = new Color(0.45f, 1f, 0.7f);
+        MissionHeader(rows, ref y, "EN EQUIPO Y GREMIO", Net.I != null && Net.I.IsConnected ? "Sala " + Net.I.Room : "Sin conexión", teamColor);
+        var guild = MissionBlock(rows, ref y, 128, new Color(0.3f, 0.4f, 1f, 0.2f));
+        IconTile(guild, "ranking", new Color(0.35f, 0.45f, 0.95f), 0.012f, 0.14f, 0.075f, 0.86f);
+        Txt(guild, s.guild.Length > 0 ? "Gremio  ·  " + Story.GuildRanks[s.GuildRank] : "Gremio", 28, TextAnchor.MiddleLeft, Color.white, 0.09f, 0.5f, 0.8f, 0.95f, true);
+        Txt(guild, s.guild.Length > 0 ? "Contrato: " + game.ContractText() : "Habla con la Maestra Certa en la Villa Bucket para unirte a un gremio y conseguir contratos y bonos.", 22, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f), 0.09f, 0.08f, 0.98f, 0.5f);
 
-        var duo = Row(rows, row++, 128, new Color(0.3f, 1f, 0.6f, 0.06f));
+        int goal = game.WorldGoal > 0 ? game.WorldGoal : 150;
+        var team = MissionBlock(rows, ref y, 128, new Color(0.3f, 1f, 0.6f, 0.18f));
+        IconTile(team, "cloud", new Color(0.2f, 0.65f, 0.45f), 0.012f, 0.14f, 0.075f, 0.86f);
+        Txt(team, "Incidente global  ·  toda la comunidad", 28, TextAnchor.MiddleLeft, teamColor, 0.09f, 0.5f, 0.78f, 0.95f, true);
+        Txt(team, "Todos los jugadores suman derrotas. Al llegar a la meta, quien ayudó recibe 250 créditos.", 21, TextAnchor.MiddleLeft, Color.white, 0.09f, 0.22f, 0.78f, 0.52f);
+        Bar(team, game.WorldKills / (float)goal, new Color(0.3f, 0.85f, 0.55f), 0.09f, 0.08f, 0.68f, 0.18f);
+        Txt(team, Mathf.RoundToInt(Mathf.Clamp01(game.WorldKills / (float)goal) * 100f) + " %", 23, TextAnchor.MiddleLeft, Color.white, 0.695f, 0.02f, 0.78f, 0.24f, true);
+        Chip(team, game.WorldKills + " / " + goal, new Color(0.2f, 0.6f, 0.4f), 0.81f, 0.4f, 0.985f, 0.8f);
+
+        var duo = MissionBlock(rows, ref y, 128, new Color(0.3f, 1f, 0.6f, 0.14f));
         IconTile(duo, "user", new Color(0.2f, 0.65f, 0.45f), 0.012f, 0.14f, 0.075f, 0.86f);
-        Txt(duo, "Trabajo en equipo", 28, TextAnchor.MiddleLeft, new Color(0.6f, 1f, 0.75f), 0.09f, 0.5f, 0.78f, 0.95f, true);
+        Txt(duo, "Trabajo en equipo", 28, TextAnchor.MiddleLeft, teamColor, 0.09f, 0.5f, 0.78f, 0.95f, true);
         Txt(duo, "Derrota 10 enemigos con otro jugador a menos de 30 m. Jugar en equipo da +25 % de XP.", 21, TextAnchor.MiddleLeft, Color.white, 0.09f, 0.22f, 0.78f, 0.52f);
-        Bar(duo, Mathf.Min(s.teamKills, 10) / 10f, new Color(0.3f, 0.85f, 0.55f), 0.09f, 0.08f, 0.78f, 0.18f);
-        Chip(duo, s.teamDone ? "Completada" : Mathf.Min(s.teamKills, 10) + " / 10", s.teamDone ? stateColors[3] : new Color(0.2f, 0.6f, 0.4f), 0.8f, 0.55f, 0.985f, 0.9f);
+        float duoProg = s.teamDone ? 1f : Mathf.Min(s.teamKills, 10) / 10f;
+        Bar(duo, duoProg, new Color(0.3f, 0.85f, 0.55f), 0.09f, 0.08f, 0.68f, 0.18f);
+        Txt(duo, Mathf.RoundToInt(duoProg * 100f) + " %", 23, TextAnchor.MiddleLeft, Color.white, 0.695f, 0.02f, 0.78f, 0.24f, true);
+        Chip(duo, s.teamDone ? "Completada" : Mathf.Min(s.teamKills, 10) + " / 10", s.teamDone ? stateColors[3] : new Color(0.2f, 0.6f, 0.4f), 0.81f, 0.4f, 0.985f, 0.8f);
+
+        rows.sizeDelta = new Vector2(0, y);
     }
 
     void GearTab(RectTransform body)

@@ -1307,6 +1307,7 @@ public class Game : MonoBehaviour
             {
                 save.sideState[s] = 1;
                 save.sideProgress[s] = 0;
+                save.tracked = s;   // la misión recién aceptada pasa a ser la que se sigue
                 AudioFx.Play("quest", 0.7f);
                 Toast("Misión aceptada: " + side.title);
                 if (side.kind == SideKind.Quiz)
@@ -1345,6 +1346,74 @@ public class Game : MonoBehaviour
             RefreshMarkers();
             SaveNow();
         });
+    }
+
+    // ------------------------------------------------------------------ Misión seguida
+    // El jugador elige qué misión sigue (la historia o una secundaria): el panel, la brújula, la flecha y el mapa
+    // apuntan a ella.
+
+    /// <summary>-1: la historia principal; 0 en adelante: esa misión secundaria (mientras no esté terminada).</summary>
+    public int Tracked
+    {
+        get { int t = save.tracked; return t >= 0 && t < Story.Sides.Length && save.sideState[t] < 3 ? t : -1; }
+    }
+
+    public void TrackMission(int side)
+    {
+        save.tracked = side;
+        AudioFx.Play("quest", 0.6f);
+        SaveNow();
+    }
+
+    public string TrackTitle { get { int t = Tracked; return t < 0 ? Quest.title : Story.Sides[t].title; } }
+    public bool TrackDone { get { return Tracked < 0 && Quest.kind == QuestKind.Done; } }
+
+    public string TrackDesc
+    {
+        get
+        {
+            int t = Tracked;
+            if (t < 0) return Quest.description + (Quest.kind == QuestKind.Kills ? "  (" + save.stageKills + "/" + Quest.amount + ")" : "");
+            var side = Story.Sides[t];
+            string giver = Story.Npc(side.giver).name;
+            if (save.sideState[t] == 0) return "Habla con " + giver + " para aceptarla.";
+            if (save.sideState[t] == 2) return "¡Hecha! Vuelve con " + giver + " a por tu recompensa.";
+            return side.description + "  (" + SideProgressText(t) + ")";
+        }
+    }
+
+    /// <summary>A dónde apunta la flecha: el objetivo de la historia o, en una secundaria, lo pendiente más cercano.</summary>
+    public Vector3 TrackTarget
+    {
+        get
+        {
+            int t = Tracked;
+            if (t < 0) return World.Ground(Quest.target);
+            var side = Story.Sides[t];
+            if (save.sideState[t] == 1 && player != null)
+            {
+                Vector3 me = player.transform.position, best = Vector3.zero;
+                float bestDist = float.MaxValue;
+                foreach (var c in collectibles)
+                    if (c != null && c.side == t && (c.transform.position - me).sqrMagnitude < bestDist) { bestDist = (c.transform.position - me).sqrMagnitude; best = c.transform.position; }
+                if (side.kind == SideKind.Chests)
+                    for (int i = 0; i < World.ChestSpots.Count; i++)
+                        if (!save.chests.Contains(i) && (World.ChestSpots[i] - me).sqrMagnitude < bestDist) { bestDist = (World.ChestSpots[i] - me).sqrMagnitude; best = World.ChestSpots[i]; }
+                if (bestDist < float.MaxValue) return best;
+            }
+            return World.Ground(Story.Npc(side.giver).pos);
+        }
+    }
+
+    public float MainProgress { get { return Mathf.Clamp01(save.mainStage / (float)Mathf.Max(1, Story.Main.Length - 1)); } }
+
+    public float SideProgress(int s)
+    {
+        if (save.sideState[s] >= 2) return 1f;
+        if (save.sideState[s] == 0) return 0f;
+        var side = Story.Sides[s];
+        int prog = side.kind == SideKind.Chests ? save.chests.Count : save.sideProgress[s];
+        return Mathf.Clamp01(prog / (float)Mathf.Max(1, side.amount));
     }
 
     string SideProgressText(int s)

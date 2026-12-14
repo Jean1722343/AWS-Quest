@@ -103,12 +103,12 @@ public class Ambience : MonoBehaviour
     {
         var g = Game.I;
         if (g == null || g.player == null || beacon == null) return;
-        Vector3 target = World.Ground(g.Quest.target);
+        Vector3 target = g.TrackTarget;
         Vector3 p = g.player.transform.position;
         Vector3 d = target - p;
         d.y = 0;
         float dist = d.magnitude;
-        bool done = g.Quest.kind == QuestKind.Done;
+        bool done = g.TrackDone;
         beacon.gameObject.SetActive(!done && dist > 9f);
         beacon.position = target;
         beaconGem.localPosition = new Vector3(0, 6f + Mathf.Sin(Time.time * 2f) * 0.6f, 0);

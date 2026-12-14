@@ -267,7 +267,7 @@ public static class MapUI
                 beacon.localScale = Vector3.one * (1f + 0.35f * Mathf.Sin(Time.unscaledTime * 6f));
             }
             // Objetivo de la misión, pegado al borde si está lejos
-            Vector3 t = World.Ground(g.Quest.target);
+            Vector3 t = g.TrackTarget;
             Vector2 d = new Vector2(t.x - p.x, t.z - p.z) / ViewRadius * (size / 2f);
             d = (Vector2)(Quaternion.Euler(0, 0, yaw) * d);
             if (d.magnitude > size / 2f - 12f) d = d.normalized * (size / 2f - 12f);
@@ -377,7 +377,7 @@ public static class MapUI
             if (c.y > 0.965f || c.y < 0.035f) continue;
             bool free = true;
             foreach (var m in marks)
-                if (Mathf.Abs(m.x - c.x) < halfW && Mathf.Abs(m.y - c.y) < 0.042f) { free = false; break; }
+                if (Mathf.Abs(m.x - c.x) < halfW && Mathf.Abs(m.y - c.y) < 0.05f) { free = false; break; }
             if (free) return c;
         }
         return uv + new Vector2(0, 0.045f);
@@ -465,9 +465,9 @@ public static class MapUI
             }
 
         // Objetivo de la misión (pulsa) y Cody con flecha según hacia dónde mira
-        var quest = Icon(holder, World.Ground(g.Quest.target), "diamond", new Color(1f, 0.78f, 0.15f), 36, false);
+        var quest = Icon(holder, g.TrackTarget, "diamond", new Color(1f, 0.78f, 0.15f), 36, false);
         quest.gameObject.AddComponent<MapPulse>();
-        Tap(quest, "Objetivo de la misión", g.Quest.title, World.Ground(g.Quest.target));
+        Tap(quest, "Objetivo de la misión", g.TrackTitle, g.TrackTarget);
         var me = UIFactory.Box(holder, "Cody", Cody.Skin);
         me.sprite = Icons.Get("arrow");
         me.raycastTarget = false;
@@ -483,7 +483,9 @@ public static class MapUI
             var reg = Story.Regions[i];
             if (!IsExplored(World.Ground(reg.center))) continue;
             var l = UIFactory.Rect(holder, "Region");
-            l.anchorMin = l.anchorMax = LabelSpot(ToUV(World.Ground(reg.center)), reg.name);
+            Vector2 spot = LabelSpot(ToUV(World.Ground(reg.center)), reg.name);
+            for (float x = -0.5f; x <= 0.5f; x += 0.1f) marks.Add(spot + new Vector2(x * reg.name.Length * 13f / 730f, 0f));   // el propio rótulo ocupa sitio
+            l.anchorMin = l.anchorMax = spot;
             l.sizeDelta = new Vector2(300, 40);
             var t = UIFactory.Label(l, reg.name, 22, TextAnchor.MiddleCenter, new Color(1f, 0.97f, 0.88f));
             t.raycastTarget = false;
