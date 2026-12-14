@@ -1,0 +1,605 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>Cody controlado por el jugador: movimiento, combo cuerpo a cuerpo, esquiva, hechizos de servicios y combinaciones.</summary>
+public class Player : MonoBehaviour
+{
+    public static Player I { get; private set; }
+
+    public Cody rig;
+    public Vector2 moveInput;
+    public float hp, cap;
+
+    CharacterController cc;
+    float verticalSpeed;
+    int comboStep;
+    float comboWindow, attackLock, dodgeTime, invuln, regenDelay, dustTimer;
+    Vector3 dodgeDir;
+    readonly float[] cooldowns = new float[6];
+    string lastSpell = "";
+    float lastSpellTime = -10f;
+    float spreadTime, shieldHp, shieldTime;
+    GameObject shieldFx;
+    readonly List<Transform> orbs = new List<Transform>();
+    float orbTime, orbTick;
+    float hurtSound;
+
+    SaveData S { get { return Game.I.save; } }
+    public int Level { get { return S.level; } }
+    public bool Alive { get { return hp > 0f; } }
+    public bool Invulnerable { get { return invuln > 0f; } }
+    public float ShieldFraction { get { return shieldTime > 0f ? 1f : 0f; } }
+
+    // ------------------------------------------------------------------ Estadísticas
+    public float MaxHp
+    {
+        get
+        {
+            float h = 100f + (S.level - 1) * 18f;
+            foreach (var id in S.armors) { var a = Story.Armor(id); if (a != null) h += a.hp; }
+            if (S.guild == "devops") h += 30f;
+            return h;
+        }
+    }
+
+    public float MaxCap { get { return 60f + (S.level - 1) * 4f + S.capacityBonus; } }
+
+    public float Defense
+    {
+        get
+        {
+            float d = 0f;
+            foreach (var id in S.armors) { var a = Story.Armor(id); if (a != null) d += a.defense; }
+            if (S.guild == "seguridad") d += 0.1f;
+            return Mathf.Min(d, 0.6f);
+        }
+    }
+
+    public float Speed
+    {
+        get
+        {
+            float s = 7.2f;
+            foreach (var id in S.armors) { var a = Story.Armor(id); if (a != null) s *= 1f + a.speed; }
+            return s;
+        }
+    }
+
+    float Power
+    {
+        get
+        {
+            float p = 1f + (S.level - 1) * 0.12f;
+            if (S.guild == "arquitectos") p *= 1.12f;
+            return p;
+        }
+    }
+
+    public float Cooldown01(int spell)
+    {
+        var def = Story.Spells[spell];
+        return def.cooldown <= 0f ? 0f : Mathf.Clamp01(cooldowns[spell] / def.cooldown);
+    }
+
+    // ------------------------------------------------------------------ Creación
+
+    public static Player Create(Vector3 pos)
+    {
+        var go = new GameObject("Cody");
+        go.transform.position = pos;
+        var p = go.AddComponent<Player>();
+        p.cc = go.AddComponent<CharacterController>();
+        p.cc.height = 2.2f;
+        p.cc.radius = 0.6f;
+        p.cc.center = new Vector3(0, 1.1f, 0);
+        p.cc.slopeLimit = 55f;
+        p.cc.stepOffset = 0.6f;
+        p.rig = Cody.Build(go.transform, Story.AwsOrange);
+        var shadow = Geo.Mesh(Geo.FlatQuad, go.transform, "Sombra", new Vector3(0, 0.08f, 0), Vector3.one * 1.8f,
+                              Mat.DecalInstance(new Color(0, 0, 0, 0.35f), Mat.SoftDot));
+        shadow.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        I = p;
+        return p;
+    }
+
+    public void ResetStats()
+    {
+        hp = MaxHp;
+        cap = MaxCap;
+    }
+
+    public void Teleport(Vector3 pos)
+    {
+        cc.enabled = false;
+        transform.position = pos + Vector3.up * 0.3f;
+        cc.enabled = true;
+        verticalSpeed = 0f;
+    }
+
+    // ------------------------------------------------------------------ Bucle
+
+    void Update()
+    {
+        float dt = Time.deltaTime;
+        for (int i = 0; i < cooldowns.Length; i++) cooldowns[i] = Mathf.Max(0f, cooldowns[i] - dt);
+        comboWindow -= dt;
+        attackLock -= dt;
+        invuln -= dt;
+        spreadTime -= dt;
+        hurtSound -= dt;
+        regenDelay -= dt;
+
+        if (!Alive) { Gravity(dt); return; }
+
+        // Capacidad (maná) y vida se regeneran fuera de combate
+        cap = Mathf.Min(MaxCap, cap + dt * (S.guild == "arquitectos" ? 7f : 5.5f));
+        if (regenDelay <= 0f) hp = Mathf.Min(MaxHp, hp + dt * MaxHp * 0.015f);
+
+        UpdateShield(dt);
+        UpdateOrbs(dt);
+
+        Vector3 move = Vector3.zero;
+        bool canMove = !Game.I.Paused && !Game.I.InDialogue;
+        if (dodgeTime > 0f)
+        {
+            dodgeTime -= dt;
+            move = dodgeDir * 16f;
+        }
+        else if (canMove && attackLock <= 0f)
+        {
+            Vector2 input = Vector2.ClampMagnitude(moveInput, 1f);
+            var cam = CameraRig.Cam;
+            Vector3 fwd = cam != null ? Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized : Vector3.forward;
+            Vector3 right = Vector3.Cross(Vector3.up, fwd);
+            move = (fwd * input.y + right * input.x) * Speed;
+            if (move.sqrMagnitude > 0.01f)
+            {
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(move), dt * 14f);
+                if (rig.state == Cody.State.Emote) rig.StopEmote();
+                dustTimer -= dt * input.magnitude;
+                if (dustTimer <= 0f) { dustTimer = 0.25f; VFX.Dust(transform.position, 2); }
+            }
+            rig.SetMove(input.magnitude);
+        }
+        else rig.SetMove(0f);
+
+        // No entrar en aguas profundas
+        Vector3 next = transform.position + move * dt;
+        if (World.IsDeepWater(next.x, next.z)) move = Vector3.zero;
+
+        Gravity(dt);
+        cc.Move((move + Vector3.up * verticalSpeed) * dt);
+
+        // Red de seguridad: nunca por debajo del terreno
+        float ground = World.Height(transform.position.x, transform.position.z);
+        if (transform.position.y < ground - 1f) Teleport(new Vector3(transform.position.x, ground + 0.5f, transform.position.z));
+    }
+
+    void Gravity(float dt)
+    {
+        if (cc.isGrounded && verticalSpeed < 0f) verticalSpeed = -2f;
+        else verticalSpeed -= 30f * dt;
+    }
+
+    // ------------------------------------------------------------------ Combate cuerpo a cuerpo
+
+    void FaceTarget(float range)
+    {
+        var t = Unit.Nearest(transform.position, range);
+        if (t == null) return;
+        Vector3 d = t.transform.position - transform.position;
+        d.y = 0;
+        if (d.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(d);
+    }
+
+    public void Attack()
+    {
+        if (!Alive || attackLock > 0f || dodgeTime > 0f || Game.I.Paused) return;
+        comboStep = comboWindow > 0f ? (comboStep + 1) % 3 : 0;
+        comboWindow = 0.8f;
+        attackLock = comboStep == 2 ? 0.42f : 0.26f;
+        FaceTarget(6f);
+        rig.PlayAttack(comboStep);
+        AudioFx.Play(comboStep == 2 ? "spin" : "swing", 0.7f);
+
+        float reach = comboStep == 2 ? 3.4f : 2.8f;
+        float dmg = (12f + S.level * 3f) * (comboStep == 2 ? 1.8f : comboStep == 1 ? 1.2f : 1f);
+        bool any = false;
+        foreach (var u in Unit.All.ToArray())
+        {
+            if (!u.Alive) continue;
+            Vector3 d = u.transform.position - transform.position;
+            d.y = 0;
+            float dist = d.magnitude - u.radius;
+            bool inFront = Vector3.Dot(d.normalized, transform.forward) > (comboStep == 2 ? -1f : 0.2f);
+            if (dist < reach && (inFront || dist < 0.8f))
+            {
+                bool crit = Random.value < 0.15f;
+                u.Hit(dmg * (crit ? 1.8f : 1f), transform.position, comboStep == 2 ? 7f : 3f, crit);
+                any = true;
+            }
+        }
+        if (any)
+        {
+            CameraRig.Shake(comboStep == 2 ? 0.25f : 0.12f);
+            Game.I.HitStop(comboStep == 2 ? 0.07f : 0.04f);
+        }
+        if (comboStep == 2) VFX.Ring(transform.position, new Color(1f, 0.9f, 0.6f, 0.8f), 3.4f, 0.3f);
+    }
+
+    public void Dodge()
+    {
+        if (!Alive || dodgeTime > 0f || Game.I.Paused) return;
+        Vector2 input = moveInput;
+        var cam = CameraRig.Cam;
+        Vector3 fwd = cam != null ? Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized : Vector3.forward;
+        Vector3 right = Vector3.Cross(Vector3.up, fwd);
+        dodgeDir = input.sqrMagnitude > 0.05f ? (fwd * input.y + right * input.x).normalized : -transform.forward;
+        if (input.sqrMagnitude > 0.05f) transform.rotation = Quaternion.LookRotation(dodgeDir);
+        dodgeTime = 0.32f;
+        invuln = 0.45f;
+        attackLock = 0f;
+        rig.PlayDodge();
+        VFX.Dust(transform.position, 10);
+        AudioFx.Play("dodge", 0.6f);
+    }
+
+    public void UsePotion()
+    {
+        if (!Alive || S.potions <= 0 || hp >= MaxHp) return;
+        S.potions--;
+        hp = Mathf.Min(MaxHp, hp + 60f + S.level * 4f);
+        VFX.Pillar(transform.position, new Color(0.4f, 1f, 0.6f), 5f);
+        AudioFx.Play("heal", 0.8f);
+        Game.I.Toast("Snapshot EBS restaurado: +vida");
+    }
+
+    // ------------------------------------------------------------------ Hechizos
+
+    public bool SpellUnlocked(int i) { return (S.spells & (1 << i)) != 0; }
+
+    public void Cast(int spell)
+    {
+        if (!Alive || Game.I.Paused || !SpellUnlocked(spell) || cooldowns[spell] > 0f || dodgeTime > 0f) return;
+        var def = Story.Spells[spell];
+        if (spell == 0 && S.ammo <= 0)
+        {
+            Game.I.Toast("¡Sin Objetos S3! Abre cofres o compra munición.");
+            AudioFx.Play("error", 0.6f);
+            cooldowns[0] = 0.4f;
+            return;
+        }
+        if (cap < def.cost)
+        {
+            Game.I.Toast("Capacidad insuficiente");
+            AudioFx.Play("error", 0.6f);
+            return;
+        }
+        cap -= def.cost;
+        cooldowns[spell] = def.cooldown;
+
+        // ¿Combinación?
+        ComboDef combo = null;
+        if (Time.time - lastSpellTime < 3f)
+            foreach (var c in Story.Combos)
+                if (c.first == lastSpell && c.second == def.id) combo = c;
+        lastSpell = def.id;
+        lastSpellTime = Time.time;
+        if (combo != null)
+        {
+            lastSpell = "";
+            Game.I.OnCombo(combo);
+        }
+
+        if (spell != 0) rig.PlayCast();
+        float power = Power;
+        switch (def.id)
+        {
+            case "s3": CastS3(power); break;
+            case "lambda": CastLambda(power, combo); break;
+            case "ec2": CastEC2(power, combo); break;
+            case "dynamo": CastDynamo(power, combo); break;
+            case "cloudfront": CastCloudFront(power); break;
+            case "iam": CastIAM(power); break;
+        }
+        if (combo != null && combo.second == "s3") spreadTime = 6f;
+        Game.I.OnSpellCast(def.id);
+    }
+
+    void CastS3(float power)
+    {
+        S.ammo--;
+        FaceTarget(25f);
+        Vector3 origin = transform.position + Vector3.up * 1.6f + transform.forward * 1f;
+        var target = Unit.Nearest(transform.position, 25f);
+        Vector3 aim = target != null ? (target.Center - origin).normalized : transform.forward;
+        int shots = spreadTime > 0f ? 5 : 1;
+        for (int i = 0; i < shots; i++)
+        {
+            float a = shots == 1 ? 0f : (i - 2) * 9f;
+            var p = Projectile.Spawn(origin, Quaternion.Euler(0, a, 0) * aim, 32f, (14f + S.level * 2.5f) * power, true,
+                                     Story.S3Color + new Color(0.2f, 0.3f, 0.2f), 0.55f, "cube");
+            p.life = 1.4f;
+        }
+        rig.PlayAttack(0);
+        AudioFx.Play("shoot", 0.6f);
+    }
+
+    void CastLambda(float power, ComboDef combo)
+    {
+        var target = Unit.Nearest(transform.position, 22f);
+        Vector3 from = transform.position + Vector3.up * 2.2f;
+        float dmg = (26f + S.level * 5f) * power;
+        AudioFx.Play("zap", 0.8f);
+        if (target == null)
+        {
+            VFX.Lightning(from, from + transform.forward * 10f, Story.LambdaColor);
+            return;
+        }
+        FaceTarget(22f);
+        int chains = 0;
+        float mult = 1f;
+        if (combo != null && combo.first == "s3") { chains = 4; mult = 2f; }
+        if (combo != null && combo.first == "dynamo") { chains = 12; mult = 1.5f; }
+        var hit = new HashSet<Unit>();
+        Unit current = target;
+        Vector3 start = from;
+        for (int i = 0; i <= chains && current != null; i++)
+        {
+            VFX.Lightning(start, current.Center, Story.LambdaColor + new Color(0, 0.2f, 0.4f));
+            hit.Add(current);
+            bool crit = Random.value < 0.2f;
+            current.Hit(dmg * mult * (crit ? 1.8f : 1f), transform.position, 2f, crit);
+            start = current.Center;
+            Unit next = null;
+            float best = 18f;
+            foreach (var u in Unit.All)
+            {
+                if (!u.Alive || hit.Contains(u)) continue;
+                float d = Vector3.Distance(start, u.Center);
+                if (d < best) { best = d; next = u; }
+            }
+            current = next;
+        }
+        CameraRig.Shake(0.15f);
+    }
+
+    void CastEC2(float power, ComboDef combo)
+    {
+        float mult = combo != null && combo.first == "iam" ? 3f : 1f;
+        Vector3 center = transform.position + transform.forward * 2.5f;
+        var hammer = new GameObject("Instancia EC2");
+        hammer.transform.position = center + Vector3.up * 12f;
+        Geo.Box(hammer.transform, Vector3.zero, new Vector3(3.2f, 2.2f, 3.2f), Mat.Toon(Story.EC2Color, 0, Story.EC2Color * 0.4f));
+        Geo.Box(hammer.transform, new Vector3(0, 0, 1.62f), new Vector3(2.2f, 0.3f, 0.05f), Mat.Toon(new Color(0.2f, 1f, 0.4f), 0, new Color(0.1f, 0.8f, 0.3f)));
+        Geo.Label(hammer.transform, "EC2", new Vector3(0, 1.8f, 0), 0.1f, Color.white);
+        VFX.Glow(hammer.transform, new Color(1f, 0.6f, 0.2f, 0.6f), 6f);
+        var fall = hammer.AddComponent<Falling>();
+        fall.target = World.Height(center.x, center.z) + 1.1f;
+        fall.onLand = () =>
+        {
+            float dmg = (42f + S.level * 7f) * power * mult;
+            foreach (var u in Unit.All.ToArray())
+                if (u.Alive && Vector3.Distance(u.transform.position, center) < 6.5f + u.radius)
+                    u.Hit(dmg, center, 8f, mult > 1f);
+            VFX.Burst(center + Vector3.up, Story.EC2Color, 40, 12f, 0.8f, 0.7f, 0.5f);
+            VFX.Ring(center, new Color(1f, 0.6f, 0.2f, 0.9f), 7f, 0.5f);
+            CameraRig.Shake(0.45f);
+            Game.I.HitStop(0.06f);
+            AudioFx.Play("slam", 1f);
+            if (mult > 1f)
+            {
+                hp = Mathf.Min(MaxHp, hp + MaxHp * 0.25f);
+                VFX.Pillar(transform.position, new Color(0.4f, 1f, 0.6f), 5f);
+            }
+        };
+        AudioFx.Play("summon", 0.6f);
+    }
+
+    void CastDynamo(float power, ComboDef combo)
+    {
+        foreach (var o in orbs) if (o != null) Destroy(o.gameObject);
+        orbs.Clear();
+        int count = combo != null && combo.first == "ec2" ? 12 : 6;
+        for (int i = 0; i < count; i++)
+        {
+            var o = new GameObject("Partición").transform;
+            Geo.Ball(o, Vector3.zero, Vector3.one * 0.6f, Mat.Toon(Color.white, 0, Story.DynamoColor));
+            VFX.Glow(o, new Color(0.4f, 0.6f, 1f, 0.8f), 2.2f);
+            VFX.Trail(o.gameObject, Story.DynamoColor, 0.4f, 0.2f);
+            orbs.Add(o);
+        }
+        orbTime = 6f;
+        orbTick = 0f;
+        AudioFx.Play("magic", 0.7f);
+    }
+
+    void UpdateOrbs(float dt)
+    {
+        if (orbs.Count == 0) return;
+        orbTime -= dt;
+        orbTick -= dt;
+        float t = Time.time * 4f;
+        float r = 3.2f;
+        for (int i = 0; i < orbs.Count; i++)
+        {
+            float a = t + i * Mathf.PI * 2f / orbs.Count;
+            if (orbs[i] != null)
+                orbs[i].position = transform.position + new Vector3(Mathf.Cos(a) * r, 1.3f + Mathf.Sin(t * 2f + i) * 0.3f, Mathf.Sin(a) * r);
+        }
+        if (orbTick <= 0f)
+        {
+            orbTick = 0.35f;
+            float dmg = (8f + S.level * 2f) * Power;
+            foreach (var u in Unit.All.ToArray())
+            {
+                if (!u.Alive) continue;
+                foreach (var o in orbs)
+                    if (o != null && Vector3.Distance(o.position, u.Center) < u.radius + 1f) { u.Hit(dmg, transform.position, 1f); break; }
+            }
+        }
+        if (orbTime <= 0f)
+        {
+            foreach (var o in orbs) if (o != null) { VFX.Burst(o.position, Story.DynamoColor, 8, 4f, 0.4f, 0.4f); Destroy(o.gameObject); }
+            orbs.Clear();
+        }
+    }
+
+    void CastCloudFront(float power)
+    {
+        var target = Unit.Nearest(transform.position, 14f);
+        Vector3 dir = transform.forward;
+        float dist = 12f;
+        if (target != null)
+        {
+            Vector3 d = target.transform.position - transform.position;
+            d.y = 0;
+            dir = d.normalized;
+            dist = Mathf.Max(0f, d.magnitude - target.radius - 1.5f);
+        }
+        else if (moveInput.sqrMagnitude > 0.05f)
+        {
+            var cam = CameraRig.Cam;
+            Vector3 fwd = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
+            dir = (fwd * moveInput.y + Vector3.Cross(Vector3.up, fwd) * moveInput.x).normalized;
+        }
+        Vector3 start = transform.position;
+        Vector3 end = start;
+        for (float s = 1f; s <= dist; s += 1f)
+        {
+            Vector3 p = start + dir * s;
+            if (World.IsDeepWater(p.x, p.z) || Physics.CheckSphere(World.Ground(p.x, p.z) + Vector3.up * 1.2f, 0.5f, ~0, QueryTriggerInteraction.Ignore)) break;
+            end = p;
+        }
+        VFX.Burst(start + Vector3.up, Story.CloudFrontColor, 20, 6f, 0.5f, 0.5f);
+        Teleport(World.Ground(end.x, end.z));
+        transform.rotation = Quaternion.LookRotation(dir);
+        invuln = 0.4f;
+        VFX.Burst(transform.position + Vector3.up, Story.CloudFrontColor, 30, 8f, 0.6f, 0.6f);
+        VFX.Ring(transform.position, new Color(0.8f, 0.5f, 1f, 0.9f), 4.5f);
+        float dmg = (22f + S.level * 4f) * power;
+        foreach (var u in Unit.All.ToArray())
+            if (u.Alive && Vector3.Distance(u.transform.position, transform.position) < 4.5f + u.radius) u.Hit(dmg, transform.position, 5f);
+        AudioFx.Play("blink", 0.8f);
+    }
+
+    void CastIAM(float power)
+    {
+        shieldHp = (60f + S.level * 9f) * power;
+        shieldTime = 6f;
+        if (shieldFx == null)
+        {
+            shieldFx = Geo.Mesh(Geo.Primitive(PrimitiveType.Sphere), transform, "Escudo IAM", new Vector3(0, 1.2f, 0), Vector3.one * 3.2f,
+                                Mat.FXInstance(new Color(1f, 0.3f, 0.35f, 0.35f), Mat.Ring));
+            shieldFx.AddComponent<Spinner>().speed = new Vector3(0, 90, 0);
+        }
+        shieldFx.SetActive(true);
+        VFX.Ring(transform.position, new Color(1f, 0.3f, 0.35f, 0.9f), 4f);
+        AudioFx.Play("shield", 0.8f);
+    }
+
+    void UpdateShield(float dt)
+    {
+        if (shieldTime <= 0f) return;
+        shieldTime -= dt;
+        if (shieldTime <= 0f || shieldHp <= 0f)
+        {
+            shieldTime = 0f;
+            if (shieldFx != null) shieldFx.SetActive(false);
+        }
+    }
+
+    // ------------------------------------------------------------------ Recibir daño
+
+    public void Hurt(float amount, Vector3 from)
+    {
+        if (!Alive || invuln > 0f || Game.I.Paused) return;
+        amount *= 1f - Defense;
+        if (shieldTime > 0f)
+        {
+            float absorbed = Mathf.Min(shieldHp, amount);
+            shieldHp -= absorbed;
+            amount -= absorbed;
+            VFX.Number(transform.position + Vector3.up * 2.6f, "Deny", new Color(1f, 0.4f, 0.4f), 0.1f);
+            if (amount <= 0f) return;
+        }
+        amount = Mathf.Round(amount);
+        hp -= amount;
+        regenDelay = 6f;
+        invuln = 0.35f;
+        rig.PlayHurt();
+        VFX.Number(transform.position + Vector3.up * 2.6f, "-" + amount, new Color(1f, 0.35f, 0.3f), 0.12f);
+        CameraRig.Shake(0.2f);
+        Game.I.OnPlayerHurt();
+        if (hurtSound <= 0f) { AudioFx.Play("hurt", 0.7f); hurtSound = 0.2f; }
+        Vector3 push = transform.position - from;
+        push.y = 0;
+        if (push.sqrMagnitude > 0.01f) cc.Move(push.normalized * 0.6f);
+
+        if (hp <= 0f)
+        {
+            if (S.armors.Contains("multiaz") && S.multiAzCharged)
+            {
+                S.multiAzCharged = false;
+                hp = MaxHp * 0.5f;
+                invuln = 2f;
+                VFX.Pillar(transform.position, new Color(1f, 0.9f, 0.4f), 10f);
+                Game.I.Toast("¡Multi-AZ! Otra zona de disponibilidad te levanta.");
+                AudioFx.Play("heal", 1f);
+                return;
+            }
+            hp = 0f;
+            rig.SetDown(true);
+            foreach (var o in orbs) if (o != null) Destroy(o.gameObject);
+            orbs.Clear();
+            Game.I.OnPlayerDown();
+        }
+    }
+
+    public void Revive(Vector3 at)
+    {
+        Teleport(at);
+        rig.SetDown(false);
+        ResetStats();
+        invuln = 2f;
+        VFX.Pillar(transform.position, new Color(0.5f, 0.8f, 1f), 8f);
+    }
+
+    public void Emote(int id)
+    {
+        if (!Alive || rig.Busy) return;
+        rig.PlayEmote(id);
+        if (id == 3) AudioFx.Play("idea", 0.8f);
+        else if (id == 4) AudioFx.Play("levelup", 0.5f);
+        Game.I.OnEmote(id);
+    }
+}
+
+/// <summary>Objeto que cae y llama a una función al tocar el suelo (Martillo de Instancia).</summary>
+public class Falling : MonoBehaviour
+{
+    public float target, speed = 40f;
+    public System.Action onLand;
+    bool landed;
+    float after;
+
+    void Update()
+    {
+        if (landed)
+        {
+            after += Time.deltaTime;
+            transform.localScale = Vector3.one * Mathf.Max(0f, 1f - after * 2f);
+            if (after > 0.5f) Destroy(gameObject);
+            return;
+        }
+        var p = transform.position;
+        p.y -= speed * Time.deltaTime;
+        if (p.y <= target)
+        {
+            p.y = target;
+            landed = true;
+            if (onLand != null) onLand();
+        }
+        transform.position = p;
+    }
+}

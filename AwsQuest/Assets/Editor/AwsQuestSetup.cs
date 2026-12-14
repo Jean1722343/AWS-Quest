@@ -3,7 +3,7 @@ using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-/// <summary>Menú "AWS Quest" del editor: deja el proyecto listo para jugar y compilar a Android.</summary>
+/// <summary>Menú "AWS Quest" del editor: prepara el proyecto y compila para Android o para la web.</summary>
 public static class AwsQuestSetup
 {
     const string ScenePath = "Assets/Scenes/Main.unity";
@@ -44,25 +44,40 @@ public static class AwsQuestSetup
     [MenuItem("AWS Quest/2. Compilar APK para Android")]
     public static void BuildAndroid()
     {
+        Build(BuildTarget.Android, "Builds/AwsQuest.apk");
+    }
+
+    /// <summary>Versión web: backend/deploy.py la sube a S3 y la sirve con CloudFront.</summary>
+    [MenuItem("AWS Quest/3. Compilar versión web (WebGL)")]
+    public static void BuildWebGL()
+    {
+        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
+        PlayerSettings.WebGL.decompressionFallback = false;
+        PlayerSettings.WebGL.nameFilesAsHashes = true;
+        Build(BuildTarget.WebGL, "Builds/WebGL");
+    }
+
+    static void Build(BuildTarget target, string output)
+    {
         if (!System.IO.File.Exists(ScenePath)) Setup();
         System.IO.Directory.CreateDirectory("Builds");
         var options = new BuildPlayerOptions
         {
             scenes = new[] { ScenePath },
-            locationPathName = "Builds/AwsQuest.apk",
-            target = BuildTarget.Android,
+            locationPathName = output,
+            target = target,
             options = BuildOptions.None
         };
         var report = BuildPipeline.BuildPlayer(options);
         var summary = report.summary;
-        Debug.Log("AWS Quest: compilación " + summary.result + " (" + summary.totalErrors + " errores) en " + summary.outputPath);
+        Debug.Log("AWS Quest: compilación " + target + " " + summary.result + " (" + summary.totalErrors + " errores) en " + summary.outputPath);
         if (Application.isBatchMode)
             EditorApplication.Exit(summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
         else if (summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded)
             EditorUtility.RevealInFinder(summary.outputPath);
     }
 
-    [MenuItem("AWS Quest/3. Borrar progreso guardado")]
+    [MenuItem("AWS Quest/4. Borrar progreso guardado")]
     public static void ClearProgress()
     {
         PlayerPrefs.DeleteAll();

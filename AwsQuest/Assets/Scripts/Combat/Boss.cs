@@ -1,0 +1,549 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>Jefes: modelo propio, patrones de ataque telegrafiados y fases (Lord Downtime tiene tres).</summary>
+public class Boss : Unit
+{
+    public BossDef def;
+    public int phase = 1;
+    public bool engaged;
+
+    enum Pattern { Slam, Shockwave, Barrage, Charge, Summon, Rain, Teleport }
+
+    Transform model;
+    readonly List<Transform> animated = new List<Transform>();
+    Vector3 arenaCenter;
+    float attackTimer = 2.5f, speed = 3.2f, busy;
+    bool charging;
+    Vector3 chargeDir;
+    float chargeTime;
+    int summonCount;
+    GameObject aura;
+    float hoverBase;
+
+    public static Boss Create(BossDef def, int playerLevel)
+    {
+        var go = new GameObject(def.name);
+        go.transform.position = World.Ground(def.arena) + new Vector3(0, 0, def.arenaRadius * 0.4f);
+        var b = go.AddComponent<Boss>();
+        b.def = def;
+        b.Setup(playerLevel);
+        return b;
+    }
+
+    void Setup(int playerLevel)
+    {
+        isBoss = true;
+        displayName = def.name;
+        level = playerLevel;
+        maxHp = hp = def.hp;
+        damage = def.damage;
+        arenaCenter = World.Ground(def.arena);
+        model = Geo.Pivot(transform, "Model", Vector3.zero);
+        switch (def.id)
+        {
+            case "golem": BuildGolem(); radius = 2.6f; break;
+            case "hidra": BuildHydra(); radius = 2.8f; break;
+            case "leviatan": BuildLeviathan(); radius = 3f; break;
+            case "dragon": BuildDragon(); radius = 3f; hoverBase = 3f; break;
+            case "sombra": BuildShadow(); radius = 1.8f; speed = 4.5f; break;
+            default: BuildLord(); radius = 2.4f; speed = 3.8f; break;
+        }
+        var shadow = Geo.Mesh(Geo.FlatQuad, transform, "Sombra", new Vector3(0, 0.1f, 0), Vector3.one * radius * 3f,
+                              Mat.DecalInstance(new Color(0, 0, 0, 0.4f), Mat.SoftDot));
+        shadow.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        CacheRenderers();
+        VFX.Pillar(transform.position, def.color + new Color(0.3f, 0.2f, 0.3f), 14f);
+    }
+
+    // ------------------------------------------------------------------ Modelos
+
+    Material M(Color c, float outline = 0.04f, Color? e = null) { return Mat.Character(c, outline, e); }
+
+    void Eyes(Transform parent, Vector3 pos, float spread, float size, Color c)
+    {
+        for (int s = -1; s <= 1; s += 2)
+            Geo.Ball(parent, pos + new Vector3(s * spread, 0, 0), Vector3.one * size, M(c, 0f, c));
+    }
+
+    void BuildGolem()
+    {
+        Color stone = def.color, crack = new Color(1f, 0.55f, 0.1f);
+        var body = Geo.Pivot(model, "Body", new Vector3(0, 3f, 0));
+        Geo.Box(body, Vector3.zero, new Vector3(4f, 3.6f, 3f), M(stone), new Vector3(0, 0, 4));
+        Geo.Box(body, new Vector3(0, 0.4f, 1.52f), new Vector3(2.4f, 0.25f, 0.05f), M(crack, 0f, crack));
+        Geo.Box(body, new Vector3(-0.8f, -0.5f, 1.52f), new Vector3(0.25f, 1.4f, 0.05f), M(crack, 0f, crack), new Vector3(0, 0, 20));
+        var head = Geo.Pivot(body, "Head", new Vector3(0, 2.5f, 0.3f));
+        Geo.Box(head, Vector3.zero, new Vector3(2f, 1.5f, 1.8f), M(stone * 0.85f));
+        Eyes(head, new Vector3(0, 0.1f, 0.92f), 0.45f, 0.35f, crack);
+        // Archivos huérfanos pegados en el cuerpo
+        for (int i = 0; i < 6; i++)
+            Geo.Box(body, new Vector3(Random.Range(-1.8f, 1.8f), Random.Range(-1.4f, 1.6f), -1.5f), new Vector3(0.7f, 0.9f, 0.1f),
+                    M(new Color(0.95f, 0.95f, 0.9f), 0.01f), new Vector3(0, 0, Random.Range(-30f, 30f)));
+        for (int s = -1; s <= 1; s += 2)
+        {
+            var arm = Geo.Pivot(body, "Arm", new Vector3(s * 2.6f, 1f, 0));
+            Geo.Box(arm, new Vector3(0, -1.4f, 0), new Vector3(1.4f, 3f, 1.4f), M(stone * 0.9f));
+            Geo.Box(arm, new Vector3(0, -3.1f, 0.2f), new Vector3(1.8f, 1.2f, 1.8f), M(stone * 0.75f));
+            animated.Add(arm);
+            var leg = Geo.Pivot(model, "Leg", new Vector3(s * 1.1f, 1.3f, 0));
+            Geo.Box(leg, new Vector3(0, -0.6f, 0), new Vector3(1.4f, 1.6f, 1.4f), M(stone * 0.8f));
+        }
+        Geo.Cyl(body, new Vector3(0, 1.9f, -0.6f), new Vector3(1.3f, 0.4f, 1.3f), M(Story.S3Color));
+    }
+
+    void BuildHydra()
+    {
+        Color skin = def.color, belly = new Color(1f, 0.7f, 0.3f);
+        var body = Geo.Pivot(model, "Body", new Vector3(0, 2f, 0));
+        Geo.Ball(body, Vector3.zero, new Vector3(4.5f, 3f, 5f), M(skin));
+        Geo.Ball(body, new Vector3(0, -0.5f, 0.8f), new Vector3(3.4f, 2f, 3.6f), M(belly));
+        Geo.Ball(body, new Vector3(0, -0.3f, -3f), new Vector3(1.6f, 1.2f, 3f), M(skin));
+        for (int i = -1; i <= 1; i++)
+        {
+            var neck = Geo.Pivot(body, "Neck", new Vector3(i * 1.4f, 1f, 1.6f));
+            neck.localRotation = Quaternion.Euler(-30f, i * 25f, 0);
+            Geo.Cyl(neck, new Vector3(0, 1.6f, 0), new Vector3(0.9f, 1.8f, 0.9f), M(skin));
+            var head = Geo.Pivot(neck, "Head", new Vector3(0, 3.4f, 0));
+            Geo.Ball(head, Vector3.zero, new Vector3(1.4f, 1.2f, 1.8f), M(skin));
+            Geo.Ball(head, new Vector3(0, -0.3f, 0.8f), new Vector3(1.1f, 0.5f, 1.3f), M(skin * 0.8f));
+            Eyes(head, new Vector3(0, 0.35f, 0.6f), 0.4f, 0.28f, new Color(1f, 0.9f, 0.2f));
+            Geo.ConeObj(head, new Vector3(0, 0.55f, -0.3f), new Vector3(0.4f, 0.8f, 0.4f), M(new Color(0.3f, 0.1f, 0.05f)), new Vector3(-30, 0, 0));
+            VFX.Glow(head, new Color(1f, 0.4f, 0.1f, 0.6f), 3f);
+            animated.Add(neck);
+        }
+        var label = Geo.Label(body, "CPU 100%", new Vector3(0, 2.6f, 0), 0.12f, new Color(1f, 0.3f, 0.2f));
+        label.fontStyle = FontStyle.Bold;
+    }
+
+    void BuildLeviathan()
+    {
+        Color skin = def.color, fin = new Color(0.2f, 0.6f, 0.75f);
+        Transform parent = model;
+        Vector3 off = new Vector3(0, 1f, -4f);
+        for (int i = 0; i < 6; i++)
+        {
+            var seg = Geo.Pivot(parent, "Seg" + i, off);
+            float s = 2.8f - i * 0.25f;
+            Geo.Ball(seg, Vector3.zero, new Vector3(s, s, s * 1.2f), M(skin));
+            Geo.ConeObj(seg, new Vector3(0, s * 0.45f, 0), new Vector3(0.6f, 1.2f, 1f), M(fin), new Vector3(-20, 0, 0));
+            animated.Add(seg);
+            parent = seg;
+            off = new Vector3(0, 0.9f, 1.4f);
+        }
+        var head = Geo.Pivot(parent, "Head", new Vector3(0, 0.6f, 1.6f));
+        Geo.Ball(head, Vector3.zero, new Vector3(2.2f, 1.7f, 3f), M(skin));
+        Geo.Ball(head, new Vector3(0, -0.6f, 0.8f), new Vector3(1.8f, 0.7f, 2.2f), M(new Color(0.6f, 0.8f, 0.85f)));
+        Eyes(head, new Vector3(0, 0.5f, 1.1f), 0.6f, 0.4f, new Color(0.4f, 1f, 0.9f));
+        for (int s = -1; s <= 1; s += 2)
+            Geo.ConeObj(head, new Vector3(s * 0.9f, 0.6f, -0.4f), new Vector3(0.5f, 1.6f, 0.5f), M(fin), new Vector3(-50, 0, s * -30));
+        Geo.Label(head, "SCAN", new Vector3(0, 2f, 0), 0.12f, new Color(0.5f, 0.9f, 1f)).fontStyle = FontStyle.Bold;
+    }
+
+    void BuildDragon()
+    {
+        Color skin = def.color, wing = new Color(0.45f, 0.08f, 0.12f), horn = new Color(0.95f, 0.85f, 0.7f);
+        var body = Geo.Pivot(model, "Body", new Vector3(0, 3f, 0));
+        Geo.Ball(body, Vector3.zero, new Vector3(3f, 2.6f, 4.6f), M(skin));
+        Geo.Ball(body, new Vector3(0, -0.6f, 0.4f), new Vector3(2.2f, 1.6f, 3.4f), M(new Color(1f, 0.55f, 0.3f)));
+        var neck = Geo.Pivot(body, "Neck", new Vector3(0, 0.8f, 2f));
+        neck.localRotation = Quaternion.Euler(-40, 0, 0);
+        Geo.Cyl(neck, new Vector3(0, 1.2f, 0), new Vector3(1f, 1.4f, 1f), M(skin));
+        var head = Geo.Pivot(neck, "Head", new Vector3(0, 2.7f, 0.3f));
+        head.localRotation = Quaternion.Euler(40, 0, 0);
+        Geo.Ball(head, Vector3.zero, new Vector3(1.6f, 1.3f, 2.4f), M(skin));
+        Eyes(head, new Vector3(0, 0.4f, 0.8f), 0.45f, 0.3f, new Color(1f, 0.9f, 0.2f));
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Geo.ConeObj(head, new Vector3(s * 0.5f, 0.6f, -0.6f), new Vector3(0.35f, 1.4f, 0.35f), M(horn), new Vector3(-60, 0, s * -10));
+            var w = Geo.Pivot(body, "Wing", new Vector3(s * 1.3f, 1f, 0));
+            Geo.Box(w, new Vector3(s * 3f, 0, 0), new Vector3(6f, 0.15f, 3.2f), M(wing), new Vector3(0, 0, 0));
+            Geo.Box(w, new Vector3(s * 3f, 0.1f, 1.2f), new Vector3(6.2f, 0.25f, 0.3f), M(skin * 0.8f));
+            animated.Add(w);
+        }
+        Geo.Ball(body, new Vector3(0, -0.3f, -3.4f), new Vector3(1.2f, 1f, 3f), M(skin));
+        VFX.Glow(head, new Color(1f, 0.4f, 0.1f, 0.5f), 4f, new Vector3(0, -0.3f, 1.2f));
+        Geo.Label(body, "1M req/s", new Vector3(0, 2.6f, 0), 0.12f, new Color(1f, 0.4f, 0.3f)).fontStyle = FontStyle.Bold;
+    }
+
+    void BuildShadow()
+    {
+        Color dark = def.color, glow = new Color(0.75f, 0.35f, 1f);
+        var body = Geo.Pivot(model, "Body", new Vector3(0, 1.8f, 0));
+        Geo.ConeObj(body, new Vector3(0, -1.8f, 0), new Vector3(2.6f, 3.8f, 2.6f), M(dark));
+        Geo.Ball(body, new Vector3(0, 1.4f, 0), new Vector3(1.5f, 1.7f, 1.5f), M(dark * 0.8f));
+        Geo.Ball(body, new Vector3(0, 1.5f, 0.55f), new Vector3(1.1f, 0.6f, 0.5f), M(Color.black, 0f));
+        Eyes(body, new Vector3(0, 1.55f, 0.8f), 0.25f, 0.22f, glow);
+        // Corona de "root"
+        for (int k = 0; k < 5; k++)
+        {
+            float a = k * 72f * Mathf.Deg2Rad;
+            Geo.ConeObj(body, new Vector3(Mathf.Sin(a) * 0.55f, 2.25f, Mathf.Cos(a) * 0.55f), new Vector3(0.25f, 0.7f, 0.25f), M(new Color(1f, 0.85f, 0.2f), 0.01f, new Color(0.6f, 0.4f, 0f)));
+        }
+        for (int s = -1; s <= 1; s += 2)
+        {
+            var arm = Geo.Pivot(body, "Arm", new Vector3(s * 1f, 0.6f, 0));
+            Geo.Caps(arm, new Vector3(s * 0.3f, -0.8f, 0), new Vector3(0.45f, 1f, 0.45f), M(dark));
+            Geo.Ball(arm, new Vector3(s * 0.35f, -1.8f, 0), Vector3.one * 0.6f, M(glow, 0f, glow * 0.7f));
+            animated.Add(arm);
+        }
+        aura = VFX.Glow(body, new Color(0.6f, 0.2f, 0.9f, 0.45f), 7f, new Vector3(0, 0.5f, 0));
+        Geo.Label(body, "root", new Vector3(0, 3.4f, 0), 0.12f, glow).fontStyle = FontStyle.Bold;
+    }
+
+    void BuildLord()
+    {
+        Color armor = new Color(0.2f, 0.18f, 0.26f), trim = new Color(0.75f, 0.12f, 0.18f), gold = new Color(0.95f, 0.75f, 0.25f);
+        transform.localScale = Vector3.one * 1.6f;
+        var body = Geo.Pivot(model, "Body", new Vector3(0, 2.4f, 0));
+        Geo.Box(body, Vector3.zero, new Vector3(2.4f, 2.6f, 1.5f), M(armor));
+        Geo.Box(body, new Vector3(0, 0.3f, 0.78f), new Vector3(1.4f, 1.6f, 0.08f), M(trim, 0.01f, trim * 0.5f));
+        var code = Geo.Label(body, "503", new Vector3(0, 0.3f, 0.85f), 0.08f, Color.white);
+        Destroy(code.GetComponent<Billboard>());
+        code.transform.localRotation = Quaternion.Euler(0, 180, 0);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Geo.Ball(body, new Vector3(s * 1.45f, 1.1f, 0), new Vector3(1.3f, 1f, 1.3f), M(armor * 1.2f));
+            Geo.ConeObj(body, new Vector3(s * 1.5f, 1.5f, 0), new Vector3(0.5f, 1f, 0.5f), M(trim), new Vector3(0, 0, s * -20));
+            var leg = Geo.Pivot(model, "Leg", new Vector3(s * 0.6f, 1.2f, 0));
+            Geo.Box(leg, new Vector3(0, -0.6f, 0), new Vector3(0.8f, 1.4f, 0.9f), M(armor));
+        }
+        var head = Geo.Pivot(body, "Head", new Vector3(0, 1.9f, 0));
+        Geo.Box(head, Vector3.zero, new Vector3(1.2f, 1.3f, 1.2f), M(armor * 1.3f));
+        Geo.Box(head, new Vector3(0, 0.05f, 0.61f), new Vector3(0.9f, 0.18f, 0.05f), M(Color.black, 0f));
+        Eyes(head, new Vector3(0, 0.07f, 0.64f), 0.22f, 0.16f, new Color(1f, 0.1f, 0.1f));
+        for (int s = -1; s <= 1; s += 2)
+            Geo.ConeObj(head, new Vector3(s * 0.6f, 0.5f, 0), new Vector3(0.35f, 1.6f, 0.35f), M(gold), new Vector3(0, 0, s * -35));
+        Geo.Cyl(head, new Vector3(0, 0.7f, 0), new Vector3(1.3f, 0.12f, 1.3f), M(gold));
+        // Espada "Error 503"
+        var arm = Geo.Pivot(body, "SwordArm", new Vector3(1.5f, 0.6f, 0.2f));
+        Geo.Caps(arm, new Vector3(0.2f, -0.5f, 0), new Vector3(0.6f, 0.8f, 0.6f), M(armor));
+        var sword = Geo.Pivot(arm, "Sword", new Vector3(0.3f, -1.2f, 0.4f));
+        Geo.Box(sword, new Vector3(0, 0, 2.2f), new Vector3(0.25f, 0.6f, 4.4f), M(new Color(0.75f, 0.2f, 0.3f), 0.02f, new Color(0.5f, 0.05f, 0.1f)));
+        Geo.Box(sword, new Vector3(0, 0, 0), new Vector3(0.3f, 1.4f, 0.3f), M(gold));
+        animated.Add(arm);
+        // Capa
+        var cape = Geo.Pivot(body, "Cape", new Vector3(0, 1.1f, -0.8f));
+        Geo.Box(cape, new Vector3(0, -1.6f, 0), new Vector3(2.4f, 3.4f, 0.1f), M(new Color(0.45f, 0.05f, 0.1f), 0.02f));
+        animated.Add(cape);
+        aura = VFX.Glow(body, new Color(1f, 0.1f, 0.2f, 0.3f), 9f);
+    }
+
+    // ------------------------------------------------------------------ Comportamiento
+
+    void Update()
+    {
+        UpdateFlash();
+        if (!Alive) return;
+        var player = Player.I;
+        if (player == null) return;
+        float dt = Time.deltaTime;
+        AnimateIdle();
+
+        Vector3 pp = player.transform.position;
+        float playerFromArena = Vector3.Distance(new Vector3(pp.x, 0, pp.z), new Vector3(arenaCenter.x, 0, arenaCenter.z));
+        if (!engaged)
+        {
+            if (player.Alive && playerFromArena < def.arenaRadius + 2f)
+            {
+                engaged = true;
+                Game.I.OnBossEngaged(this);
+            }
+            return;
+        }
+        if (!player.Alive || playerFromArena > def.arenaRadius + 18f)
+        {
+            engaged = false;
+            hp = maxHp;
+            phase = 1;
+            transform.position = arenaCenter;
+            Game.I.OnBossReset(this);
+            return;
+        }
+        if (Game.I.Paused) return;
+
+        Vector3 to = pp - transform.position;
+        to.y = 0;
+        float dist = to.magnitude;
+
+        if (charging)
+        {
+            chargeTime -= dt;
+            Vector3 np = transform.position + chargeDir * 22f * dt;
+            if (Vector3.Distance(new Vector3(np.x, 0, np.z), new Vector3(arenaCenter.x, 0, arenaCenter.z)) < def.arenaRadius + 4f) SetPos(np);
+            if (Vector3.Distance(transform.position, pp) < radius + 1.2f) player.Hurt(damage * 1.2f, transform.position);
+            if (chargeTime <= 0f) charging = false;
+            if (Random.value < 0.5f) VFX.Dust(transform.position, 3);
+            return;
+        }
+
+        if (busy > 0f) { busy -= dt; return; }
+
+        if (dist > 0.1f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(to), dt * 4f);
+        if (dist > radius + 3f && def.id != "dragon") Walk(to.normalized * speed * (phase == 3 ? 1.4f : 1f) * dt);
+
+        attackTimer -= dt;
+        if (attackTimer <= 0f)
+        {
+            DoAttack(PickPattern(), pp);
+            float pace = phase == 3 ? 0.55f : phase == 2 ? 0.75f : 1f;
+            attackTimer = (2.2f + Random.value * 1.2f) * pace;
+        }
+    }
+
+    void Walk(Vector3 delta)
+    {
+        Vector3 np = transform.position + delta;
+        if (Vector3.Distance(new Vector3(np.x, 0, np.z), new Vector3(arenaCenter.x, 0, arenaCenter.z)) > def.arenaRadius) return;
+        SetPos(np);
+    }
+
+    void SetPos(Vector3 p)
+    {
+        p.y = World.Height(p.x, p.z) + hoverBase;
+        transform.position = p;
+    }
+
+    Pattern PickPattern()
+    {
+        var options = new List<Pattern>();
+        switch (def.id)
+        {
+            case "golem": options.AddRange(new[] { Pattern.Slam, Pattern.Barrage, Pattern.Shockwave }); break;
+            case "hidra":
+                options.AddRange(new[] { Pattern.Barrage, Pattern.Charge, Pattern.Slam });
+                if (hp < maxHp * 0.5f) options.Add(Pattern.Summon);
+                break;
+            case "leviatan": options.AddRange(new[] { Pattern.Shockwave, Pattern.Rain, Pattern.Charge }); break;
+            case "dragon": options.AddRange(new[] { Pattern.Barrage, Pattern.Rain, Pattern.Barrage, Pattern.Charge }); break;
+            case "sombra": options.AddRange(new[] { Pattern.Teleport, Pattern.Barrage, Pattern.Slam, Pattern.Summon }); break;
+            default:
+                options.AddRange(new[] { Pattern.Slam, Pattern.Charge, Pattern.Shockwave });
+                if (phase >= 2) options.AddRange(new[] { Pattern.Summon, Pattern.Rain });
+                if (phase >= 3) options.AddRange(new[] { Pattern.Barrage, Pattern.Rain, Pattern.Teleport });
+                break;
+        }
+        return options[Random.Range(0, options.Count)];
+    }
+
+    void DoAttack(Pattern p, Vector3 target)
+    {
+        Color danger = new Color(1f, 0.2f, 0.15f);
+        switch (p)
+        {
+            case Pattern.Slam:
+            {
+                float r = def.id == "lord" ? 7f : 5.5f;
+                float delay = phase == 3 ? 0.75f : 1.05f;
+                VFX.Telegraph(target, r, delay, danger);
+                busy = delay + 0.3f;
+                StartCoroutine(Delayed(delay, () => Explode(target, r, damage * 1.3f, def.color + new Color(0.4f, 0.3f, 0.2f))));
+                if (phase == 3)
+                    StartCoroutine(Delayed(0.5f, () =>
+                    {
+                        Vector3 t2 = Player.I.transform.position;
+                        VFX.Telegraph(t2, r, delay, danger);
+                        StartCoroutine(Delayed(delay, () => Explode(t2, r, damage * 1.3f, danger)));
+                    }));
+                break;
+            }
+            case Pattern.Shockwave:
+            {
+                VFX.Telegraph(transform.position, 4f, 0.7f, danger);
+                busy = 1.6f;
+                StartCoroutine(Delayed(0.7f, () => StartCoroutine(Wave(transform.position, def.arenaRadius + 4f, 1.4f))));
+                break;
+            }
+            case Pattern.Barrage:
+            {
+                int count = def.id == "dragon" ? 16 : def.id == "hidra" ? 9 : phase == 3 ? 14 : 6;
+                float spread = def.id == "dragon" ? 80f : 50f;
+                busy = 0.9f;
+                StartCoroutine(Barrage(count, spread));
+                break;
+            }
+            case Pattern.Charge:
+            {
+                Vector3 dir = target - transform.position;
+                dir.y = 0;
+                chargeDir = dir.normalized;
+                VFX.Telegraph(transform.position + chargeDir * 6f, 3f, 0.6f, danger);
+                busy = 0.6f;
+                StartCoroutine(Delayed(0.6f, () => { charging = true; chargeTime = Mathf.Min(1.2f, dir.magnitude / 22f + 0.3f); }));
+                AudioFx.Play("roar", 0.7f);
+                break;
+            }
+            case Pattern.Summon:
+            {
+                if (summonCount > 10) { DoAttack(Pattern.Slam, target); return; }
+                busy = 1f;
+                var minion = new SpawnDef(def.id == "lord" ? "Error 503" : def.id == "sombra" ? "Credencial Filtrada" : "Proceso Zombi",
+                                          def.id == "lord" || def.id == "sombra" ? EnemyKind.Wraith : EnemyKind.Bug,
+                                          def.color * 1.3f, Vector2.zero, 0, 0, Mathf.Max(1, Player.I.Level - 1));
+                for (int i = 0; i < 3; i++)
+                {
+                    var off = Random.insideUnitCircle.normalized * 6f;
+                    var pos = World.Ground(transform.position.x + off.x, transform.position.z + off.y);
+                    VFX.Pillar(pos, def.color + new Color(0.3f, 0.3f, 0.3f), 5f);
+                    var e = Enemy.Create(minion, pos);
+                    e.home = arenaCenter;
+                    e.leash = def.arenaRadius + 10f;
+                    summonCount++;
+                }
+                AudioFx.Play("summon", 0.7f);
+                break;
+            }
+            case Pattern.Rain:
+            {
+                busy = 0.8f;
+                int n = phase == 3 ? 9 : 6;
+                for (int i = 0; i < n; i++)
+                {
+                    var off = Random.insideUnitCircle * 7f;
+                    Vector3 t = target + new Vector3(off.x, 0, off.y);
+                    float delay = 0.9f + i * 0.12f;
+                    VFX.Telegraph(t, 2.6f, delay, danger);
+                    StartCoroutine(Delayed(delay, () => Explode(t, 2.6f, damage * 0.8f, def.color + new Color(0.5f, 0.3f, 0.2f))));
+                }
+                break;
+            }
+            case Pattern.Teleport:
+            {
+                VFX.Burst(Center, new Color(0.6f, 0.2f, 0.9f), 30, 8f, 0.6f, 0.6f);
+                var off = Random.insideUnitCircle.normalized * 7f;
+                Vector3 np = target + new Vector3(off.x, 0, off.y);
+                if (Vector3.Distance(new Vector3(np.x, 0, np.z), new Vector3(arenaCenter.x, 0, arenaCenter.z)) > def.arenaRadius) np = arenaCenter;
+                SetPos(np);
+                VFX.Burst(Center, new Color(0.6f, 0.2f, 0.9f), 30, 8f, 0.6f, 0.6f);
+                AudioFx.Play("blink", 0.6f);
+                busy = 0.4f;
+                attackTimer = 0.5f;
+                break;
+            }
+        }
+    }
+
+    System.Collections.IEnumerator Delayed(float t, System.Action a)
+    {
+        yield return new WaitForSeconds(t);
+        if (Alive && engaged) a();
+    }
+
+    System.Collections.IEnumerator Barrage(int count, float spread)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (!Alive || Player.I == null) yield break;
+            Vector3 origin = Center + transform.forward * radius + Vector3.up * (def.id == "dragon" ? 1f : 0.5f);
+            Vector3 aim = (Player.I.transform.position + Vector3.up - origin).normalized;
+            float angle = count > 1 ? Mathf.Lerp(-spread / 2f, spread / 2f, (float)i / (count - 1)) : 0f;
+            aim = Quaternion.Euler(0, angle * (i % 2 == 0 ? 1 : -1) * 0.5f + Random.Range(-6f, 6f), 0) * aim;
+            Color c = def.id == "dragon" ? new Color(1f, 0.35f, 0.2f) : def.id == "sombra" ? new Color(0.7f, 0.3f, 1f) : def.color + new Color(0.3f, 0.3f, 0.2f);
+            string shape = def.id == "golem" ? "rock" : def.id == "dragon" ? "cube" : "orb";
+            Projectile.Spawn(origin, aim, def.id == "dragon" ? 20f : 15f, damage * 0.6f, false, c, def.id == "golem" ? 1f : 0.55f, shape);
+            AudioFx.Play("shoot_enemy", 0.35f);
+            yield return new WaitForSeconds(def.id == "dragon" ? 0.06f : 0.12f);
+        }
+    }
+
+    System.Collections.IEnumerator Wave(Vector3 origin, float maxR, float duration)
+    {
+        VFX.Ring(origin, new Color(1f, 0.5f, 0.3f, 0.9f), maxR, duration);
+        AudioFx.Play("slam", 0.8f);
+        CameraRig.Shake(0.4f);
+        float t = 0f;
+        bool hit = false;
+        while (t < duration)
+        {
+            t += Time.deltaTime;
+            float r = maxR * (1f - Mathf.Pow(1f - t / duration, 2f));
+            var pl = Player.I;
+            if (!hit && pl != null)
+            {
+                float d = Vector3.Distance(new Vector3(pl.transform.position.x, 0, pl.transform.position.z), new Vector3(origin.x, 0, origin.z));
+                if (Mathf.Abs(d - r) < 1.2f && pl.transform.position.y < World.Height(pl.transform.position.x, pl.transform.position.z) + 1.5f)
+                {
+                    pl.Hurt(damage, origin);
+                    hit = true;
+                }
+            }
+            yield return null;
+        }
+    }
+
+    void Explode(Vector3 p, float r, float dmg, Color c)
+    {
+        VFX.Burst(p + Vector3.up, c, 26, 9f, 0.8f, 0.6f, 0.6f);
+        VFX.Ring(p, new Color(c.r, c.g, c.b, 0.9f), r);
+        AudioFx.Play("slam", 0.7f);
+        CameraRig.Shake(0.3f);
+        var pl = Player.I;
+        if (pl != null && Vector3.Distance(new Vector3(pl.transform.position.x, 0, pl.transform.position.z), new Vector3(p.x, 0, p.z)) < r)
+            pl.Hurt(dmg, p);
+    }
+
+    void AnimateIdle()
+    {
+        float t = Time.time;
+        switch (def.id)
+        {
+            case "golem":
+            case "sombra":
+                for (int i = 0; i < animated.Count; i++)
+                    animated[i].localRotation = Quaternion.Euler(Mathf.Sin(t * 2f + i * Mathf.PI) * 15f, 0, 0);
+                model.localPosition = new Vector3(0, def.id == "sombra" ? 0.6f + Mathf.Sin(t * 2f) * 0.3f : 0f, 0);
+                break;
+            case "hidra":
+                for (int i = 0; i < animated.Count; i++)
+                    animated[i].localRotation = Quaternion.Euler(-30f + Mathf.Sin(t * 2.4f + i * 1.3f) * 12f, (i - 1) * 25f + Mathf.Sin(t * 1.7f + i) * 10f, 0);
+                break;
+            case "leviatan":
+                for (int i = 0; i < animated.Count; i++)
+                    animated[i].localRotation = Quaternion.Euler(Mathf.Sin(t * 1.5f - i * 0.6f) * 10f - 8f, Mathf.Sin(t - i * 0.5f) * 8f, 0);
+                break;
+            case "dragon":
+                for (int i = 0; i < animated.Count; i++)
+                    animated[i].localRotation = Quaternion.Euler(0, 0, Mathf.Sin(t * 6f) * 30f * (i == 0 ? 1 : -1));
+                model.localPosition = new Vector3(0, Mathf.Sin(t * 3f) * 0.5f, 0);
+                break;
+            default:
+                if (animated.Count > 0) animated[0].localRotation = Quaternion.Euler(Mathf.Sin(t * 1.5f) * 20f - 20f, 0, 0);
+                if (animated.Count > 1) animated[1].localRotation = Quaternion.Euler(Mathf.Sin(t * 2f) * 8f + 8f, 0, 0);
+                if (aura != null) aura.transform.localScale = Vector3.one * (9f + Mathf.Sin(t * 4f) * 1.2f) * (phase == 3 ? 1.4f : 1f);
+                break;
+        }
+    }
+
+    protected override void OnHit(float amount)
+    {
+        AudioFx.Play("hit", 0.7f);
+        if (def.id != "lord") return;
+        if (phase == 1 && hp < maxHp * 0.66f) ChangePhase(2, Story.LordPhase2, new Color(0.6f, 0.1f, 0.6f));
+        else if (phase == 2 && hp < maxHp * 0.33f) ChangePhase(3, Story.LordPhase3, new Color(1f, 0.15f, 0.1f));
+    }
+
+    void ChangePhase(int p, string[] lines, Color c)
+    {
+        phase = p;
+        busy = 1.5f;
+        attackTimer = 2f;
+        VFX.Pillar(transform.position, c, 20f);
+        VFX.Ring(transform.position, c, 25f, 1f);
+        CameraRig.Shake(0.8f);
+        if (aura != null) aura.GetComponent<Renderer>().sharedMaterial = Mat.FX(new Color(c.r, c.g, c.b, 0.45f));
+        Game.I.OnBossPhase(this, lines);
+    }
+
+    protected override void Die()
+    {
+        engaged = false;
+        StopAllCoroutines();
+        VFX.Burst(Center, def.color + new Color(0.4f, 0.4f, 0.4f), 80, 14f, 1f, 1.4f, 0.4f);
+        VFX.Pillar(transform.position, new Color(1f, 0.85f, 0.4f), 25f);
+        VFX.Ring(transform.position, new Color(1f, 0.9f, 0.5f), 30f, 1.2f);
+        CameraRig.Shake(1f);
+        AudioFx.Play("boss_down", 1f);
+        Game.I.OnBossDefeated(this);
+        Destroy(gameObject);
+    }
+}

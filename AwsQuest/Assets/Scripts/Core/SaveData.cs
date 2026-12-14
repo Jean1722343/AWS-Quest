@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>Partida guardada (JSON en PlayerPrefs).</summary>
+[Serializable]
+public class SaveData
+{
+    public int version = 2;
+    public int level = 1, xp, credits = 30, ammo = 25, potions = 2;
+    public int mainStage;
+    public int spells;            // máscara de hechizos aprendidos
+    public float capacityBonus;
+    public List<string> armors = new List<string>();
+    public bool multiAzCharged;
+    public List<int> chests = new List<int>();
+    public List<string> collected = new List<string>();
+    public int[] sideState = new int[6];    // 0 sin aceptar, 1 activa, 2 completada
+    public int[] sideProgress = new int[6];
+    public int towers;
+    public int bosses;
+    public int combos;
+    public int kills;
+    public int stageKills;
+    public string guild = "";
+    public int guildXp;
+    public int contractKind = -1, contractGoal, contractProgress;
+    public int dungeons;          // máscara de mazmorras completadas al menos una vez
+    public int dungeonRuns;
+    public int quizzesPassed;
+    public float playTime;
+    public float px, pz;
+    public bool hasPos;
+    public bool prologueSeen;
+    public bool epilogueSeen;
+
+    const string Key = "awsquest_save_v2";
+
+    public static SaveData Load()
+    {
+        var json = PlayerPrefs.GetString(Key, "");
+        if (string.IsNullOrEmpty(json)) return new SaveData();
+        try
+        {
+            var s = JsonUtility.FromJson<SaveData>(json);
+            if (s.sideState == null || s.sideState.Length < 6) s.sideState = new int[6];
+            if (s.sideProgress == null || s.sideProgress.Length < 6) s.sideProgress = new int[6];
+            return s;
+        }
+        catch (ArgumentException)
+        {
+            return new SaveData();
+        }
+    }
+
+    public void Save()
+    {
+        PlayerPrefs.SetString(Key, JsonUtility.ToJson(this));
+        PlayerPrefs.Save();
+    }
+
+    public static bool Exists() { return PlayerPrefs.HasKey(Key); }
+
+    public static void Delete()
+    {
+        PlayerPrefs.DeleteKey(Key);
+        PlayerPrefs.Save();
+    }
+
+    public static int XpToNext(int level) { return 80 + level * level * 25; }
+
+    public int GuildRank
+    {
+        get
+        {
+            int[] steps = { 0, 150, 450, 1000, 2000 };
+            int r = 0;
+            for (int i = 0; i < steps.Length; i++) if (guildXp >= steps[i]) r = i;
+            return r;
+        }
+    }
+
+    public int Count(int mask)
+    {
+        int n = 0;
+        for (int i = 0; i < 32; i++) if ((mask & (1 << i)) != 0) n++;
+        return n;
+    }
+
+    /// <summary>Puntuación para el ranking mundial.</summary>
+    public int Score
+    {
+        get
+        {
+            return mainStage * 120 + level * 60 + chests.Count * 25 + Count(combos) * 80 + Count(bosses) * 300
+                   + dungeonRuns * 90 + quizzesPassed * 40 + GuildRank * 150;
+        }
+    }
+}

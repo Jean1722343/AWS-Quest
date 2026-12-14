@@ -1,0 +1,1019 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// AWS Quest: Las Crónicas de Cody. Punto de entrada: crea el mundo, a Cody, la interfaz y
+/// coordina historia, misiones, cofres, jefes, mazmorras, gremios, recompensas y guardado.
+/// </summary>
+public class Game : MonoBehaviour
+{
+    public static Game I { get; private set; }
+    public static bool SkipTitle;
+
+    public SaveData save;
+    public Player player;
+    public CameraRig cam;
+    public GameUI ui;
+    public Boss boss;
+
+    readonly Dictionary<string, Npc> npcs = new Dictionary<string, Npc>();
+    readonly List<Chest> chests = new List<Chest>();
+    readonly List<Collectible> collectibles = new List<Collectible>();
+
+    class Slot { public SpawnDef def; public Vector3 pos; public Enemy enemy; public float timer; }
+    readonly List<Slot> slots = new List<Slot>();
+
+    float hitStop, tick, saveTimer, downTimer = -1f;
+    int lastRegion = -2;
+    bool titleOpen;
+    string lastTip = "";
+
+    // Mazmorra en curso
+    public bool DungeonActive { get; private set; }
+    int dungeonIndex, dungeonWave;
+    readonly List<Enemy> dungeonEnemies = new List<Enemy>();
+    Enemy dungeonElite;
+
+    public bool InDialogue { get { return ui != null && ui.DialogueActive; } }
+    public bool Paused { get { return titleOpen || (ui != null && (ui.ModalOpen || ui.DialogueActive)); } }
+    public QuestDef Quest { get { return Story.Main[Mathf.Clamp(save.mainStage, 0, Story.Main.Length - 1)]; } }
+
+    static readonly string[] ServiceSpell = { "s3", "ec2", "lambda", "dynamo", "cloudfront", "iam" };
+
+    // ------------------------------------------------------------------ Arranque
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Register()
+    {
+        SceneManager.sceneLoaded += (s, m) => { if (I == null) new GameObject("Game").AddComponent<Game>(); };
+    }
+
+    void Awake()
+    {
+        I = this;
+        Application.targetFrameRate = 60;
+        Screen.sleepTimeout = SleepTimeout.NeverSleep;
+        Screen.orientation = ScreenOrientation.LandscapeLeft;
+        QualitySettings.shadowDistance = 55f;
+        QualitySettings.shadows = PlayerPrefs.GetInt("shadows", 1) == 1 ? ShadowQuality.HardOnly : ShadowQuality.Disable;
+        Unit.All.Clear();
+        Interactable.All.Clear();
+
+        save = SaveData.Load();
+        gameObject.AddComponent<AudioFx>();
+        SetupAtmosphere();
+        World.Build();
+
+        Vector3 start = save.hasPos ? World.Ground(save.px, save.pz) : World.Ground(Story.StartPos);
+        player = Player.Create(start);
+        player.transform.rotation = Quaternion.Euler(0, 180f, 0);
+        player.ResetStats();
+        cam = CameraRig.Create();
+        cam.target = player.transform;
+        cam.SnapBehind();
+
+        PopulateWorld();
+        ui = gameObject.AddComponent<GameUI>();
+        ui.Build(this);
+        gameObject.AddComponent<Net>();
+
+        if (save.mainStage >= Story.Main.Length - 2 && World.GateBarrier != null) Destroy(World.GateBarrier);
+        RefreshMarkers();
+        AudioFx.Music("village");
+
+        if (SkipTitle)
+        {
+            SkipTitle = false;
+            BeginPlay();
+        }
+        else
+        {
+            titleOpen = true;
+            ui.ShowTitle(SaveData.Exists(), () => { titleOpen = false; BeginPlay(); }, NewGame);
+        }
+    }
+
+    void SetupAtmosphere()
+    {
+        var sunGo = new GameObject("Sol");
+        var sun = sunGo.AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.color = new Color(1f, 0.95f, 0.86f);
+        sun.intensity = 1.05f;
+        sun.shadows = LightShadows.Hard;
+        sun.shadowStrength = 0.6f;
+        sunGo.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
+        RenderSettings.sun = sun;
+        RenderSettings.skybox = Mat.Sky();
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.62f, 0.72f, 0.92f);
+        RenderSettings.ambientEquatorColor = new Color(0.58f, 0.62f, 0.66f);
+        RenderSettings.ambientGroundColor = new Color(0.38f, 0.4f, 0.36f);
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogColor = new Color(0.76f, 0.87f, 0.98f);
+        RenderSettings.fogStartDistance = 70f;
+        RenderSettings.fogEndDistance = 260f;
+    }
+
+    void PopulateWorld()
+    {
+        foreach (var def in Story.Npcs)
+        {
+            var n = Npc.Create(def);
+            npcs[def.id] = n;
+        }
+        for (int i = 0; i < World.ChestSpots.Count; i++)
+            chests.Add(Chest.Create(i, World.ChestSpots[i], save.chests.Contains(i)));
+        for (int i = 0; i < World.Towers.Length; i++)
+        {
+            var tp = new GameObject("Route53 " + i).AddComponent<TowerPoint>();
+            tp.transform.position = World.Ground(Story.Towers[i]);
+            tp.index = i;
+            tp.range = 5f;
+            if ((save.towers & (1 << i)) != 0) World.ActivateTower(i);
+        }
+        for (int i = 0; i < Story.Dungeons.Length; i++)
+        {
+            var p = new GameObject("Portal " + i).AddComponent<Portal>();
+            p.transform.position = World.Ground(Story.Dungeons[i].pos);
+            p.index = i;
+            p.range = 5f;
+        }
+        foreach (var def in Story.Spawns)
+        {
+            var rng = new System.Random(def.name.GetHashCode() ^ (int)def.center.x);
+            for (int k = 0; k < def.count; k++)
+            {
+                Vector2 off = new Vector2((float)rng.NextDouble() * 2f - 1f, (float)rng.NextDouble() * 2f - 1f) * def.radius;
+                slots.Add(new Slot { def = def, pos = World.Ground(def.center + off) });
+            }
+        }
+        for (int s = 0; s < Story.Sides.Length; s++) if (save.sideState[s] == 1) SpawnCollectibles(s);
+        if (Story.Main[save.mainStage].kind == QuestKind.Boss) SpawnBossFor(Story.Main[save.mainStage].arg);
+    }
+
+    void BeginPlay()
+    {
+        ui.ShowHud(true);
+        if (!save.prologueSeen)
+        {
+            save.prologueSeen = true;
+            AudioFx.Music("explore");
+            ui.Dialogue("Nubaria", new Color(0.4f, 0.5f, 0.85f), Story.Prologue, () =>
+            {
+                StartStage();
+                Toast("Usa el joystick para moverte. Arrastra a la derecha para girar la cámara.");
+            }, "prologo");
+        }
+        else if (save.mainStage == 0) StartStage();
+        lastRegion = -2;
+    }
+
+    void NewGame()
+    {
+        SaveData.Delete();
+        SkipTitle = true;
+        I = null;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    public void QuitToTitle()
+    {
+        SaveNow();
+        I = null;
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    // ------------------------------------------------------------------ Bucle principal
+
+    void Update()
+    {
+        float udt = Time.unscaledDeltaTime;
+        if (Paused) Time.timeScale = 0f;
+        else if (hitStop > 0f) { hitStop -= udt; Time.timeScale = 0.08f; }
+        else Time.timeScale = 1f;
+
+        if (titleOpen) return;
+        save.playTime += Time.deltaTime;
+        ReadKeyboard();
+
+        if (downTimer >= 0f)
+        {
+            downTimer += udt;
+            if (downTimer > 1.8f && !ui.ModalOpen)
+            {
+                downTimer = -1f;
+                ui.ShowDeath(Respawn);
+            }
+        }
+
+        // Interacción contextual
+        Interactable best = null;
+        float bestD = float.MaxValue;
+        Vector3 pp = player.transform.position;
+        foreach (var it in Interactable.All)
+        {
+            if (it == null || !it.Available) continue;
+            float d = Vector3.Distance(new Vector3(pp.x, 0, pp.z), new Vector3(it.transform.position.x, 0, it.transform.position.z));
+            if (d < it.range && d < bestD) { bestD = d; best = it; }
+        }
+        ui.SetInteract(Paused || !player.Alive ? null : best);
+
+        tick -= Time.unscaledDeltaTime;
+        if (tick <= 0f && !Paused)
+        {
+            tick = 0.4f;
+            SlowUpdate();
+        }
+        saveTimer += udt;
+        if (saveTimer > 12f) { saveTimer = 0f; SaveNow(); }
+    }
+
+    void ReadKeyboard()
+    {
+        Vector2 move = ui.JoystickValue;
+#if ENABLE_LEGACY_INPUT_MANAGER
+        move += new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+#endif
+        player.moveInput = Paused ? Vector2.zero : Vector2.ClampMagnitude(move, 1f);
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (Paused) return;
+        if (Input.GetKeyDown(KeyCode.J) || Input.GetMouseButtonDown(0) && !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()) player.Attack();
+        if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.K)) player.Dodge();
+        if (Input.GetKeyDown(KeyCode.L)) player.Cast(0);
+        for (int i = 1; i <= 5; i++) if (Input.GetKeyDown(KeyCode.Alpha0 + i)) player.Cast(i);
+        if (Input.GetKeyDown(KeyCode.Q)) player.UsePotion();
+        if (Input.GetKeyDown(KeyCode.E) && ui.CurrentInteract != null) ui.CurrentInteract.Use();
+        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Tab)) ui.OpenMenu(0);
+#endif
+    }
+
+    void SlowUpdate()
+    {
+        Vector3 pp = player.transform.position;
+
+        // Regiones: cartel de nombre y música
+        int region = World.RegionAt(pp);
+        if (region != lastRegion)
+        {
+            if (region >= 0 && lastRegion != -2) ui.RegionBanner(Story.Regions[region].name, Story.Regions[region].subtitle);
+            lastRegion = region;
+        }
+        if (boss == null || !boss.engaged)
+        {
+            bool inVillage = Vector2.Distance(new Vector2(pp.x, pp.z), new Vector2(0, -100)) < 35f
+                             || Vector2.Distance(new Vector2(pp.x, pp.z), new Vector2(-102, -42)) < 25f
+                             || Vector2.Distance(new Vector2(pp.x, pp.z), new Vector2(54, -20)) < 22f;
+            AudioFx.Music(DungeonActive ? "boss" : inVillage ? "village" : "explore");
+        }
+
+        // Torres Route 53
+        for (int i = 0; i < World.Towers.Length; i++)
+        {
+            if ((save.towers & (1 << i)) != 0) continue;
+            if (Vector3.Distance(pp, World.Ground(Story.Towers[i])) < 10f)
+            {
+                save.towers |= 1 << i;
+                World.ActivateTower(i);
+                VFX.Pillar(World.Ground(Story.Towers[i]), new Color(0.7f, 0.45f, 1f), 14f);
+                AudioFx.Play("magic");
+                Toast("Torre Route 53 activada: ya puedes viajar aquí.");
+                GiveXp(25);
+            }
+        }
+
+        // Misión de visita y puerta de la fortaleza
+        var q = Quest;
+        if (q.kind == QuestKind.Visit && Vector2.Distance(new Vector2(pp.x, pp.z), q.target) < q.amount) CompleteStage();
+        if (q.kind == QuestKind.Gate && Vector2.Distance(new Vector2(pp.x, pp.z), Story.GatePos) < 12f) OpenGate();
+
+        // Misión secundaria de cofres
+        CheckChestSide();
+
+        // Enemigos del mundo (aparecen cerca del jugador y desaparecen lejos)
+        foreach (var s in slots)
+        {
+            float d = Vector3.Distance(pp, s.pos);
+            if (s.enemy == null)
+            {
+                s.timer -= 0.4f;
+                if (s.timer <= 0f && d < 95f && d > 22f && !DungeonActive)
+                {
+                    s.enemy = Enemy.Create(s.def, s.pos);
+                    s.timer = 40f;
+                }
+            }
+            else if (d > 135f && !s.enemy.isBoss)
+            {
+                Destroy(s.enemy.gameObject);
+                s.enemy = null;
+                s.timer = 0f;
+            }
+        }
+
+        UpdateDungeon();
+        if (Net.I != null) Net.I.SendState();
+    }
+
+    public void HitStop(float t) { hitStop = Mathf.Max(hitStop, t); }
+
+    public void Toast(string msg) { if (ui != null) ui.Toast(msg); }
+
+    public void SaveNow()
+    {
+        save.px = player.transform.position.x;
+        save.pz = player.transform.position.z;
+        save.hasPos = true;
+        save.Save();
+    }
+
+    // ------------------------------------------------------------------ Recompensas
+
+    public void GiveXp(int amount)
+    {
+        save.xp += amount;
+        bool leveled = false;
+        while (save.xp >= SaveData.XpToNext(save.level))
+        {
+            save.xp -= SaveData.XpToNext(save.level);
+            save.level++;
+            leveled = true;
+        }
+        if (leveled)
+        {
+            player.ResetStats();
+            VFX.Pillar(player.transform.position, new Color(1f, 0.85f, 0.3f), 12f);
+            VFX.Ring(player.transform.position, new Color(1f, 0.85f, 0.3f), 8f, 0.8f);
+            AudioFx.LevelUp();
+            ui.BigText("¡NIVEL " + save.level + "!", "Vida, capacidad y poder aumentados");
+            if (Net.I != null) Net.I.SendEvent("¡" + LeaderboardUI.PlayerName + " ha subido al nivel " + save.level + "!");
+        }
+    }
+
+    public void GiveCredits(int amount)
+    {
+        if (amount <= 0) return;
+        save.credits += amount;
+        AudioFx.Play("coin", 0.5f);
+    }
+
+    void Reward(int credits, int xp, string extra = null)
+    {
+        GiveCredits(credits);
+        GiveXp(xp);
+        var parts = new List<string>();
+        if (credits > 0) parts.Add("+" + credits + " créditos AWS");
+        if (xp > 0) parts.Add("+" + xp + " XP");
+        if (!string.IsNullOrEmpty(extra)) parts.Add(extra);
+        if (parts.Count > 0) Toast(string.Join("   ·   ", parts.ToArray()));
+    }
+
+    // ------------------------------------------------------------------ Historia principal
+
+    void StartStage()
+    {
+        var q = Quest;
+        RefreshMarkers();
+        save.stageKills = 0;
+        if (q.kind == QuestKind.Boss) SpawnBossFor(q.arg);
+        if (q.kind == QuestKind.Done && !save.epilogueSeen)
+        {
+            save.epilogueSeen = true;
+            ui.Dialogue("Nubaria", new Color(0.4f, 0.5f, 0.85f), Story.Epilogue, () =>
+                ui.Notice("¡Has terminado la historia!", "Gracias por jugar AWS Quest: Las Crónicas de Cody.\n\nSigue explorando: misiones secundarias, mazmorras, contratos de gremio y combinaciones por descubrir.", null), "epilogo");
+            return;
+        }
+        if (q.start != null && q.start.Length > 0) ui.Dialogue("Cody", Cody.Skin, q.start, null);
+        ui.QuestUpdated(q.title);
+        SaveNow();
+    }
+
+    void CompleteStage()
+    {
+        var q = Quest;
+        if (q.kind == QuestKind.Done) return;
+        save.mainStage++;
+        AudioFx.Play("quest", 0.9f);
+        Reward(q.credits, q.xp);
+        string speaker = (q.kind == QuestKind.Talk || q.kind == QuestKind.Learn) && Story.Npc(q.arg) != null ? Story.Npc(q.arg).name : "Cody";
+        Color color = Story.Npc(q.arg) != null ? Story.Npc(q.arg).color : Cody.Skin;
+        if (q.finish != null && q.finish.Length > 0)
+            ui.Dialogue(speaker, color, q.finish, StartStage, "mision" + (save.mainStage - 1));
+        else StartStage();
+        SaveNow();
+        LeaderboardUI.SyncNow();
+    }
+
+    void RefreshMarkers()
+    {
+        foreach (var kv in npcs)
+        {
+            string m = "";
+            Color c = new Color(1f, 0.8f, 0.1f);
+            var q = Quest;
+            if ((q.kind == QuestKind.Talk || q.kind == QuestKind.Learn) && q.arg == kv.Key) m = "!";
+            for (int s = 0; s < Story.Sides.Length; s++)
+            {
+                if (Story.Sides[s].giver != kv.Key) continue;
+                if (save.sideState[s] == 0 && m == "") { m = "?"; c = new Color(0.5f, 0.85f, 1f); }
+                if (save.sideState[s] == 2) { m = "!"; c = new Color(0.5f, 1f, 0.5f); }
+            }
+            if (kv.Key == "gremio" && save.contractKind >= 0 && save.contractProgress >= save.contractGoal) { m = "!"; c = new Color(0.5f, 1f, 0.5f); }
+            kv.Value.SetMarker(m, c);
+        }
+    }
+
+    public void TalkTo(Npc npc)
+    {
+        var def = npc.def;
+        var q = Quest;
+        AudioFx.Play("open", 0.5f);
+
+        if (def.id == "billing") { ui.Dialogue(def.name, def.color, new[] { "¡Bienvenido, bienvenida! Aquí solo pagas por lo que compras. ¿Qué te llevas?" }, OpenShop); return; }
+        if (def.id == "gremio") { ui.OpenGuild(); return; }
+
+        if (q.kind == QuestKind.Talk && q.arg == def.id)
+        {
+            CompleteStage();
+            if (q.arg == "ada")
+            {
+                save.spells |= 1 << 0;
+                save.ammo += 30;
+            }
+            return;
+        }
+        if (q.kind == QuestKind.Learn && q.arg == def.id)
+        {
+            Lesson(def, q.amount);
+            return;
+        }
+        for (int s = 0; s < Story.Sides.Length; s++)
+        {
+            var side = Story.Sides[s];
+            if (side.giver != def.id) continue;
+            if (save.sideState[s] == 0) { OfferSide(s, def); return; }
+            if (save.sideState[s] == 2) { ClaimSide(s, def); return; }
+            if (save.sideState[s] == 1)
+            {
+                ui.Dialogue(def.name, def.color, new[] { side.description + "  (" + SideProgressText(s) + ")" }, null);
+                return;
+            }
+        }
+        var lines = new List<string>(def.chatter);
+        lines.Add(Story.Tips[UnityEngine.Random.Range(0, Story.Tips.Length)]);
+        ui.Dialogue(def.name, def.color, new[] { lines[UnityEngine.Random.Range(0, lines.Count)] }, null);
+    }
+
+    /// <summary>Lección de un servicio: explicación, diagrama y Prueba de Certificación (3 preguntas, 2 aciertos).</summary>
+    void Lesson(NpcDef def, int service)
+    {
+        var info = GameData.Services[service];
+        var lines = new List<string>(info.teach);
+        lines.Add("Mira este diagrama: así se conecta " + info.serviceName + " con otros servicios.");
+        ui.Dialogue(def.name, def.color, lines.ToArray(), () =>
+            ui.ShowDiagram(Story.ServiceDiagrams[service], () =>
+                ui.Dialogue(def.name, def.color, new[] { "Ahora, la Prueba de Certificación: responde bien 2 de 3 preguntas." }, () =>
+                    ui.Quiz("Prueba de Certificación: " + info.serviceName, PickQuestions(service, 3), 2, (passed, score) =>
+                    {
+                        if (!passed)
+                        {
+                            ui.Dialogue(def.name, def.color, new[] { "Casi. Repasa lo que te conté y vuelve a hablar conmigo. ¡Tú puedes!" }, null);
+                            return;
+                        }
+                        save.quizzesPassed++;
+                        int spell = Story.SpellIndex(ServiceSpell[service]);
+                        bool isNew = (save.spells & (1 << spell)) == 0;
+                        save.spells |= 1 << spell;
+                        if (service == 0) save.ammo += 20;
+                        if (isNew || service == 0)
+                            ui.BigText("¡Hechizo aprendido!", Story.Spells[spell].name + " (" + Story.Spells[spell].service + ")");
+                        CompleteStage();
+                    }))), "leccion" + service);
+    }
+
+    List<Question> PickQuestions(int service, int count)
+    {
+        var all = new List<Question>(GameData.Services[service].questions);
+        Shuffle(all);
+        return all.GetRange(0, Mathf.Min(count, all.Count));
+    }
+
+    List<Question> PickAnyQuestions(int count)
+    {
+        var all = new List<Question>();
+        foreach (var s in GameData.Services) all.AddRange(s.questions);
+        Shuffle(all);
+        return all.GetRange(0, Mathf.Min(count, all.Count));
+    }
+
+    static void Shuffle<T>(List<T> list)
+    {
+        for (int i = list.Count - 1; i > 0; i--)
+        {
+            int j = UnityEngine.Random.Range(0, i + 1);
+            var t = list[i]; list[i] = list[j]; list[j] = t;
+        }
+    }
+
+    // ------------------------------------------------------------------ Misiones secundarias
+
+    void OfferSide(int s, NpcDef def)
+    {
+        var side = Story.Sides[s];
+        var lines = new List<string>(side.offer);
+        lines.Add("Recompensa: " + side.rewardText + ".");
+        ui.Dialogue(def.name, def.color, lines.ToArray(), () =>
+            ui.Confirm("Misión secundaria: " + side.title, side.description + "\n\nRecompensa: " + side.rewardText, "Aceptar", "Ahora no", () =>
+            {
+                save.sideState[s] = 1;
+                save.sideProgress[s] = 0;
+                AudioFx.Play("quest", 0.7f);
+                Toast("Misión aceptada: " + side.title);
+                if (side.kind == SideKind.Quiz)
+                {
+                    ui.Quiz("Examen avanzado de IAM", PickQuestions(5, 5), 4, (passed, score) =>
+                    {
+                        if (passed) { save.sideState[s] = 2; save.quizzesPassed++; ClaimSide(s, def); }
+                        else ui.Dialogue(def.name, def.color, new[] { score + " de 5. Necesitas 4. Vuelve cuando quieras repetirlo." }, null);
+                    });
+                    save.sideState[s] = save.sideState[s] == 1 ? 0 : save.sideState[s];
+                }
+                SpawnCollectibles(s);
+                CheckChestSide();
+                RefreshMarkers();
+            }));
+    }
+
+    void ClaimSide(int s, NpcDef def)
+    {
+        var side = Story.Sides[s];
+        save.sideState[s] = 3;
+        ui.Dialogue(def.name, def.color, side.done, () =>
+        {
+            string extra = null;
+            if (!string.IsNullOrEmpty(side.armor) && !save.armors.Contains(side.armor))
+            {
+                save.armors.Add(side.armor);
+                var a = Story.Armor(side.armor);
+                ui.BigText("¡Nueva armadura!", a.name + ": " + a.description);
+                player.hp = player.MaxHp;
+            }
+            if (side.ammo > 0) { save.ammo += side.ammo; extra = "+" + side.ammo + " Objetos S3"; }
+            AudioFx.Victory();
+            Reward(side.credits, side.xp, extra);
+            RefreshMarkers();
+            SaveNow();
+        });
+    }
+
+    string SideProgressText(int s)
+    {
+        var side = Story.Sides[s];
+        int prog = side.kind == SideKind.Chests ? save.chests.Count : save.sideProgress[s];
+        return Mathf.Min(prog, side.amount) + "/" + side.amount;
+    }
+
+    void SpawnCollectibles(int s)
+    {
+        var side = Story.Sides[s];
+        if (side.points == null || save.sideState[s] != 1) return;
+        for (int i = 0; i < side.points.Length; i++)
+        {
+            string key = side.id + i;
+            if (save.collected.Contains(key)) continue;
+            bool exists = false;
+            foreach (var c in collectibles) if (c != null && c.key == key) exists = true;
+            if (exists) continue;
+            collectibles.Add(Collectible.Create(key, s, side.points[i], side.kind == SideKind.Visit,
+                                                s == 0 ? new Color(0.4f, 0.75f, 1f) : new Color(0.3f, 0.9f, 0.85f)));
+        }
+    }
+
+    public void Collect(Collectible c)
+    {
+        if (save.collected.Contains(c.key)) return;
+        save.collected.Add(c.key);
+        save.sideProgress[c.side]++;
+        AudioFx.Play(c.pillar ? "magic" : "coin");
+        c.Light();
+        var side = Story.Sides[c.side];
+        Toast(side.title + ": " + SideProgressText(c.side));
+        if (save.sideProgress[c.side] >= side.amount && save.sideState[c.side] == 1)
+        {
+            save.sideState[c.side] = 2;
+            Toast("¡Misión completada! Vuelve con " + Story.Npc(side.giver).name);
+            AudioFx.Play("quest");
+        }
+        GiveXp(15);
+        RefreshMarkers();
+    }
+
+    void CheckChestSide()
+    {
+        for (int s = 0; s < Story.Sides.Length; s++)
+        {
+            if (Story.Sides[s].kind != SideKind.Chests || save.sideState[s] != 1) continue;
+            if (save.chests.Count >= Story.Sides[s].amount)
+            {
+                save.sideState[s] = 2;
+                Toast("¡" + Story.Sides[s].title + " completada! Vuelve con " + Story.Npc(Story.Sides[s].giver).name);
+                RefreshMarkers();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Cofres
+
+    public void OpenChest(Chest chest)
+    {
+        if (save.chests.Contains(chest.index)) return;
+        save.chests.Add(chest.index);
+        chest.PlayOpen();
+        AudioFx.Play("chest");
+        var rng = new System.Random(chest.index * 31 + 7);
+        int region = World.RegionAt(chest.transform.position);
+        int tier = region < 0 ? 1 : region + 1;
+        int credits = 30 + tier * 25 + rng.Next(40);
+        int ammo = 8 + rng.Next(10);
+        int potions = rng.NextDouble() < 0.6 ? 1 : 0;
+        if (chest.index == 0) { credits = 40; ammo = 10; potions = 2; }
+        save.ammo += ammo;
+        save.potions += potions;
+        GiveCredits(credits);
+        GiveXp(20 + tier * 5);
+        string loot = "+" + credits + " créditos   ·   +" + ammo + " Objetos S3" + (potions > 0 ? "   ·   +" + potions + " Snapshot EBS" : "");
+        ui.BigText("¡Cofre abierto!", loot);
+        if (Quest.kind == QuestKind.Chest) CompleteStage();
+        if (save.contractKind == 1) ContractProgress(1);
+        CheckChestSide();
+        SaveNow();
+    }
+
+    // ------------------------------------------------------------------ Enemigos y jefes
+
+    public void OnEnemyKilled(Enemy e)
+    {
+        save.kills++;
+        int xp = 10 + e.level * 6;
+        if (e == dungeonElite) xp *= 4;
+        GiveXp(xp);
+        int credits = 4 + e.level * 3 + UnityEngine.Random.Range(0, 6);
+        GiveCredits(credits);
+        VFX.Number(e.Center + Vector3.up * 1.5f, "+" + credits + "¢", new Color(1f, 0.75f, 0.2f), 0.09f);
+        if (UnityEngine.Random.value < 0.35f) { save.ammo += 3; VFX.Number(e.Center + Vector3.up * 2.2f, "+3 S3", Story.S3Color, 0.08f); }
+        if (UnityEngine.Random.value < 0.06f) { save.potions++; Toast("¡Snapshot EBS encontrado!"); }
+
+        if (Quest.kind == QuestKind.Kills)
+        {
+            save.stageKills++;
+            if (save.stageKills >= Quest.amount) CompleteStage();
+            else ui.QuestUpdated(Quest.title + "  " + save.stageKills + "/" + Quest.amount);
+        }
+        for (int s = 0; s < Story.Sides.Length; s++)
+        {
+            if (Story.Sides[s].kind != SideKind.Kills || save.sideState[s] != 1) continue;
+            if (World.RegionAt(e.transform.position) != 1) continue;
+            save.sideProgress[s]++;
+            if (save.sideProgress[s] >= Story.Sides[s].amount)
+            {
+                save.sideState[s] = 2;
+                Toast("¡" + Story.Sides[s].title + " completada! Vuelve con " + Story.Npc(Story.Sides[s].giver).name);
+                RefreshMarkers();
+            }
+            else Toast(Story.Sides[s].title + ": " + SideProgressText(s));
+        }
+        if (save.contractKind == 0) ContractProgress(0);
+        dungeonEnemies.Remove(e);
+    }
+
+    void SpawnBossFor(string id)
+    {
+        int idx = Story.BossIndex(id);
+        if (idx < 0 || (save.bosses & (1 << idx)) != 0 || boss != null) return;
+        boss = Boss.Create(Story.Bosses[idx], save.level);
+    }
+
+    public void OnBossEngaged(Boss b)
+    {
+        cam.focus = b.transform;
+        ui.ShowBoss(b);
+        AudioFx.Music(b.def.id == "lord" ? "final" : "boss");
+        ui.BigText(b.def.name, b.def.title);
+        AudioFx.Play("roar");
+        ui.Dialogue(b.def.name, b.def.color + new Color(0.3f, 0.2f, 0.3f), b.def.intro, null, "jefe_" + b.def.id);
+    }
+
+    public void OnBossReset(Boss b)
+    {
+        cam.focus = null;
+        ui.HideBoss();
+        AudioFx.Music("explore");
+        Toast("Te has alejado: " + b.def.name + " recupera su vida.");
+    }
+
+    public void OnBossPhase(Boss b, string[] lines)
+    {
+        ui.BigText("FASE " + b.phase, b.phase == 2 ? "Corte de región" : "Caída total");
+        ui.Dialogue(b.def.name, new Color(1f, 0.3f, 0.3f), lines, null, "lord_fase" + b.phase);
+    }
+
+    public void OnBossDefeated(Boss b)
+    {
+        cam.focus = null;
+        ui.HideBoss();
+        int idx = Story.BossIndex(b.def.id);
+        save.bosses |= 1 << idx;
+        boss = null;
+        AudioFx.Victory();
+        ui.BigText("¡JEFE DERROTADO!", b.def.name);
+        if (Net.I != null) Net.I.SendEvent("¡" + LeaderboardUI.PlayerName + " ha derrotado a " + b.def.name + "!");
+        ui.Dialogue(b.def.name, b.def.color + new Color(0.3f, 0.2f, 0.3f), b.def.defeat, () =>
+        {
+            if (Quest.kind == QuestKind.Boss && Quest.arg == b.def.id) CompleteStage();
+        }, "derrota_" + b.def.id);
+        AudioFx.Music("explore");
+        SaveNow();
+    }
+
+    void OpenGate()
+    {
+        if (World.GateBarrier != null)
+        {
+            VFX.Burst(World.GateBarrier.transform.position, new Color(1f, 0.3f, 0.3f), 80, 12f, 1f, 1.2f);
+            VFX.Pillar(World.Ground(Story.GatePos), new Color(1f, 0.85f, 0.4f), 20f);
+            CameraRig.Shake(0.6f);
+            Destroy(World.GateBarrier);
+        }
+        CompleteStage();
+    }
+
+    // ------------------------------------------------------------------ Combate: avisos
+
+    public void OnCombo(ComboDef c)
+    {
+        int idx = Array.IndexOf(Story.Combos, c);
+        bool first = (save.combos & (1 << idx)) == 0;
+        save.combos |= 1 << idx;
+        AudioFx.Play("combo");
+        CameraRig.Shake(0.3f);
+        ui.ShowCombo(c, first);
+        if (first) GiveXp(60);
+    }
+
+    public void OnSpellCast(string id) { }
+
+    public void OnPlayerHurt() { ui.HurtFlash(); }
+
+    public void OnPlayerDown()
+    {
+        AudioFx.Defeat();
+        downTimer = 0f;
+        if (DungeonActive) EndDungeon(false);
+    }
+
+    void Respawn()
+    {
+        // Revive en la torre activada más cercana (o en la villa)
+        Vector3 best = World.Ground(Story.StartPos);
+        float bestD = float.MaxValue;
+        for (int i = 0; i < Story.Towers.Length; i++)
+        {
+            if ((save.towers & (1 << i)) == 0) continue;
+            float d = Vector3.Distance(player.transform.position, World.Ground(Story.Towers[i]));
+            if (d < bestD) { bestD = d; best = World.Ground(Story.Towers[i] + new Vector2(0, -6)); }
+        }
+        player.Revive(best);
+        cam.SnapBehind();
+        if (boss != null && !boss.engaged) { }
+    }
+
+    public void OnEmote(int id)
+    {
+        if (Net.I != null) Net.I.SendState(true);
+    }
+
+    // ------------------------------------------------------------------ Tienda y viaje rápido
+
+    public void OpenShop() { ui.OpenShop(); }
+
+    public bool Buy(Story.ShopItem item)
+    {
+        if (save.credits < item.price) { AudioFx.Play("error"); Toast("No tienes suficientes créditos AWS."); return false; }
+        switch (item.id)
+        {
+            case "snapshot": save.potions++; break;
+            case "ammo": save.ammo += 15; break;
+            case "capacity": save.capacityBonus += 20f; player.cap = player.MaxCap; break;
+            case "multiaz":
+                if (save.armors.Contains("multiaz")) { Toast("Ya tienes el Amuleto Multi-AZ."); return false; }
+                save.armors.Add("multiaz");
+                save.multiAzCharged = true;
+                break;
+            case "charge":
+                if (!save.armors.Contains("multiaz")) { Toast("Primero necesitas el Amuleto Multi-AZ."); return false; }
+                if (save.multiAzCharged) { Toast("Tu amuleto ya está cargado."); return false; }
+                save.multiAzCharged = true;
+                break;
+        }
+        save.credits -= item.price;
+        AudioFx.Play("coin");
+        Toast("Comprado: " + item.name);
+        SaveNow();
+        return true;
+    }
+
+    public void OpenTravel() { ui.OpenTravel(); }
+
+    public void TravelTo(int tower)
+    {
+        VFX.Pillar(player.transform.position, new Color(0.7f, 0.45f, 1f), 10f);
+        player.Teleport(World.Ground(Story.Towers[tower] + new Vector2(0, -6)));
+        cam.SnapBehind();
+        VFX.Pillar(player.transform.position, new Color(0.7f, 0.45f, 1f), 10f);
+        AudioFx.Play("blink");
+        Toast("Route 53 resolvió tu destino: " + Story.Regions[tower].name);
+    }
+
+    // ------------------------------------------------------------------ Gremios
+
+    public void JoinGuild(string id)
+    {
+        save.guild = id;
+        player.ResetStats();
+        AudioFx.Play("quest");
+        foreach (var g in Story.Guilds) if (g.id == id) ui.BigText("¡Te has unido!", g.name);
+        SaveNow();
+    }
+
+    public string ContractText()
+    {
+        if (save.contractKind < 0) return "Sin contrato activo.";
+        string[] names = { "Derrota a {0} enemigos", "Abre {0} cofres", "Completa {0} mazmorra", "Supera el simulacro de examen" };
+        return string.Format(names[save.contractKind], save.contractGoal) + "  (" + Mathf.Min(save.contractProgress, save.contractGoal) + "/" + save.contractGoal + ")";
+    }
+
+    public void TakeContract()
+    {
+        int rank = save.GuildRank;
+        save.contractKind = UnityEngine.Random.Range(0, 4);
+        if (save.contractKind == 1 && save.chests.Count >= World.ChestSpots.Count - 1) save.contractKind = 0;
+        save.contractGoal = save.contractKind == 0 ? 6 + rank * 2 : save.contractKind == 1 ? 2 : 1;
+        save.contractProgress = 0;
+        AudioFx.Play("quest", 0.6f);
+        if (save.contractKind == 3)
+        {
+            ui.Quiz("Simulacro de examen (" + Story.GuildRanks[Mathf.Min(rank + 1, Story.GuildRanks.Length - 1)] + ")", PickAnyQuestions(5), 4, (passed, score) =>
+            {
+                if (passed) { save.quizzesPassed++; ContractProgress(3); }
+                else { Toast(score + "/5. Contrato fallido: inténtalo con otro contrato."); save.contractKind = -1; }
+                RefreshMarkers();
+            });
+        }
+        RefreshMarkers();
+    }
+
+    void ContractProgress(int kind)
+    {
+        if (save.contractKind != kind) return;
+        save.contractProgress++;
+        if (save.contractProgress == save.contractGoal)
+        {
+            Toast("¡Contrato de gremio completado! Cobra la recompensa con la Maestra Certa.");
+            AudioFx.Play("quest");
+            RefreshMarkers();
+        }
+    }
+
+    public void ClaimContract()
+    {
+        if (save.contractKind < 0 || save.contractProgress < save.contractGoal) return;
+        int rank = save.GuildRank;
+        save.contractKind = -1;
+        save.guildXp += 120;
+        Reward(90 + rank * 50, 80 + rank * 40);
+        if (save.GuildRank > rank)
+        {
+            ui.BigText("¡Ascenso en el gremio!", "Ahora eres " + Story.GuildRanks[save.GuildRank]);
+            AudioFx.LevelUp();
+            save.potions += 2;
+        }
+        RefreshMarkers();
+        SaveNow();
+    }
+
+    // ------------------------------------------------------------------ Mazmorras (oleadas + guardián)
+
+    public void StartDungeon(int index)
+    {
+        if (DungeonActive) return;
+        var d = Story.Dungeons[index];
+        ui.Confirm(d.name, d.description + "\nNivel recomendado: " + d.level + "\n\nTres oleadas de enemigos y un guardián. Si caes o te alejas, fracasas.",
+                   "Entrar", "Todavía no", () =>
+        {
+            DungeonActive = true;
+            dungeonIndex = index;
+            dungeonWave = 0;
+            dungeonElite = null;
+            dungeonEnemies.Clear();
+            ui.BigText(d.name, "¡Que empiece el desafío!");
+            AudioFx.Music("boss");
+            NextWave();
+        });
+    }
+
+    void NextWave()
+    {
+        var d = Story.Dungeons[dungeonIndex];
+        dungeonWave++;
+        Vector3 c = World.Ground(d.pos);
+        int lvl = Mathf.Max(d.level, save.level - 1);
+        if (dungeonWave <= 3)
+        {
+            ui.DungeonStatus(d.name + "  ·  Oleada " + dungeonWave + "/3");
+            int count = 3 + dungeonWave;
+            for (int i = 0; i < count; i++)
+            {
+                string name = d.enemies[i % d.enemies.Length];
+                var def = FindSpawn(name);
+                float a = i * Mathf.PI * 2f / count;
+                var pos = World.Ground(c.x + Mathf.Cos(a) * 9f, c.z + Mathf.Sin(a) * 9f);
+                VFX.Pillar(pos, d.color, 4f);
+                var e = Enemy.Create(def, pos, lvl);
+                e.fromDungeon = true;
+                e.leash = 40f;
+                dungeonEnemies.Add(e);
+            }
+        }
+        else
+        {
+            ui.DungeonStatus(d.name + "  ·  ¡Guardián!");
+            var def = FindSpawn(d.enemies[0]);
+            var guardian = new SpawnDef("Guardián de " + d.name, def.kind, d.color * 0.9f, Vector2.zero, 0, 1, lvl + 2);
+            var e = Enemy.Create(guardian, World.Ground(c.x, c.z + 6f), lvl + 2);
+            e.maxHp = e.hp = e.maxHp * 4f;
+            e.damage *= 1.4f;
+            e.transform.localScale = Vector3.one * 1.7f;
+            e.radius *= 1.7f;
+            e.fromDungeon = true;
+            e.leash = 40f;
+            dungeonElite = e;
+            dungeonEnemies.Add(e);
+            VFX.Pillar(e.transform.position, d.color, 12f);
+            AudioFx.Play("roar");
+        }
+    }
+
+    SpawnDef FindSpawn(string name)
+    {
+        foreach (var s in Story.Spawns) if (s.name == name) return s;
+        return Story.Spawns[0];
+    }
+
+    void UpdateDungeon()
+    {
+        if (!DungeonActive) return;
+        dungeonEnemies.RemoveAll(e => e == null);
+        var d = Story.Dungeons[dungeonIndex];
+        if (Vector3.Distance(player.transform.position, World.Ground(d.pos)) > 45f) { EndDungeon(false); return; }
+        if (dungeonEnemies.Count == 0)
+        {
+            if (dungeonWave >= 4) EndDungeon(true);
+            else NextWave();
+        }
+    }
+
+    void EndDungeon(bool won)
+    {
+        DungeonActive = false;
+        ui.DungeonStatus(null);
+        foreach (var e in dungeonEnemies) if (e != null) Destroy(e.gameObject);
+        dungeonEnemies.Clear();
+        var d = Story.Dungeons[dungeonIndex];
+        if (!won)
+        {
+            Toast("Mazmorra fallida: " + d.name);
+            return;
+        }
+        bool first = (save.dungeons & (1 << dungeonIndex)) == 0;
+        save.dungeons |= 1 << dungeonIndex;
+        save.dungeonRuns++;
+        int credits = (first ? 250 : 120) + d.level * 20;
+        int xp = (first ? 300 : 150) + d.level * 25;
+        save.potions += first ? 3 : 1;
+        save.ammo += 30;
+        AudioFx.Victory();
+        VFX.Pillar(player.transform.position, new Color(1f, 0.85f, 0.4f), 16f);
+        Reward(credits, xp, (first ? "+3" : "+1") + " Snapshot EBS · +30 Objetos S3");
+        ui.BigText("¡Mazmorra superada!", d.name + (first ? " (¡primera vez!)" : ""));
+        if (save.contractKind == 2) ContractProgress(2);
+        if (Net.I != null) Net.I.SendEvent("¡" + LeaderboardUI.PlayerName + " ha superado " + d.name + "!");
+        SaveNow();
+    }
+
+    void OnApplicationPause(bool paused) { if (paused && player != null) SaveNow(); }
+    void OnApplicationQuit() { if (player != null) SaveNow(); }
+}

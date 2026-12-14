@@ -1,0 +1,75 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>Base de todo lo que se puede golpear: enemigos y jefes.</summary>
+public abstract class Unit : MonoBehaviour
+{
+    public static readonly List<Unit> All = new List<Unit>();
+
+    public string displayName;
+    public int level = 1;
+    public float maxHp = 50f, hp = 50f, radius = 1f, damage = 8f;
+    public bool isBoss;
+
+    protected Renderer[] rends;
+    protected MaterialPropertyBlock block;
+    protected float flash, hitStun;
+    protected Vector3 knock;
+
+    public bool Alive { get { return hp > 0f; } }
+    public virtual Vector3 Center { get { return transform.position + Vector3.up * radius; } }
+
+    protected virtual void OnEnable() { All.Add(this); }
+    protected virtual void OnDisable() { All.Remove(this); }
+
+    protected void CacheRenderers()
+    {
+        rends = GetComponentsInChildren<Renderer>();
+        block = new MaterialPropertyBlock();
+    }
+
+    public void Hit(float amount, Vector3 from, float knockback, bool crit = false)
+    {
+        if (!Alive) return;
+        amount = Mathf.Round(amount);
+        hp -= amount;
+        flash = 1f;
+        Vector3 dir = transform.position - from;
+        dir.y = 0f;
+        if (dir.sqrMagnitude > 0.001f && !isBoss) knock = dir.normalized * knockback;
+        hitStun = isBoss ? 0f : 0.25f;
+        VFX.Number(Center + Vector3.up * (radius + 0.4f), crit ? amount + "!" : amount.ToString(),
+                   crit ? new Color(1f, 0.85f, 0.2f) : Color.white, crit ? 0.16f : 0.12f);
+        VFX.Burst(Center, new Color(1f, 0.95f, 0.7f), 8, 5f, 0.35f, 0.35f);
+        OnHit(amount);
+        if (hp <= 0f)
+        {
+            hp = 0f;
+            Die();
+        }
+    }
+
+    protected virtual void OnHit(float amount) { }
+    protected abstract void Die();
+
+    protected void UpdateFlash()
+    {
+        if (flash <= 0f || rends == null) return;
+        flash = Mathf.Max(0f, flash - Time.deltaTime * 7f);
+        Mat.SetFlash(rends, block, flash);
+    }
+
+    /// <summary>Enemigos vivos más cercanos a un punto.</summary>
+    public static Unit Nearest(Vector3 p, float range, Unit except = null)
+    {
+        Unit best = null;
+        float bestD = range;
+        foreach (var u in All)
+        {
+            if (!u.Alive || u == except) continue;
+            float d = Vector3.Distance(p, u.transform.position) - u.radius;
+            if (d < bestD) { bestD = d; best = u; }
+        }
+        return best;
+    }
+}

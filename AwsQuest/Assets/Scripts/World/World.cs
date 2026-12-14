@@ -1,0 +1,813 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>Genera el mundo abierto de Nubaria: terreno, agua, vegetación, pueblos, torres y arenas.</summary>
+public static class World
+{
+    public const float Size = 400f;
+    public const float Cell = 2f;
+    public const int N = 201;               // vértices por lado
+    public const float WaterLevel = 0f;
+
+    static float[] heights;
+
+    public static Transform Root, StaticRoot, FoliageRoot;
+    public static readonly List<Vector3> ChestSpots = new List<Vector3>();
+    public static Transform[] Towers;
+    public static GameObject GateBarrier;
+    public static readonly List<Vector2> PathA = new List<Vector2>(), PathB = new List<Vector2>();
+
+    struct Flat { public Vector2 c; public float r; public Flat(Vector2 c, float r) { this.c = c; this.r = r; } }
+    static readonly List<Flat> flats = new List<Flat>();
+
+    // ------------------------------------------------------------------ Altura
+
+    static float S(float a, float b, float t)
+    {
+        t = Mathf.Clamp01((t - a) / (b - a));
+        return t * t * (3f - 2f * t);
+    }
+
+    static float Raw(float x, float z)
+    {
+        float n1 = Mathf.PerlinNoise(x * 0.011f + 100f, z * 0.011f + 100f);
+        float n2 = Mathf.PerlinNoise(x * 0.035f + 20f, z * 0.035f + 70f);
+        float h = n1 * 12f + n2 * 3f;
+
+        // Picos del Borde (noroeste)
+        float dp = Vector2.Distance(new Vector2(x, z), new Vector2(-108, 118));
+        float peak = Mathf.Pow(Mathf.Clamp01(1f - dp / 78f), 1.4f);
+        h += peak * (24f + 12f * Mathf.PerlinNoise(x * 0.05f, z * 0.05f));
+
+        // Lago de Datos
+        float dl = Vector2.Distance(new Vector2(x, z), Story.LakeCenter);
+        float lake = 1f - S(Story.LakeRadius - 10f, Story.LakeRadius + 12f, dl);
+        h = Mathf.Lerp(h, -7f, lake);
+
+        // Montañas que cierran el mundo
+        float e = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z));
+        h += S(162f, 196f, e) * 55f * (0.7f + 0.6f * n2);
+        return h;
+    }
+
+    static float Shape(float x, float z)
+    {
+        float h = Raw(x, z);
+        var p = new Vector2(x, z);
+        foreach (var f in flats)
+        {
+            float d = Vector2.Distance(p, f.c);
+            float w = 1f - S(f.r, f.r + 14f, d);
+            if (w > 0f) h = Mathf.Lerp(h, Mathf.Max(Raw(f.c.x, f.c.y), 0.8f), w);
+        }
+        return h;
+    }
+
+    /// <summary>Altura exacta del suelo (coincide con los triángulos del terreno).</summary>
+    public static float Height(float x, float z)
+    {
+        if (heights == null) return 0f;
+        float gx = Mathf.Clamp((x + Size / 2f) / Cell, 0f, N - 1.001f);
+        float gz = Mathf.Clamp((z + Size / 2f) / Cell, 0f, N - 1.001f);
+        int i = (int)gx, j = (int)gz;
+        float fx = gx - i, fz = gz - j;
+        float h00 = heights[i + j * N], h10 = heights[i + 1 + j * N];
+        float h01 = heights[i + (j + 1) * N], h11 = heights[i + 1 + (j + 1) * N];
+        if (fz >= fx) return h00 + (h11 - h01) * fx + (h01 - h00) * fz;
+        return h00 + (h10 - h00) * fx + (h11 - h10) * fz;
+    }
+
+    public static Vector3 Ground(Vector2 p) { return new Vector3(p.x, Height(p.x, p.y), p.y); }
+    public static Vector3 Ground(float x, float z) { return new Vector3(x, Height(x, z), z); }
+
+    public static bool IsDeepWater(float x, float z) { return Height(x, z) < -0.9f; }
+
+    public static float Slope(float x, float z)
+    {
+        float hx = Height(x + 1f, z) - Height(x - 1f, z);
+        float hz = Height(x, z + 1f) - Height(x, z - 1f);
+        return new Vector2(hx, hz).magnitude / 2f;
+    }
+
+    public static int RegionAt(Vector3 p)
+    {
+        int best = -1;
+        float bestD = float.MaxValue;
+        for (int i = 0; i < Story.Regions.Length; i++)
+        {
+            var r = Story.Regions[i];
+            float d = Vector2.Distance(new Vector2(p.x, p.z), r.center);
+            if (d < r.radius && d < bestD) { best = i; bestD = d; }
+        }
+        return best;
+    }
+
+    static float DistToPaths(Vector2 p)
+    {
+        float best = float.MaxValue;
+        for (int i = 0; i < PathA.Count; i++)
+        {
+            Vector2 a = PathA[i], b = PathB[i];
+            Vector2 ab = b - a;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+            best = Mathf.Min(best, Vector2.Distance(p, a + ab * t));
+        }
+        return best;
+    }
+
+    static bool NearFlat(Vector2 p, float margin)
+    {
+        foreach (var f in flats) if (Vector2.Distance(p, f.c) < f.r + margin) return true;
+        return false;
+    }
+
+    // ------------------------------------------------------------------ Construcción
+
+    public static void Build()
+    {
+        Root = new GameObject("World").transform;
+        StaticRoot = new GameObject("Static").transform;
+        StaticRoot.SetParent(Root, false);
+        FoliageRoot = new GameObject("Foliage").transform;
+        FoliageRoot.SetParent(Root, false);
+
+        DefineLayout();
+        BuildTerrain();
+        BuildWater();
+        BuildVillages();
+        BuildTowers();
+        BuildArenas();
+        BuildFortress();
+        BuildDungeons();
+        BuildNature();
+        PlaceChests();
+
+        StaticBatchingUtility.Combine(StaticRoot.gameObject);
+    }
+
+    static void DefineLayout()
+    {
+        flats.Clear();
+        PathA.Clear();
+        PathB.Clear();
+        flats.Add(new Flat(new Vector2(0, -100), 26));
+        flats.Add(new Flat(new Vector2(-102, -42), 20));
+        flats.Add(new Flat(new Vector2(54, -20), 15));
+        flats.Add(new Flat(new Vector2(-80, 78), 15));
+        flats.Add(new Flat(new Vector2(96, 102), 22));
+        flats.Add(new Flat(new Vector2(0, 150), 32));
+        flats.Add(new Flat(Story.GatePos, 9));
+        foreach (var b in Story.Bosses) flats.Add(new Flat(b.arena, b.arenaRadius));
+        foreach (var t in Story.Towers) flats.Add(new Flat(t, 5));
+        foreach (var d in Story.Dungeons) flats.Add(new Flat(d.pos, 15));
+
+        AddPath(new Vector2(0, -100), new Vector2(-100, -42));
+        AddPath(new Vector2(0, -100), new Vector2(54, -20));
+        AddPath(new Vector2(0, -100), new Vector2(60, -140));
+        AddPath(new Vector2(-100, -42), new Vector2(-150, 30));
+        AddPath(new Vector2(-100, -42), new Vector2(-80, 78));
+        AddPath(new Vector2(-80, 78), new Vector2(-122, 124));
+        AddPath(new Vector2(54, -20), new Vector2(112, -52));
+        AddPath(new Vector2(54, -20), new Vector2(96, 102));
+        AddPath(new Vector2(96, 102), new Vector2(118, 136));
+        AddPath(new Vector2(-80, 78), Story.GatePos);
+        AddPath(new Vector2(96, 102), Story.GatePos);
+        AddPath(Story.GatePos, new Vector2(0, 150));
+
+        // Registros de la pescadora: en las orillas del lago.
+        var side = Story.Sides[2];
+        side.points = new Vector2[4];
+        float[] angles = { -60f, 15f, 100f, 200f };
+        for (int i = 0; i < 4; i++)
+        {
+            float a = angles[i] * Mathf.Deg2Rad;
+            side.points[i] = Story.LakeCenter + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (Story.LakeRadius + 16f);
+        }
+    }
+
+    static void AddPath(Vector2 a, Vector2 b)
+    {
+        PathA.Add(a);
+        PathB.Add(b);
+    }
+
+    static void BuildTerrain()
+    {
+        heights = new float[N * N];
+        var verts = new Vector3[N * N];
+        for (int j = 0; j < N; j++)
+            for (int i = 0; i < N; i++)
+            {
+                float x = -Size / 2f + i * Cell, z = -Size / 2f + j * Cell;
+                float h = Shape(x, z);
+                heights[i + j * N] = h;
+                verts[i + j * N] = new Vector3(x, h, z);
+            }
+
+        var tris = new int[(N - 1) * (N - 1) * 6];
+        int t = 0;
+        for (int j = 0; j < N - 1; j++)
+            for (int i = 0; i < N - 1; i++)
+            {
+                int v00 = i + j * N, v10 = v00 + 1, v01 = v00 + N, v11 = v01 + 1;
+                tris[t++] = v00; tris[t++] = v01; tris[t++] = v11;
+                tris[t++] = v00; tris[t++] = v11; tris[t++] = v10;
+            }
+
+        var mesh = new Mesh();
+        mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        mesh.vertices = verts;
+        mesh.triangles = tris;
+        mesh.RecalculateNormals();
+        var normals = mesh.normals;
+
+        var colors = new Color[verts.Length];
+        Color grassA = new Color(0.40f, 0.72f, 0.30f), grassB = new Color(0.55f, 0.80f, 0.34f);
+        Color forest = new Color(0.27f, 0.55f, 0.26f), sand = new Color(0.92f, 0.84f, 0.6f), bed = new Color(0.55f, 0.6f, 0.5f);
+        Color rock = new Color(0.56f, 0.53f, 0.5f), snow = new Color(0.95f, 0.97f, 1f), dirt = new Color(0.82f, 0.68f, 0.45f);
+        Color dark = new Color(0.3f, 0.27f, 0.34f), plaza = new Color(0.88f, 0.8f, 0.62f);
+        for (int k = 0; k < verts.Length; k++)
+        {
+            Vector3 v = verts[k];
+            var p = new Vector2(v.x, v.z);
+            float n = Mathf.PerlinNoise(v.x * 0.08f, v.z * 0.08f);
+            Color c = Color.Lerp(grassA, grassB, n);
+            float forestW = 1f - S(40f, 80f, Vector2.Distance(p, Story.Regions[1].center));
+            c = Color.Lerp(c, forest, forestW * 0.8f);
+            if (v.y < 1.4f) c = Color.Lerp(sand, c, S(0.6f, 1.4f, v.y));
+            if (v.y < -0.5f) c = bed;
+            float slope = 1f - normals[k].y;
+            if (slope > 0.22f || v.y > 18f) c = Color.Lerp(c, rock, Mathf.Max(S(0.22f, 0.32f, slope), S(18f, 22f, v.y)));
+            if (v.y > 31f) c = Color.Lerp(c, snow, S(31f, 34f, v.y));
+            float fortress = 1f - S(30f, 55f, Vector2.Distance(p, new Vector2(0, 150)));
+            c = Color.Lerp(c, dark, fortress * 0.85f);
+            if (Vector2.Distance(p, new Vector2(0, -100)) < 14f) c = Color.Lerp(c, plaza, 0.8f);
+            float dp = DistToPaths(p);
+            if (dp < 3.2f && v.y > 0.5f) c = Color.Lerp(c, fortress > 0.5f ? dark * 1.3f : dirt, S(3.2f, 1.8f, dp) * 0.85f);
+            c *= 0.94f + n * 0.12f;
+            colors[k] = c;
+        }
+        mesh.colors = colors;
+        mesh.RecalculateBounds();
+
+        var go = new GameObject("Terrain");
+        go.transform.SetParent(Root, false);
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        go.AddComponent<MeshRenderer>().sharedMaterial = Mat.Terrain();
+        go.AddComponent<MeshCollider>().sharedMesh = mesh;
+        go.layer = 0;
+    }
+
+    static void BuildWater()
+    {
+        // Malla subdividida para que las olas se vean suaves.
+        const int seg = 48;
+        float size = (Story.LakeRadius + 20f) * 2f;
+        var verts = new List<Vector3>();
+        var tris = new List<int>();
+        for (int j = 0; j <= seg; j++)
+            for (int i = 0; i <= seg; i++)
+                verts.Add(new Vector3(-size / 2f + size * i / seg, 0, -size / 2f + size * j / seg));
+        for (int j = 0; j < seg; j++)
+            for (int i = 0; i < seg; i++)
+            {
+                int a = i + j * (seg + 1), b = a + 1, c = a + seg + 1, d = c + 1;
+                tris.Add(a); tris.Add(c); tris.Add(d);
+                tris.Add(a); tris.Add(d); tris.Add(b);
+            }
+        var m = new Mesh();
+        m.SetVertices(verts);
+        m.SetTriangles(tris, 0);
+        m.RecalculateNormals();
+        m.RecalculateBounds();
+        var go = Geo.Mesh(m, Root, "Lago", new Vector3(Story.LakeCenter.x, WaterLevel, Story.LakeCenter.y), Vector3.one, Mat.Water());
+        go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    // ------------------------------------------------------------------ Pueblos
+
+    static Transform Place(string name, Vector2 p, float rotY = 0f, Transform parent = null)
+    {
+        var t = new GameObject(name).transform;
+        t.SetParent(parent != null ? parent : StaticRoot, false);
+        t.position = Ground(p);
+        t.rotation = Quaternion.Euler(0, rotY, 0);
+        return t;
+    }
+
+    static void Solid(GameObject go)
+    {
+        go.AddComponent<BoxCollider>();
+    }
+
+    public static void House(Vector2 p, float rot, Color roof, float scale = 1f)
+    {
+        var t = Place("Casa", p, rot);
+        t.localScale = Vector3.one * scale;
+        Color wall = new Color(0.96f, 0.92f, 0.82f), wood = new Color(0.55f, 0.38f, 0.24f);
+        Solid(Geo.Box(t, new Vector3(0, 2f, 0), new Vector3(6f, 4.2f, 5f), Mat.Toon(wall)));
+        Geo.Box(t, new Vector3(0, 0.25f, 0), new Vector3(6.4f, 0.5f, 5.4f), Mat.Toon(new Color(0.6f, 0.58f, 0.55f)));
+        Geo.PyramidObj(t, new Vector3(0, 4.1f, 0), new Vector3(8.8f, 3.4f, 7.6f), Mat.Toon(roof));
+        Geo.Box(t, new Vector3(0, 1.3f, -2.52f), new Vector3(1.4f, 2.6f, 0.1f), Mat.Toon(wood));
+        Material glow = Mat.Toon(new Color(1f, 0.85f, 0.45f), 0, new Color(0.9f, 0.6f, 0.2f));
+        Geo.Box(t, new Vector3(-1.9f, 2.4f, -2.52f), new Vector3(1f, 1f, 0.1f), glow);
+        Geo.Box(t, new Vector3(1.9f, 2.4f, -2.52f), new Vector3(1f, 1f, 0.1f), glow);
+        Geo.Box(t, new Vector3(-3.02f, 2.4f, 0), new Vector3(0.1f, 1f, 1f), glow);
+        for (int s = -1; s <= 1; s += 2)
+            Geo.Box(t, new Vector3(s * 3.05f, 2f, -2.55f), new Vector3(0.35f, 4.2f, 0.35f), Mat.Toon(wood));
+        Geo.Box(t, new Vector3(2f, 4.8f, 1f), new Vector3(0.8f, 2.2f, 0.8f), Mat.Toon(new Color(0.6f, 0.4f, 0.35f)));
+    }
+
+    static void Lantern(Vector2 p)
+    {
+        var t = Place("Farol", p);
+        Geo.Cyl(t, new Vector3(0, 1.5f, 0), new Vector3(0.18f, 1.5f, 0.18f), Mat.Toon(new Color(0.25f, 0.22f, 0.2f)));
+        Geo.Box(t, new Vector3(0, 3.2f, 0), new Vector3(0.6f, 0.7f, 0.6f), Mat.Toon(new Color(1f, 0.85f, 0.5f), 0, new Color(1f, 0.7f, 0.3f)));
+    }
+
+    static void Banner(Vector2 p, Color c)
+    {
+        var t = Place("Estandarte", p);
+        Geo.Cyl(t, new Vector3(0, 3f, 0), new Vector3(0.15f, 3f, 0.15f), Mat.Toon(new Color(0.4f, 0.3f, 0.2f)));
+        var flag = new GameObject("Bandera").transform;
+        flag.SetParent(FoliageRoot, false);
+        flag.position = Ground(p) + new Vector3(0, 4.6f, 0);
+        Geo.Box(flag, new Vector3(0.8f, 0, 0), new Vector3(1.6f, 1.8f, 0.05f), Mat.Toon(c, 1.2f));
+        Geo.Box(flag, new Vector3(0.8f, 0, -0.03f), new Vector3(0.7f, 0.7f, 0.02f), Mat.Toon(Story.AwsOrange, 1.2f));
+    }
+
+    static void Fence(Vector2 a, Vector2 b)
+    {
+        int posts = Mathf.CeilToInt(Vector2.Distance(a, b) / 2.5f);
+        Material wood = Mat.Toon(new Color(0.6f, 0.42f, 0.26f));
+        for (int i = 0; i <= posts; i++)
+        {
+            var p = Vector2.Lerp(a, b, (float)i / posts);
+            var t = Place("Valla", p, Mathf.Atan2(b.x - a.x, b.y - a.y) * Mathf.Rad2Deg);
+            Geo.Box(t, new Vector3(0, 0.6f, 0), new Vector3(0.25f, 1.2f, 0.25f), wood);
+            if (i < posts) Geo.Box(t, new Vector3(0, 0.85f, 1.25f), new Vector3(0.12f, 0.15f, 2.5f), wood);
+        }
+    }
+
+    static void BuildVillages()
+    {
+        // Villa Bucket
+        Color s3 = Story.S3Color;
+        var center = new Vector2(0, -100);
+        float[] angles = { 20, 75, 130, 200, 250, 310 };
+        foreach (float a in angles)
+        {
+            float r = a * Mathf.Deg2Rad;
+            var p = center + new Vector2(Mathf.Sin(r), Mathf.Cos(r)) * 21f;
+            House(p, a + 180f, a < 150 ? s3 : new Color(0.2f, 0.5f, 0.3f));
+        }
+        var fountain = Place("Fuente", center);
+        Geo.Cyl(fountain, new Vector3(0, 0.5f, 0), new Vector3(6f, 0.5f, 6f), Mat.Toon(new Color(0.75f, 0.73f, 0.7f)));
+        Geo.Cyl(fountain, new Vector3(0, 0.95f, 0), new Vector3(5.2f, 0.05f, 5.2f), Mat.Toon(new Color(0.35f, 0.7f, 0.9f), 0, new Color(0.1f, 0.25f, 0.35f)));
+        Geo.Cyl(fountain, new Vector3(0, 2f, 0), new Vector3(0.8f, 1.5f, 0.8f), Mat.Toon(new Color(0.8f, 0.78f, 0.74f)));
+        // "Bucket" gigante en la fuente
+        Geo.Cyl(fountain, new Vector3(0, 4f, 0), new Vector3(2.4f, 0.9f, 2.4f), Mat.Toon(s3));
+        Geo.Cyl(fountain, new Vector3(0, 4.95f, 0), new Vector3(2.6f, 0.08f, 2.6f), Mat.Toon(new Color(0.2f, 0.5f, 0.18f)));
+        var basin = new GameObject("Colision fuente");
+        basin.transform.SetParent(fountain, false);
+        basin.transform.localPosition = new Vector3(0, 1f, 0);
+        basin.AddComponent<BoxCollider>().size = new Vector3(8f, 2f, 8f);
+        for (int i = 0; i < 6; i++)
+        {
+            float a = i * 60f * Mathf.Deg2Rad;
+            Lantern(center + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 12f);
+        }
+        Banner(center + new Vector2(-6, 10), s3);
+        Banner(center + new Vector2(6, 10), s3);
+        // Puesto de Don Billing
+        var stall = Place("Puesto", new Vector2(-14, -107), 30f);
+        Solid(Geo.Box(stall, new Vector3(0, 0.6f, 0), new Vector3(4f, 1.2f, 1.6f), Mat.Toon(new Color(0.6f, 0.42f, 0.26f))));
+        Geo.Box(stall, new Vector3(0, 3f, 0.3f), new Vector3(4.6f, 0.2f, 2.6f), Mat.Toon(Story.AwsOrange), new Vector3(-12, 0, 0));
+        for (int s = -1; s <= 1; s += 2) Geo.Box(stall, new Vector3(s * 2f, 1.5f, 0.8f), new Vector3(0.2f, 3f, 0.2f), Mat.Toon(new Color(0.5f, 0.35f, 0.2f)));
+        for (int k = 0; k < 4; k++) Geo.Ball(stall, new Vector3(-1.4f + k * 0.9f, 1.45f, 0), Vector3.one * 0.5f, Mat.Toon(Color.HSVToRGB(k * 0.2f, 0.6f, 0.95f)));
+        Fence(new Vector2(-30, -85), new Vector2(-30, -116));
+        Fence(new Vector2(30, -85), new Vector2(30, -110));
+
+        // Aldea Instancia (Bosque de Cómputo)
+        var aldea = new Vector2(-102, -42);
+        for (int i = 0; i < 5; i++)
+        {
+            float a = (i * 72f + 15f) * Mathf.Deg2Rad;
+            House(aldea + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 15f, i * 72f + 195f, Story.EC2Color, 0.9f);
+        }
+        var forge = Place("Forja", new Vector2(-112, -50), 20f);
+        Solid(Geo.Box(forge, new Vector3(0, 1f, 0), new Vector3(3f, 2f, 3f), Mat.Toon(new Color(0.4f, 0.38f, 0.38f))));
+        Geo.Box(forge, new Vector3(0, 2.1f, 0), new Vector3(2.4f, 0.3f, 2.4f), Mat.Toon(new Color(1f, 0.45f, 0.1f), 0, new Color(1f, 0.35f, 0f)));
+        Geo.Box(forge, new Vector3(2.4f, 0.8f, 0), new Vector3(1.4f, 0.6f, 0.6f), Mat.Toon(new Color(0.25f, 0.25f, 0.28f)));
+        Lantern(aldea + new Vector2(5, 5));
+        Lantern(aldea + new Vector2(-5, -5));
+        Banner(aldea + new Vector2(0, 6), Story.EC2Color);
+        Banner(aldea + new Vector2(4, -6), Story.LambdaColor);
+
+        // Puerto Partición (Lago de Datos)
+        var port = new Vector2(54, -20);
+        House(port + new Vector2(-8, -6), 70f, Story.DynamoColor, 0.85f);
+        House(port + new Vector2(-6, 8), 120f, Story.DynamoColor, 0.85f);
+        House(port + new Vector2(6, -11), 10f, new Color(0.3f, 0.55f, 0.8f), 0.85f);
+        Banner(port + new Vector2(2, 2), Story.DynamoColor);
+        Vector2 toLake = (Story.LakeCenter - port).normalized;
+        var pier = new GameObject("Muelle").transform;
+        pier.SetParent(StaticRoot, false);
+        Vector2 pierStart = port + toLake * 10f;
+        pier.position = new Vector3(pierStart.x, 0.6f, pierStart.y);
+        pier.rotation = Quaternion.LookRotation(new Vector3(toLake.x, 0, toLake.y));
+        Geo.Box(pier, new Vector3(0, 0, 10f), new Vector3(3.2f, 0.3f, 22f), Mat.Toon(new Color(0.6f, 0.44f, 0.28f)));
+        for (int k = 0; k < 6; k++)
+            for (int s = -1; s <= 1; s += 2)
+                Geo.Cyl(pier, new Vector3(s * 1.5f, -2f, k * 4f), new Vector3(0.3f, 2.2f, 0.3f), Mat.Toon(new Color(0.45f, 0.32f, 0.2f)));
+        var boat = new GameObject("Barca").transform;
+        boat.SetParent(FoliageRoot, false);
+        Vector2 bp = pierStart + toLake * 14f + new Vector2(-toLake.y, toLake.x) * 4f;
+        boat.position = new Vector3(bp.x, 0.2f, bp.y);
+        boat.rotation = pier.rotation;
+        Geo.Box(boat, Vector3.zero, new Vector3(2.4f, 0.8f, 5f), Mat.Toon(new Color(0.55f, 0.35f, 0.2f)));
+        Geo.Cyl(boat, new Vector3(0, 2.2f, 0), new Vector3(0.15f, 2.2f, 0.15f), Mat.Toon(new Color(0.4f, 0.3f, 0.2f)));
+        Geo.Box(boat, new Vector3(0, 2.6f, 0.6f), new Vector3(0.05f, 2.6f, 1.8f), Mat.Toon(Color.white, 0.8f));
+        boat.gameObject.AddComponent<Bobber>();
+
+        // Refugio del Borde (Picos)
+        var refugio = new Vector2(-80, 78);
+        House(refugio + new Vector2(-8, 4), 90f, Story.CloudFrontColor, 0.85f);
+        House(refugio + new Vector2(6, 9), 200f, Story.CloudFrontColor, 0.85f);
+        Banner(refugio + new Vector2(0, -6), Story.CloudFrontColor);
+        Lantern(refugio + new Vector2(4, -4));
+
+        // Ciudadela IAM: murallas y torres rojas
+        var cit = new Vector2(96, 102);
+        Material stone = Mat.Toon(new Color(0.78f, 0.74f, 0.72f));
+        Material red = Mat.Toon(Story.IAMColor);
+        for (int i = 0; i < 12; i++)
+        {
+            if (i == 6 || i == 1) continue; // entradas (sur y noreste hacia el patio)
+            float a0 = i * 30f * Mathf.Deg2Rad, a1 = (i + 1) * 30f * Mathf.Deg2Rad;
+            var p0 = cit + new Vector2(Mathf.Sin(a0), Mathf.Cos(a0)) * 21f;
+            var p1 = cit + new Vector2(Mathf.Sin(a1), Mathf.Cos(a1)) * 21f;
+            var mid = (p0 + p1) / 2f;
+            var w = Place("Muralla", mid, Mathf.Atan2(p1.x - p0.x, p1.y - p0.y) * Mathf.Rad2Deg);
+            Solid(Geo.Box(w, new Vector3(0, 2.5f, 0), new Vector3(1.6f, 5f, Vector2.Distance(p0, p1) + 0.8f), stone));
+            Geo.Box(w, new Vector3(0, 5.2f, 0), new Vector3(1.9f, 0.5f, Vector2.Distance(p0, p1) + 1f), red);
+            var tw = Place("Torre", p0);
+            Solid(Geo.Cyl(tw, new Vector3(0, 4f, 0), new Vector3(3f, 4f, 3f), stone));
+            Geo.ConeObj(tw, new Vector3(0, 8f, 0), new Vector3(3.8f, 3.5f, 3.8f), red);
+        }
+        House(cit + new Vector2(-6, 4), 140f, Story.IAMColor, 0.8f);
+        House(cit + new Vector2(8, -4), 260f, Story.IAMColor, 0.8f);
+        Banner(cit + new Vector2(0, -10), Story.IAMColor);
+        Banner(cit + new Vector2(-4, -10), Story.IAMColor);
+    }
+
+    // ------------------------------------------------------------------ Torres Route 53
+
+    static void BuildTowers()
+    {
+        Towers = new Transform[Story.Towers.Length];
+        for (int i = 0; i < Story.Towers.Length; i++)
+        {
+            var baseT = Place("Torre Route 53", Story.Towers[i]);
+            Material stone = Mat.Toon(new Color(0.62f, 0.6f, 0.66f));
+            Solid(Geo.Cyl(baseT, new Vector3(0, 0.4f, 0), new Vector3(4f, 0.4f, 4f), stone));
+            Solid(Geo.Box(baseT, new Vector3(0, 3.4f, 0), new Vector3(1.2f, 6f, 1.2f), stone, new Vector3(0, 45, 0)));
+            Geo.PyramidObj(baseT, new Vector3(0, 6.3f, 0), new Vector3(2f, 1f, 2f), Mat.Toon(new Color(0.55f, 0.3f, 0.75f)));
+
+            var live = new GameObject("Orbe").transform;
+            live.SetParent(Root, false);
+            live.position = baseT.position + new Vector3(0, 8.2f, 0);
+            Geo.Ball(live, Vector3.zero, Vector3.one * 1.4f, Mat.Toon(new Color(0.5f, 0.5f, 0.55f)));
+            var ring = Geo.Cyl(live, Vector3.zero, new Vector3(2.6f, 0.04f, 2.6f), Mat.Toon(new Color(0.6f, 0.6f, 0.65f)), new Vector3(70, 0, 0));
+            ring.AddComponent<Spinner>().speed = new Vector3(0, 0, 60);
+            live.gameObject.AddComponent<Bobber>().amplitude = 0.3f;
+            Towers[i] = live;
+        }
+    }
+
+    public static void ActivateTower(int i)
+    {
+        var orb = Towers[i];
+        var glow = new Color(0.65f, 0.4f, 1f);
+        orb.GetChild(0).GetComponent<MeshRenderer>().sharedMaterial = Mat.Toon(glow, 0, new Color(0.45f, 0.2f, 0.8f));
+        orb.GetChild(1).GetComponent<MeshRenderer>().sharedMaterial = Mat.Toon(Story.AwsOrange, 0, new Color(0.6f, 0.3f, 0f));
+        if (orb.Find("Halo") == null)
+        {
+            var halo = Geo.Mesh(Geo.Primitive(PrimitiveType.Quad), orb, "Halo", Vector3.zero, Vector3.one * 5f, Mat.FX(new Color(0.7f, 0.45f, 1f, 0.6f)));
+            halo.AddComponent<Billboard>();
+        }
+    }
+
+    // ------------------------------------------------------------------ Arenas de jefes
+
+    static void BuildArenas()
+    {
+        for (int b = 0; b < Story.Bosses.Length - 1; b++)
+        {
+            var def = Story.Bosses[b];
+            var t = Place("Arena " + def.name, def.arena);
+            Geo.Cyl(t, new Vector3(0, 0.05f, 0), new Vector3(def.arenaRadius * 2f, 0.1f, def.arenaRadius * 2f), Mat.Toon(new Color(0.7f, 0.68f, 0.64f)));
+            Geo.Cyl(t, new Vector3(0, 0.08f, 0), new Vector3(def.arenaRadius * 1.6f, 0.1f, def.arenaRadius * 1.6f), Mat.Toon(new Color(0.62f, 0.6f, 0.58f)));
+            var rune = Geo.Mesh(Geo.FlatQuad, t, "Runa", new Vector3(0, 0.2f, 0), Vector3.one * def.arenaRadius * 1.5f,
+                                Mat.FXInstance(new Color(def.color.r + 0.3f, def.color.g + 0.2f, def.color.b + 0.3f, 0.35f), Mat.Ring));
+            rune.transform.SetParent(FoliageRoot, true);
+            rune.AddComponent<Spinner>().speed = new Vector3(0, 8, 0);
+            for (int k = 0; k < 8; k++)
+            {
+                float a = k * 45f * Mathf.Deg2Rad;
+                var p = def.arena + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * (def.arenaRadius + 1.5f);
+                var st = Place("Monolito", p, k * 45f);
+                Solid(Geo.Box(st, new Vector3(0, 2.2f, 0), new Vector3(1.4f, 4.4f, 0.9f), Mat.Toon(new Color(0.5f, 0.48f, 0.52f))));
+                Geo.Box(st, new Vector3(0, 3f, -0.46f), new Vector3(0.5f, 0.5f, 0.05f), Mat.Toon(def.color, 0, def.color * 0.6f));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Portales de mazmorra
+
+    public static Transform[] Portals;
+
+    static void BuildDungeons()
+    {
+        Portals = new Transform[Story.Dungeons.Length];
+        for (int i = 0; i < Story.Dungeons.Length; i++)
+        {
+            var d = Story.Dungeons[i];
+            var t = Place("Mazmorra " + d.name, d.pos);
+            Material stone = Mat.Toon(new Color(0.45f, 0.44f, 0.5f));
+            Geo.Cyl(t, new Vector3(0, 0.05f, 0), new Vector3(26f, 0.1f, 26f), Mat.Toon(new Color(0.55f, 0.54f, 0.58f)));
+            for (int s = -1; s <= 1; s += 2)
+                Solid(Geo.Box(t, new Vector3(s * 2.6f, 3f, 0), new Vector3(1.2f, 6f, 1.2f), stone));
+            Solid(Geo.Box(t, new Vector3(0, 6.4f, 0), new Vector3(6.6f, 1f, 1.4f), stone));
+            Geo.Box(t, new Vector3(0, 6.4f, -0.72f), new Vector3(3f, 0.5f, 0.05f), Mat.Toon(d.color, 0, d.color * 0.6f));
+            var swirl = new GameObject("Portal").transform;
+            swirl.SetParent(Root, false);
+            swirl.position = t.position + new Vector3(0, 3f, 0);
+            Geo.Mesh(Geo.Primitive(PrimitiveType.Quad), swirl, "Vortex", Vector3.zero, new Vector3(4f, 5.6f, 1f), Mat.FXInstance(new Color(d.color.r, d.color.g, d.color.b, 0.7f), Mat.Ring))
+               .AddComponent<Spinner>().speed = new Vector3(0, 0, 120);
+            Geo.Mesh(Geo.Primitive(PrimitiveType.Quad), swirl, "Glow", Vector3.zero, new Vector3(4.4f, 6f, 1f), Mat.FXInstance(new Color(d.color.r, d.color.g, d.color.b, 0.35f)));
+            Portals[i] = swirl;
+            for (int k = 0; k < 6; k++)
+            {
+                float a = k * 60f * Mathf.Deg2Rad;
+                var pillar = Place("Columna", d.pos + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 13.5f);
+                Solid(Geo.Cyl(pillar, new Vector3(0, 1.5f, 0), new Vector3(0.9f, 1.5f, 0.9f), stone));
+                Geo.Ball(pillar, new Vector3(0, 3.3f, 0), Vector3.one * 0.7f, Mat.Toon(d.color, 0, d.color * 0.5f));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Fortaleza de Lord Downtime
+
+    static void BuildFortress()
+    {
+        var c = new Vector2(0, 155);
+        Material dark = Mat.Toon(new Color(0.28f, 0.25f, 0.32f));
+        Material trim = Mat.Toon(new Color(0.5f, 0.1f, 0.15f), 0, new Color(0.35f, 0.02f, 0.05f));
+        const float R = 31f;
+        for (int i = 0; i < 16; i++)
+        {
+            float a0 = (i * 22.5f + 191.25f) * Mathf.Deg2Rad;
+            float a1 = ((i + 1) * 22.5f + 191.25f) * Mathf.Deg2Rad;
+            var p0 = c + new Vector2(Mathf.Sin(a0), Mathf.Cos(a0)) * R;
+            var p1 = c + new Vector2(Mathf.Sin(a1), Mathf.Cos(a1)) * R;
+            if (i == 15) continue; // hueco de la puerta (sur)
+            var mid = (p0 + p1) / 2f;
+            var w = Place("Muro", mid, Mathf.Atan2(p1.x - p0.x, p1.y - p0.y) * Mathf.Rad2Deg);
+            Solid(Geo.Box(w, new Vector3(0, 4f, 0), new Vector3(2.2f, 8f, Vector2.Distance(p0, p1) + 1f), dark));
+            Geo.Box(w, new Vector3(0, 8.3f, 0), new Vector3(2.6f, 0.6f, Vector2.Distance(p0, p1) + 1.2f), trim);
+            var tw = Place("Torreón", p0);
+            Solid(Geo.Cyl(tw, new Vector3(0, 6f, 0), new Vector3(3.6f, 6f, 3.6f), dark));
+            Geo.ConeObj(tw, new Vector3(0, 12f, 0), new Vector3(4.4f, 6f, 4.4f), Mat.Toon(new Color(0.18f, 0.16f, 0.22f)));
+            Geo.Ball(tw, new Vector3(0, 18.4f, 0), Vector3.one * 0.8f, Mat.Toon(new Color(1f, 0.2f, 0.2f), 0, new Color(1f, 0.1f, 0.1f)));
+        }
+        // Trono
+        var throne = Place("Trono", c + new Vector2(0, 22));
+        Solid(Geo.Box(throne, new Vector3(0, 1f, 0), new Vector3(8f, 2f, 5f), dark));
+        Geo.Box(throne, new Vector3(0, 6f, 1.5f), new Vector3(5f, 10f, 1.2f), dark);
+        Geo.Box(throne, new Vector3(0, 9f, 0.85f), new Vector3(3f, 3f, 0.1f), trim);
+        // Grietas de lava
+        for (int k = 0; k < 14; k++)
+        {
+            float a = k * 137.5f * Mathf.Deg2Rad;
+            float r = 6f + (k * 7.3f) % 20f;
+            var p = c + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r;
+            var crack = Place("Grieta", p, k * 53f);
+            Geo.Box(crack, new Vector3(0, 0.05f, 0), new Vector3(0.5f, 0.1f, 4f + (k % 3) * 2f), Mat.Toon(new Color(1f, 0.35f, 0.1f), 0, new Color(1f, 0.3f, 0.05f)));
+        }
+        // Barrera de la puerta
+        var gate = Ground(Story.GatePos + new Vector2(0, 2));
+        GateBarrier = new GameObject("Barrera");
+        GateBarrier.transform.SetParent(Root, false);
+        GateBarrier.transform.position = gate + new Vector3(0, 5f, 0);
+        var wall = Geo.Mesh(Geo.Primitive(PrimitiveType.Quad), GateBarrier.transform, "Velo", Vector3.zero, new Vector3(18f, 10f, 1f),
+                            Mat.FXInstance(new Color(1f, 0.15f, 0.25f, 0.45f), Mat.Solid));
+        wall.AddComponent<Pulse>();
+        var col = GateBarrier.AddComponent<BoxCollider>();
+        col.size = new Vector3(18f, 10f, 1.5f);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            var pillar = Place("Pilar", Story.GatePos + new Vector2(s * 9.5f, 2));
+            Solid(Geo.Box(pillar, new Vector3(0, 5f, 0), new Vector3(2f, 10f, 2f), dark));
+            Geo.Ball(pillar, new Vector3(0, 10.6f, 0), Vector3.one * 1.2f, Mat.Toon(new Color(1f, 0.2f, 0.2f), 0, new Color(1f, 0.1f, 0.1f)));
+        }
+    }
+
+    // ------------------------------------------------------------------ Naturaleza
+
+    static void BuildNature()
+    {
+        var rng = new System.Random(1234);
+        Material trunk = Mat.Toon(new Color(0.48f, 0.33f, 0.2f));
+        Material deadTrunk = Mat.Toon(new Color(0.25f, 0.2f, 0.22f));
+        Material[] leaves =
+        {
+            Mat.Toon(new Color(0.3f, 0.65f, 0.28f), 1f), Mat.Toon(new Color(0.42f, 0.74f, 0.3f), 1f),
+            Mat.Toon(new Color(0.95f, 0.62f, 0.7f), 1f), Mat.Toon(new Color(0.98f, 0.75f, 0.3f), 1f)
+        };
+        Material[] pine = { Mat.Toon(new Color(0.16f, 0.45f, 0.28f), 0.8f), Mat.Toon(new Color(0.2f, 0.52f, 0.3f), 0.8f) };
+        Material[] rocks = { Mat.Toon(new Color(0.6f, 0.58f, 0.56f)), Mat.Toon(new Color(0.52f, 0.5f, 0.52f)) };
+        Material[] flowers =
+        {
+            Mat.Toon(new Color(1f, 0.85f, 0.25f)), Mat.Toon(new Color(1f, 0.45f, 0.55f)), Mat.Toon(new Color(0.65f, 0.55f, 1f)), Mat.Toon(Color.white)
+        };
+        Material bush = Mat.Toon(new Color(0.28f, 0.6f, 0.3f), 0.6f);
+
+        int trees = 0, attempts = 0;
+        while (trees < 520 && attempts++ < 6000)
+        {
+            var p = new Vector2((float)rng.NextDouble() * 360f - 180f, (float)rng.NextDouble() * 360f - 180f);
+            float h = Height(p.x, p.y);
+            if (h < 1.2f || h > 30f || Slope(p.x, p.y) > 0.55f) continue;
+            if (NearFlat(p, 4f) || DistToPaths(p) < 4f) continue;
+            int region = RegionAt(Ground(p));
+            float density = region == 1 ? 1f : region == 5 ? 0.35f : region == 3 ? 0.55f : 0.3f;
+            if (rng.NextDouble() > density) continue;
+            var t = new GameObject("Árbol").transform;
+            t.SetParent(FoliageRoot, false);
+            t.position = Ground(p) - Vector3.up * 0.2f;
+            t.rotation = Quaternion.Euler(0, (float)rng.NextDouble() * 360f, 0);
+            float s = 0.8f + (float)rng.NextDouble() * 0.7f;
+            t.localScale = Vector3.one * s;
+            if (region == 5)
+            {
+                Geo.Cyl(t, new Vector3(0, 2f, 0), new Vector3(0.45f, 2f, 0.45f), deadTrunk);
+                Geo.Cyl(t, new Vector3(0.6f, 3.2f, 0), new Vector3(0.2f, 1f, 0.2f), deadTrunk, new Vector3(0, 0, -45));
+                Geo.Cyl(t, new Vector3(-0.5f, 2.6f, 0), new Vector3(0.18f, 0.8f, 0.18f), deadTrunk, new Vector3(0, 0, 50));
+            }
+            else if (region == 1 || region == 3 || rng.NextDouble() < 0.3)
+            {
+                var m = pine[rng.Next(pine.Length)];
+                Geo.Cyl(t, new Vector3(0, 1f, 0), new Vector3(0.5f, 1f, 0.5f), trunk);
+                Geo.ConeObj(t, new Vector3(0, 1.6f, 0), new Vector3(4f, 3.2f, 4f), m);
+                Geo.ConeObj(t, new Vector3(0, 3.4f, 0), new Vector3(3.2f, 2.8f, 3.2f), m);
+                Geo.ConeObj(t, new Vector3(0, 5f, 0), new Vector3(2.2f, 2.4f, 2.2f), m);
+            }
+            else
+            {
+                var m = leaves[rng.NextDouble() < 0.12 ? 2 + rng.Next(2) : rng.Next(2)];
+                Geo.Cyl(t, new Vector3(0, 1.4f, 0), new Vector3(0.5f, 1.4f, 0.5f), trunk);
+                Geo.Ball(t, new Vector3(0, 3.6f, 0), new Vector3(3.6f, 3f, 3.6f), m);
+                Geo.Ball(t, new Vector3(0.9f, 3f, 0.5f), new Vector3(2.4f, 2f, 2.4f), m);
+                Geo.Ball(t, new Vector3(-0.8f, 3.2f, -0.6f), new Vector3(2.2f, 2f, 2.2f), m);
+            }
+            var cap = t.gameObject.AddComponent<CapsuleCollider>();
+            cap.radius = 0.5f;
+            cap.height = 4f;
+            cap.center = new Vector3(0, 2f, 0);
+            // Copa: solo la detecta la cámara (para no quedar tapada por los árboles)
+            var crown = t.gameObject.AddComponent<SphereCollider>();
+            crown.isTrigger = true;
+            crown.radius = 2.4f;
+            crown.center = new Vector3(0, 3.6f, 0);
+            trees++;
+        }
+
+        int placed = 0;
+        attempts = 0;
+        while (placed < 160 && attempts++ < 3000)
+        {
+            var p = new Vector2((float)rng.NextDouble() * 370f - 185f, (float)rng.NextDouble() * 370f - 185f);
+            if (NearFlat(p, 2f) || DistToPaths(p) < 3f || Height(p.x, p.y) < -0.5f) continue;
+            var t = new GameObject("Roca").transform;
+            t.SetParent(StaticRoot, false);
+            t.position = Ground(p);
+            float s = 0.6f + (float)rng.NextDouble() * 2.2f;
+            var rock = Geo.Ball(t, Vector3.zero, new Vector3(s * 1.4f, s, s * 1.1f), rocks[rng.Next(2)],
+                                new Vector3((float)rng.NextDouble() * 30f, (float)rng.NextDouble() * 360f, 0));
+            if (s > 1.4f) rock.AddComponent<SphereCollider>();
+            placed++;
+        }
+
+        placed = 0;
+        attempts = 0;
+        while (placed < 260 && attempts++ < 4000)
+        {
+            var p = new Vector2((float)rng.NextDouble() * 340f - 170f, (float)rng.NextDouble() * 340f - 170f);
+            float h = Height(p.x, p.y);
+            if (h < 1.2f || h > 24f || DistToPaths(p) < 2.5f || Vector2.Distance(p, new Vector2(0, 150)) < 40f) continue;
+            var t = new GameObject("Flores").transform;
+            t.SetParent(StaticRoot, false);
+            t.position = Ground(p);
+            if (rng.NextDouble() < 0.4)
+            {
+                Geo.Ball(t, new Vector3(0, 0.4f, 0), new Vector3(1.8f, 1.2f, 1.8f), bush);
+                Geo.Ball(t, new Vector3(0.7f, 0.3f, 0.3f), new Vector3(1.2f, 0.9f, 1.2f), bush);
+            }
+            else
+            {
+                var m = flowers[rng.Next(flowers.Length)];
+                for (int k = 0; k < 5; k++)
+                {
+                    var o = new Vector3((float)rng.NextDouble() * 1.6f - 0.8f, 0.25f, (float)rng.NextDouble() * 1.6f - 0.8f);
+                    Geo.Ball(t, o, Vector3.one * 0.32f, m);
+                }
+            }
+            placed++;
+        }
+
+        // Cristales de datos en la Ciudadela y la Fortaleza
+        Material crystalBlue = Mat.Toon(new Color(0.55f, 0.75f, 1f), 0, new Color(0.2f, 0.35f, 0.7f));
+        Material crystalRed = Mat.Toon(new Color(1f, 0.4f, 0.45f), 0, new Color(0.6f, 0.05f, 0.1f));
+        for (int k = 0; k < 40; k++)
+        {
+            bool fortress = k % 2 == 0;
+            Vector2 c = fortress ? new Vector2(0, 150) : new Vector2(110, 120);
+            float a = (float)rng.NextDouble() * Mathf.PI * 2f;
+            float r = (fortress ? 36f : 28f) + (float)rng.NextDouble() * 18f;
+            var p = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+            if (NearFlat(p, 1f) || DistToPaths(p) < 3f) continue;
+            var t = Place("Cristal", p, (float)rng.NextDouble() * 360f);
+            float s = 1f + (float)rng.NextDouble() * 1.5f;
+            Geo.PyramidObj(t, Vector3.zero, new Vector3(s, s * 3f, s), fortress ? crystalRed : crystalBlue, new Vector3(8, 0, 6));
+            Geo.PyramidObj(t, new Vector3(s * 0.7f, 0, 0), new Vector3(s * 0.6f, s * 1.8f, s * 0.6f), fortress ? crystalRed : crystalBlue, new Vector3(0, 0, -20));
+        }
+    }
+
+    // ------------------------------------------------------------------ Cofres
+
+    static void PlaceChests()
+    {
+        ChestSpots.Clear();
+        ChestSpots.Add(Ground(Story.TutorialChest));
+        var rng = new System.Random(77);
+        Vector2[] centers =
+        {
+            new Vector2(30, -80), new Vector2(-40, -90), new Vector2(-90, -10), new Vector2(-130, -40), new Vector2(-60, 30),
+            new Vector2(-150, 60), new Vector2(40, 30), new Vector2(150, -40), new Vector2(160, 40), new Vector2(80, 70),
+            new Vector2(-40, 90), new Vector2(-140, 140), new Vector2(-100, 60), new Vector2(130, 150), new Vector2(60, 140),
+            new Vector2(-30, 130), new Vector2(30, 128), new Vector2(0, -150), new Vector2(-70, -150), new Vector2(100, -100),
+            new Vector2(-160, -100), new Vector2(160, -140), new Vector2(0, 20), new Vector2(-20, 60), new Vector2(150, 100),
+            new Vector2(0, 170), new Vector2(-14, 162),
+        };
+        foreach (var c in centers)
+        {
+            for (int tries = 0; tries < 30; tries++)
+            {
+                var p = c + new Vector2((float)rng.NextDouble() * 16f - 8f, (float)rng.NextDouble() * 16f - 8f);
+                float h = Height(p.x, p.y);
+                if (h < 1f || Slope(p.x, p.y) > 0.5f) continue;
+                if (Physics.CheckSphere(Ground(p) + Vector3.up, 1.2f)) continue;
+                ChestSpots.Add(Ground(p));
+                break;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------- Pequeñas animaciones
+
+public class Spinner : MonoBehaviour
+{
+    public Vector3 speed = new Vector3(0, 90, 0);
+    void Update() { transform.Rotate(speed * Time.deltaTime, Space.Self); }
+}
+
+public class Bobber : MonoBehaviour
+{
+    public float amplitude = 0.15f, frequency = 1.2f;
+    Vector3 start;
+    float phase;
+    void Start() { start = transform.localPosition; phase = Random.value * 10f; }
+    void Update()
+    {
+        transform.localPosition = start + Vector3.up * Mathf.Sin(Time.time * frequency + phase) * amplitude;
+    }
+}
+
+public class Pulse : MonoBehaviour
+{
+    Material m;
+    Color baseColor;
+    void Start()
+    {
+        m = GetComponent<Renderer>().material;
+        baseColor = m.GetColor("_Color");
+    }
+    void Update()
+    {
+        var c = baseColor;
+        c.a = baseColor.a * (0.6f + 0.4f * Mathf.Sin(Time.time * 3f));
+        m.SetColor("_Color", c);
+    }
+}

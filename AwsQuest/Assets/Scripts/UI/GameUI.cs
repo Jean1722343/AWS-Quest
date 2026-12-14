@@ -1,0 +1,933 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>Toda la interfaz de AWS Quest, construida por código y pensada para pantallas táctiles.</summary>
+public class GameUI : MonoBehaviour
+{
+    Game game;
+    Canvas hud, overlay, dialogCanvas, modalCanvas;
+    GameObject hudRoot, controls;
+
+    // HUD
+    Text nameText, hpText, capText, creditsText, questTitle, questDesc, questDist, ammoText, potionText, dungeonText;
+    RectTransform hpFill, capFill, xpFill, compass;
+    Joystick joystick;
+    Button interactBtn;
+    Text interactLabel;
+    public Interactable CurrentInteract { get; private set; }
+    readonly Image[] spellBg = new Image[6];
+    readonly Image[] spellCd = new Image[6];
+    readonly GameObject[] spellBtn = new GameObject[6];
+    GameObject bossPanel;
+    Text bossName;
+    RectTransform bossFill;
+    Image hurtVignette;
+    float hurtAlpha;
+    Boss trackedBoss;
+    RectTransform toastStack;
+    GameObject emotePanel;
+
+    // Diálogo
+    GameObject dialogRoot;
+    Text dialogName, dialogText;
+    Image dialogTag;
+    string[] lines;
+    int lineIndex;
+    float typeT;
+    Action dialogDone;
+    string speaker, voiceKey;
+    Color speakerColor;
+
+    // Modales
+    GameObject modalRoot;
+    RectTransform modalPanel;
+    readonly Stack<Action> modalStackDummy = new Stack<Action>();
+
+    public bool DialogueActive { get { return dialogRoot != null && dialogRoot.activeSelf; } }
+    public bool ModalOpen { get { return modalRoot != null && modalRoot.activeSelf; } }
+    public bool JoystickActive { get { return joystick != null && joystick.Held; } }
+    public Vector2 JoystickValue { get { return JoystickActive ? joystick.Value : Vector2.zero; } }
+
+    static readonly Color Panel = new Color(0.06f, 0.08f, 0.14f, 0.78f);
+    static readonly Color PanelSolid = new Color(0.08f, 0.1f, 0.17f, 0.97f);
+    static readonly Color Gold = new Color(1f, 0.78f, 0.3f);
+
+    // ================================================================== Construcción
+
+    public void Build(Game g)
+    {
+        game = g;
+        UIFactory.EnsureEventSystem();
+        hud = UIFactory.CreateCanvas("HUD", 0, transform);
+        overlay = UIFactory.CreateCanvas("Overlay", 10, transform);
+        dialogCanvas = UIFactory.CreateCanvas("Dialogue", 20, transform);
+        modalCanvas = UIFactory.CreateCanvas("Modal", 30, transform);
+        BuildHud();
+        BuildOverlay();
+        BuildDialogue();
+        BuildModal();
+        ShowHud(false);
+    }
+
+    public void ShowHud(bool show) { hudRoot.SetActive(show); }
+
+    Text Txt(Transform parent, string text, int size, TextAnchor a, Color c, float x0, float y0, float x1, float y1, bool bold = false)
+    {
+        var r = UIFactory.Rect(parent, "T");
+        UIFactory.SetAnchors(r, x0, y0, x1, y1);
+        var t = UIFactory.Label(r, text, size, a, c);
+        if (bold) t.fontStyle = FontStyle.Bold;
+        t.resizeTextForBestFit = true;
+        t.resizeTextMinSize = Mathf.Max(12, size / 2);
+        t.resizeTextMaxSize = size;
+        return t;
+    }
+
+    Image Circle(Transform parent, string name, Color c, Vector2 anchor, Vector2 pos, float size)
+    {
+        var img = UIFactory.Box(parent, name, c);
+        img.sprite = UIFactory.Circle;
+        UIFactory.Place(img.rectTransform, anchor, pos, new Vector2(size, size));
+        return img;
+    }
+
+    void BuildHud()
+    {
+        hudRoot = UIFactory.Rect(hud.transform, "HudRoot").gameObject;
+        UIFactory.Stretch((RectTransform)hudRoot.transform);
+
+        // Zona para girar la cámara (mitad derecha), debajo de los botones
+        var drag = UIFactory.Box(hudRoot.transform, "CameraDrag", new Color(0, 0, 0, 0));
+        UIFactory.SetAnchors(drag.rectTransform, 0.38f, 0f, 1f, 0.85f);
+        drag.gameObject.AddComponent<CameraDrag>();
+
+        // Estado de Cody
+        var stats = UIFactory.Box(hudRoot.transform, "Stats", Panel);
+        UIFactory.Place(stats.rectTransform, new Vector2(0, 1), new Vector2(24, -24), new Vector2(560, 158));
+        var face = Circle(stats.transform, "Face", Cody.Skin, new Vector2(0, 0.5f), new Vector2(14, 0), 118);
+        Txt(face.transform, "C", 70, TextAnchor.MiddleCenter, Color.white, 0, 0, 1, 1, true);
+        nameText = Txt(stats.transform, "", 30, TextAnchor.MiddleLeft, Color.white, 0.27f, 0.72f, 0.98f, 0.96f, true);
+        RectTransform bar;
+        hpFill = UIFactory.Bar(stats.transform, new Color(0, 0, 0, 0.6f), new Color(0.3f, 0.9f, 0.4f), out bar);
+        UIFactory.SetAnchors(bar, 0.27f, 0.42f, 0.97f, 0.68f);
+        hpText = UIFactory.Label(bar, "", 22, TextAnchor.MiddleCenter, Color.white);
+        capFill = UIFactory.Bar(stats.transform, new Color(0, 0, 0, 0.6f), new Color(0.3f, 0.6f, 1f), out bar);
+        UIFactory.SetAnchors(bar, 0.27f, 0.17f, 0.97f, 0.38f);
+        capText = UIFactory.Label(bar, "", 20, TextAnchor.MiddleCenter, Color.white);
+        xpFill = UIFactory.Bar(stats.transform, new Color(0, 0, 0, 0.6f), Story.AwsOrange, out bar);
+        UIFactory.SetAnchors(bar, 0.27f, 0.05f, 0.97f, 0.11f);
+
+        // Misión actual + brújula
+        var quest = UIFactory.Box(hudRoot.transform, "Quest", Panel);
+        UIFactory.Place(quest.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -24), new Vector2(760, 128));
+        questTitle = Txt(quest.transform, "", 28, TextAnchor.MiddleLeft, Gold, 0.13f, 0.62f, 0.98f, 0.95f, true);
+        questDesc = Txt(quest.transform, "", 24, TextAnchor.UpperLeft, Color.white, 0.13f, 0.05f, 0.98f, 0.6f);
+        var compassBg = Circle(quest.transform, "Compass", new Color(1, 1, 1, 0.12f), new Vector2(0, 0.5f), new Vector2(10, 6), 78);
+        compass = UIFactory.Rect(compassBg.transform, "Arrow");
+        UIFactory.Place(compass, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(60, 60));
+        var arrowImg = UIFactory.Box(compass, "Tri", Gold);
+        UIFactory.Place(arrowImg.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, 8), new Vector2(26, 26));
+        arrowImg.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
+        var stem = UIFactory.Box(compass, "Stem", Gold);
+        UIFactory.Place(stem.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0, -10), new Vector2(10, 28));
+        questDist = Txt(quest.transform, "", 20, TextAnchor.MiddleCenter, Color.white, 0f, -0.32f, 0.13f, 0.02f);
+
+        dungeonText = Txt(hudRoot.transform, "", 30, TextAnchor.MiddleCenter, new Color(1f, 0.6f, 0.5f), 0.3f, 0.78f, 0.7f, 0.84f, true);
+        dungeonText.gameObject.AddComponent<Outline>().effectColor = Color.black;
+
+        // Créditos y menú
+        var top = UIFactory.Box(hudRoot.transform, "TopRight", Panel);
+        UIFactory.Place(top.rectTransform, new Vector2(1, 1), new Vector2(-24, -24), new Vector2(330, 70));
+        creditsText = Txt(top.transform, "", 32, TextAnchor.MiddleCenter, Gold, 0.03f, 0f, 0.97f, 1f, true);
+        Text l;
+        var menu = UIFactory.Btn(hudRoot.transform, "Menú", 28, new Color(0.18f, 0.22f, 0.35f, 0.9f), () => OpenMenu(0), out l);
+        UIFactory.Place(menu.image.rectTransform, new Vector2(1, 1), new Vector2(-24, -104), new Vector2(160, 64));
+        var emotes = UIFactory.Btn(hudRoot.transform, "Emotes", 28, new Color(0.18f, 0.22f, 0.35f, 0.9f), ToggleEmotes, out l);
+        UIFactory.Place(emotes.image.rectTransform, new Vector2(1, 1), new Vector2(-194, -104), new Vector2(160, 64));
+        BuildEmotePanel();
+
+        // Controles
+        controls = UIFactory.Rect(hudRoot.transform, "Controls").gameObject;
+        UIFactory.Stretch((RectTransform)controls.transform);
+        var stick = Circle(controls.transform, "Joystick", new Color(1, 1, 1, 0.18f), new Vector2(0, 0), new Vector2(70, 60), 320);
+        var knob = Circle(stick.transform, "Knob", new Color(1, 1, 1, 0.6f), new Vector2(0.5f, 0.5f), Vector2.zero, 130);
+        knob.raycastTarget = false;
+        joystick = stick.gameObject.AddComponent<Joystick>();
+        joystick.knob = knob.rectTransform;
+
+        var br = new Vector2(1, 0);
+        ActionButton("Atacar", new Color(0.95f, 0.55f, 0.15f, 0.95f), br, new Vector2(-70, 70), 210, () => game.player.Attack(), 34);
+        ActionButton("Rodar", new Color(0.3f, 0.65f, 0.95f, 0.9f), br, new Vector2(-300, 40), 130, () => game.player.Dodge(), 26);
+        var potion = ActionButton("", new Color(0.3f, 0.75f, 0.45f, 0.9f), br, new Vector2(-440, 40), 110, () => game.player.UsePotion(), 22);
+        potionText = potion.GetComponentInChildren<Text>();
+
+        // Hechizos: S3 (disparo) + 5 servicios en arco
+        Vector2[] spellPos =
+        {
+            new Vector2(-300, 190), new Vector2(-280, 330), new Vector2(-165, 300), new Vector2(-60, 300), new Vector2(-400, 290), new Vector2(-420, 165)
+        };
+        for (int i = 0; i < 6; i++)
+        {
+            int idx = i;
+            var def = Story.Spells[i];
+            float size = i == 0 ? 120 : 105;
+            var b = ActionButton(def.shortName, def.color, br, spellPos[i], size, () => game.player.Cast(idx), i == 0 ? 30 : 28);
+            spellBg[i] = b.GetComponent<Image>();
+            var cd = UIFactory.Box(b.transform, "Cooldown", new Color(0, 0, 0, 0.6f));
+            cd.sprite = UIFactory.Circle;
+            cd.type = Image.Type.Filled;
+            cd.fillMethod = Image.FillMethod.Radial360;
+            cd.fillOrigin = 2;
+            cd.raycastTarget = false;
+            UIFactory.Stretch(cd.rectTransform);
+            spellCd[i] = cd;
+            spellBtn[i] = b;
+        }
+        ammoText = Txt(spellBtn[0].transform, "", 22, TextAnchor.LowerCenter, Color.white, 0, -0.32f, 1, 0.05f, true);
+        ammoText.gameObject.AddComponent<Outline>().effectColor = Color.black;
+
+        interactBtn = UIFactory.Btn(controls.transform, "", 30, Story.AwsOrange, () => { if (CurrentInteract != null) CurrentInteract.Use(); }, out interactLabel);
+        UIFactory.Place(interactBtn.image.rectTransform, new Vector2(1, 0), new Vector2(-560, 300), new Vector2(430, 96));
+        interactBtn.gameObject.SetActive(false);
+
+        // Barra de jefe
+        bossPanel = UIFactory.Rect(hudRoot.transform, "Boss").gameObject;
+        var bp = (RectTransform)bossPanel.transform;
+        UIFactory.Place(bp, new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(980, 86));
+        bossName = Txt(bp, "", 30, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.85f), 0, 0.5f, 1, 1, true);
+        bossName.gameObject.AddComponent<Outline>().effectColor = Color.black;
+        bossFill = UIFactory.Bar(bp, new Color(0, 0, 0, 0.7f), new Color(0.85f, 0.15f, 0.2f), out bar);
+        UIFactory.SetAnchors(bar, 0f, 0f, 1f, 0.42f);
+        bossPanel.SetActive(false);
+
+        // Viñeta roja al recibir daño
+        hurtVignette = UIFactory.Box(hudRoot.transform, "Hurt", new Color(1, 0, 0, 0));
+        hurtVignette.sprite = Sprite.Create(Vignette(), new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f));
+        hurtVignette.raycastTarget = false;
+        UIFactory.Stretch(hurtVignette.rectTransform);
+    }
+
+    static Texture2D Vignette()
+    {
+        var tex = new Texture2D(64, 64);
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x, y), new Vector2(31.5f, 31.5f)) / 45f;
+                tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01((d - 0.55f) * 2.2f)));
+            }
+        tex.Apply();
+        return tex;
+    }
+
+    GameObject ActionButton(string label, Color c, Vector2 anchor, Vector2 pos, float size, Action onPress, int fontSize)
+    {
+        var img = Circle(controls.transform, label, c, anchor, pos, size);
+        var b = img.gameObject.AddComponent<PressButton>();
+        b.onPress = onPress;
+        var ring = img.gameObject.AddComponent<Outline>();
+        ring.effectColor = new Color(1, 1, 1, 0.5f);
+        ring.effectDistance = new Vector2(3, -3);
+        var t = UIFactory.Label(img.transform, label, fontSize, TextAnchor.MiddleCenter, Color.white, 6f);
+        t.fontStyle = FontStyle.Bold;
+        t.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.5f);
+        return img.gameObject;
+    }
+
+    void BuildEmotePanel()
+    {
+        var p = UIFactory.Box(hudRoot.transform, "Emotes", PanelSolid);
+        UIFactory.Place(p.rectTransform, new Vector2(1, 1), new Vector2(-24, -180), new Vector2(520, 300));
+        emotePanel = p.gameObject;
+        for (int i = 0; i < Cody.EmoteNames.Length; i++)
+        {
+            int idx = i;
+            Text l;
+            var b = UIFactory.Btn(p.transform, Cody.EmoteNames[i], 26, new Color(0.25f, 0.3f, 0.5f), () => { game.player.Emote(idx); emotePanel.SetActive(false); }, out l);
+            float x = (i % 2) * 0.5f, y = 1f - (i / 2 + 1) * 0.333f;
+            UIFactory.SetAnchors(b.image.rectTransform, x + 0.02f, y + 0.03f, x + 0.48f, y + 0.3f);
+        }
+        emotePanel.SetActive(false);
+    }
+
+    void ToggleEmotes() { emotePanel.SetActive(!emotePanel.activeSelf); }
+
+    void BuildOverlay()
+    {
+        toastStack = UIFactory.Rect(overlay.transform, "Toasts");
+        UIFactory.Place(toastStack, new Vector2(0.5f, 0.2f), Vector2.zero, new Vector2(1000, 330));
+        var layout = toastStack.gameObject.AddComponent<VerticalLayoutGroup>();
+        layout.childAlignment = TextAnchor.LowerCenter;
+        layout.spacing = 6;
+        layout.childControlHeight = false;
+        layout.childControlWidth = true;
+        layout.childForceExpandHeight = false;
+    }
+
+    // ================================================================== Actualización del HUD
+
+    void Update()
+    {
+        if (game == null || game.player == null) return;
+        var s = game.save;
+        var p = game.player;
+        string rank = s.guild.Length > 0 ? "  ·  " + Story.GuildRanks[s.GuildRank] : "";
+        nameText.text = "Cody  ·  Nv " + s.level + rank;
+        UIFactory.SetBar(hpFill, p.hp / p.MaxHp);
+        hpText.text = Mathf.CeilToInt(p.hp) + " / " + Mathf.RoundToInt(p.MaxHp);
+        UIFactory.SetBar(capFill, p.cap / p.MaxCap);
+        capText.text = "Capacidad " + Mathf.FloorToInt(p.cap);
+        UIFactory.SetBar(xpFill, (float)s.xp / SaveData.XpToNext(s.level));
+        creditsText.text = "¢ " + s.credits + " créditos";
+        ammoText.text = s.ammo.ToString();
+        potionText.text = "EBS\n" + s.potions;
+
+        for (int i = 0; i < 6; i++)
+        {
+            bool unlocked = p.SpellUnlocked(i);
+            spellBtn[i].SetActive(unlocked);
+            if (!unlocked) continue;
+            spellCd[i].fillAmount = p.Cooldown01(i);
+            bool affordable = p.cap >= Story.Spells[i].cost && (i != 0 || s.ammo > 0);
+            var c = Story.Spells[i].color;
+            spellBg[i].color = affordable ? c : new Color(c.r * 0.4f, c.g * 0.4f, c.b * 0.4f, 0.8f);
+        }
+
+        // Misión y brújula
+        var q = game.Quest;
+        questTitle.text = q.title;
+        questDesc.text = q.description;
+        Vector3 target = World.Ground(q.target);
+        Vector3 to = target - p.transform.position;
+        to.y = 0;
+        questDist.text = Mathf.RoundToInt(to.magnitude) + " m";
+        var cam = CameraRig.Cam;
+        if (cam != null)
+        {
+            float camYaw = cam.transform.eulerAngles.y;
+            float targetYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+            compass.localRotation = Quaternion.Euler(0, 0, -(targetYaw - camYaw));
+        }
+
+        if (trackedBoss != null)
+        {
+            UIFactory.SetBar(bossFill, trackedBoss.hp / trackedBoss.maxHp);
+            bossName.text = trackedBoss.def.name + (trackedBoss.def.id == "lord" ? "   ·   Fase " + trackedBoss.phase + "/3" : "") + "   ·   " + trackedBoss.def.title;
+        }
+
+        if (hurtAlpha > 0f)
+        {
+            hurtAlpha = Mathf.Max(0f, hurtAlpha - Time.unscaledDeltaTime * 1.8f);
+            hurtVignette.color = new Color(0.9f, 0.05f, 0.05f, hurtAlpha);
+        }
+        float lowHp = p.Alive && p.hp / p.MaxHp < 0.3f ? 0.25f + Mathf.Sin(Time.unscaledTime * 5f) * 0.1f : 0f;
+        if (hurtAlpha < lowHp) hurtVignette.color = new Color(0.9f, 0.05f, 0.05f, lowHp);
+
+        if (DialogueActive) UpdateDialogue();
+        controls.SetActive(!game.Paused);
+    }
+
+    public void SetInteract(Interactable it)
+    {
+        CurrentInteract = it;
+        bool show = it != null;
+        if (interactBtn.gameObject.activeSelf != show) interactBtn.gameObject.SetActive(show);
+        if (show) interactLabel.text = it.Label;
+    }
+
+    public void HurtFlash() { hurtAlpha = 0.55f; }
+
+    public void ShowBoss(Boss b) { trackedBoss = b; bossPanel.SetActive(true); }
+    public void HideBoss() { trackedBoss = null; bossPanel.SetActive(false); }
+
+    public void DungeonStatus(string text)
+    {
+        dungeonText.text = text ?? "";
+    }
+
+    public void QuestUpdated(string title)
+    {
+        Toast("Misión: " + title);
+    }
+
+    // ================================================================== Avisos
+
+    public void Toast(string msg)
+    {
+        if (toastStack.childCount > 4) Destroy(toastStack.GetChild(0).gameObject);
+        var bg = UIFactory.Box(toastStack, "Toast", new Color(0.05f, 0.07f, 0.12f, 0.82f));
+        bg.rectTransform.sizeDelta = new Vector2(1000, 56);
+        var t = UIFactory.Label(bg.transform, msg, 26, TextAnchor.MiddleCenter, Color.white, 10f);
+        t.resizeTextForBestFit = true;
+        t.resizeTextMinSize = 18;
+        t.resizeTextMaxSize = 28;
+        var f = bg.gameObject.AddComponent<Fader>();
+        f.life = 3.6f;
+    }
+
+    /// <summary>Gran texto central (subida de nivel, jefe, cofre...).</summary>
+    public void BigText(string title, string subtitle)
+    {
+        var root = UIFactory.Rect(overlay.transform, "Big");
+        UIFactory.Place(root, new Vector2(0.5f, 0.6f), Vector2.zero, new Vector2(1500, 240));
+        var band = UIFactory.Box(root, "Band", new Color(0, 0, 0, 0.45f));
+        UIFactory.SetAnchors(band.rectTransform, 0.05f, 0.05f, 0.95f, 0.95f);
+        var t = Txt(root, title, 84, TextAnchor.MiddleCenter, Gold, 0, 0.42f, 1, 1, true);
+        t.gameObject.AddComponent<Outline>().effectColor = new Color(0.3f, 0.15f, 0f);
+        Txt(root, subtitle, 34, TextAnchor.MiddleCenter, Color.white, 0.05f, 0.05f, 0.95f, 0.42f);
+        var f = root.gameObject.AddComponent<Fader>();
+        f.life = 2.8f;
+    }
+
+    /// <summary>Cartel elegante al entrar en una región.</summary>
+    public void RegionBanner(string name, string subtitle)
+    {
+        var root = UIFactory.Rect(overlay.transform, "Region");
+        UIFactory.Place(root, new Vector2(0.5f, 0.78f), Vector2.zero, new Vector2(1200, 200));
+        var t = Txt(root, name, 72, TextAnchor.MiddleCenter, Color.white, 0, 0.4f, 1, 1, true);
+        t.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.7f);
+        var line = UIFactory.Box(root, "Line", new Color(1f, 0.85f, 0.5f, 0.9f));
+        UIFactory.SetAnchors(line.rectTransform, 0.3f, 0.36f, 0.7f, 0.38f);
+        var s = Txt(root, subtitle, 32, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.7f), 0, 0, 1, 0.34f);
+        s.fontStyle = FontStyle.Italic;
+        s.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.7f);
+        var f = root.gameObject.AddComponent<Fader>();
+        f.life = 3.5f;
+        f.fadeIn = 0.8f;
+        f.fadeOut = 1f;
+        AudioFx.Play("quest", 0.4f);
+    }
+
+    /// <summary>Aviso de combinación con su diagrama de arquitectura.</summary>
+    public void ShowCombo(ComboDef c, bool first)
+    {
+        var root = UIFactory.Box(overlay.transform, "Combo", PanelSolid);
+        UIFactory.Place(root.rectTransform, new Vector2(1, 0.5f), new Vector2(-30, 120), new Vector2(760, 420));
+        var title = Txt(root.transform, "¡COMBO! " + c.name, 38, TextAnchor.MiddleCenter, Gold, 0.03f, 0.84f, 0.97f, 0.98f, true);
+        title.gameObject.AddComponent<Outline>().effectColor = new Color(0.3f, 0.15f, 0f);
+        Txt(root.transform, c.description + (first ? "\n¡Nuevo diagrama en el Códex!" : ""), 22, TextAnchor.MiddleCenter, Color.white, 0.04f, 0.63f, 0.96f, 0.84f);
+        var area = UIFactory.Rect(root.transform, "Diagram");
+        area.anchorMin = area.anchorMax = new Vector2(0.5f, 0.02f);
+        area.pivot = new Vector2(0.5f, 0f);
+        area.sizeDelta = new Vector2(740, 250);
+        area.localScale = Vector3.one * 0.95f;
+        DiagramUI.Draw(area, c.diagram.nodes.Length > 4 ? Shrink(c.diagram) : c.diagram, 740, 250);
+        var f = root.gameObject.AddComponent<Fader>();
+        f.life = first ? 5.5f : 3.2f;
+    }
+
+    static DiagramDef Shrink(DiagramDef d) { return d; }
+
+    // ================================================================== Diálogos
+
+    void BuildDialogue()
+    {
+        var catcher = UIFactory.Box(dialogCanvas.transform, "Dialogue", new Color(0, 0, 0, 0.25f));
+        UIFactory.Stretch(catcher.rectTransform);
+        var btn = catcher.gameObject.AddComponent<Button>();
+        btn.transition = Selectable.Transition.None;
+        btn.onClick.AddListener(NextLine);
+        dialogRoot = catcher.gameObject;
+
+        var panel = UIFactory.Area(dialogRoot.transform, "Panel", new Color(0.07f, 0.09f, 0.15f, 0.95f), 0.1f, 0.03f, 0.9f, 0.33f);
+        var top = UIFactory.Area(panel.transform, "TopLine", Gold, 0f, 0.985f, 1f, 1f);
+        top.raycastTarget = false;
+        dialogTag = UIFactory.Area(panel.transform, "NameTag", Story.AwsOrange, 0.02f, 0.78f, 0.4f, 0.97f);
+        dialogName = Txt(dialogTag.transform, "", 34, TextAnchor.MiddleCenter, Color.white, 0.02f, 0, 0.98f, 1, true);
+        dialogText = Txt(panel.transform, "", 38, TextAnchor.UpperLeft, Color.white, 0.03f, 0.14f, 0.97f, 0.74f);
+        dialogText.resizeTextMinSize = 22;
+        Txt(panel.transform, "Toca para continuar >", 22, TextAnchor.MiddleRight, new Color(1, 1, 1, 0.55f), 0.5f, 0.02f, 0.97f, 0.13f);
+        var skip = UIFactory.Btn(dialogRoot.transform, "Saltar", 26, new Color(0.25f, 0.28f, 0.38f, 0.9f), SkipDialogue, out dialogName2);
+        UIFactory.Place(skip.image.rectTransform, new Vector2(0.9f, 0.33f), new Vector2(0, 16), new Vector2(150, 56));
+        skip.image.rectTransform.pivot = new Vector2(1, 0);
+        dialogRoot.SetActive(false);
+    }
+
+    Text dialogName2;
+
+    public void Dialogue(string who, Color color, string[] text, Action done, string voice = null)
+    {
+        if (text == null || text.Length == 0) { if (done != null) done(); return; }
+        if (DialogueActive)
+        {
+            // Encadenar después del diálogo actual
+            var prevDone = dialogDone;
+            dialogDone = () => { if (prevDone != null) prevDone(); Dialogue(who, color, text, done, voice); };
+            return;
+        }
+        speaker = who;
+        speakerColor = color;
+        lines = text;
+        lineIndex = 0;
+        dialogDone = done;
+        voiceKey = voice;
+        dialogRoot.SetActive(true);
+        if (emotePanel != null) emotePanel.SetActive(false);
+        ShowLine();
+    }
+
+    void ShowLine()
+    {
+        string line = lines[lineIndex];
+        string who = speaker;
+        Color c = speakerColor;
+        const string lordTag = "[Transmisión de Lord Downtime] ";
+        if (line.StartsWith(lordTag))
+        {
+            line = line.Substring(lordTag.Length);
+            who = "Lord Downtime (transmisión)";
+            c = new Color(0.6f, 0.1f, 0.2f);
+        }
+        else if (speaker != "Cody" && speaker != "Nubaria" && (line.StartsWith("¡Soy un COCODRILO") || line.StartsWith("¿Dónde estoy")))
+        {
+            who = "Cody";
+            c = Cody.Skin;
+        }
+        dialogName.text = who;
+        dialogTag.color = new Color(c.r * 0.85f, c.g * 0.85f, c.b * 0.85f, 1f);
+        typeT = 0f;
+        currentLine = line;
+        dialogText.text = "";
+        if (!AudioFx.Voice(voiceKey != null ? voiceKey + "_" + lineIndex : null)) AudioFx.Play("click", 0.25f);
+    }
+
+    string currentLine = "";
+
+    void UpdateDialogue()
+    {
+        if (dialogText.text.Length >= currentLine.Length) return;
+        typeT += Time.unscaledDeltaTime * 55f;
+        int n = Mathf.Min(currentLine.Length, Mathf.FloorToInt(typeT));
+        dialogText.text = currentLine.Substring(0, n);
+    }
+
+    void NextLine()
+    {
+        if (dialogText.text.Length < currentLine.Length)
+        {
+            dialogText.text = currentLine;
+            return;
+        }
+        lineIndex++;
+        if (lineIndex < lines.Length) { ShowLine(); return; }
+        EndDialogue();
+    }
+
+    void SkipDialogue()
+    {
+        lineIndex = lines.Length;
+        EndDialogue();
+    }
+
+    void EndDialogue()
+    {
+        AudioFx.StopVoice();
+        dialogRoot.SetActive(false);
+        var d = dialogDone;
+        dialogDone = null;
+        if (d != null) d();
+    }
+
+    // ================================================================== Modales
+
+    void BuildModal()
+    {
+        var dim = UIFactory.Box(modalCanvas.transform, "Modal", new Color(0, 0, 0, 0.6f));
+        UIFactory.Stretch(dim.rectTransform);
+        modalRoot = dim.gameObject;
+        modalRoot.SetActive(false);
+    }
+
+    RectTransform OpenModal(string title, float w = 1500, float h = 900, bool closable = true)
+    {
+        if (modalPanel != null) Destroy(modalPanel.gameObject);
+        modalRoot.SetActive(true);
+        if (emotePanel != null) emotePanel.SetActive(false);
+        var panel = UIFactory.Box(modalRoot.transform, "Panel", PanelSolid);
+        UIFactory.Place(panel.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(w, h));
+        panel.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        modalPanel = panel.rectTransform;
+        var border = panel.gameObject.AddComponent<Outline>();
+        border.effectColor = new Color(1f, 0.75f, 0.3f, 0.6f);
+        border.effectDistance = new Vector2(3, -3);
+        var t = Txt(panel.transform, title, 44, TextAnchor.MiddleLeft, Gold, 0.03f, 1f - 90f / h, 0.8f, 1f - 10f / h, true);
+        t.gameObject.AddComponent<Outline>().effectColor = new Color(0.3f, 0.15f, 0f);
+        if (closable)
+        {
+            Text l;
+            var close = UIFactory.Btn(panel.transform, "Cerrar", 28, new Color(0.35f, 0.35f, 0.42f), CloseModal, out l);
+            UIFactory.Place(close.image.rectTransform, new Vector2(1, 1), new Vector2(-20, -18), new Vector2(170, 64));
+        }
+        var content = UIFactory.Rect(panel.transform, "Content");
+        content.anchorMin = new Vector2(0, 0);
+        content.anchorMax = new Vector2(1, 1);
+        content.offsetMin = new Vector2(30, 24);
+        content.offsetMax = new Vector2(-30, -100);
+        return content;
+    }
+
+    public void CloseModal()
+    {
+        if (modalPanel != null) Destroy(modalPanel.gameObject);
+        modalPanel = null;
+        modalRoot.SetActive(false);
+    }
+
+    Button AddButton(RectTransform parent, string label, Color c, float x0, float y0, float x1, float y1, Action a, int size = 30)
+    {
+        Text l;
+        var b = UIFactory.Btn(parent, label, size, c, () => a(), out l);
+        UIFactory.SetAnchors(b.image.rectTransform, x0, y0, x1, y1);
+        return b;
+    }
+
+    /// <summary>Lista desplazable con filas de altura fija. Devuelve el contenedor de filas.</summary>
+    RectTransform ScrollList(RectTransform parent, float x0, float y0, float x1, float y1, int rows, float rowHeight)
+    {
+        var view = UIFactory.Box(parent, "Scroll", new Color(1, 1, 1, 0.03f));
+        UIFactory.SetAnchors(view.rectTransform, x0, y0, x1, y1);
+        view.gameObject.AddComponent<RectMask2D>();
+        var scroll = view.gameObject.AddComponent<ScrollRect>();
+        scroll.horizontal = false;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 30f;
+        var content = UIFactory.Rect(view.transform, "Rows");
+        content.anchorMin = new Vector2(0, 1);
+        content.anchorMax = new Vector2(1, 1);
+        content.pivot = new Vector2(0.5f, 1);
+        content.sizeDelta = new Vector2(0, rows * rowHeight);
+        scroll.content = content;
+        scroll.viewport = view.rectTransform;
+        return content;
+    }
+
+    RectTransform Row(RectTransform rows, int i, float h, Color bg)
+    {
+        var r = UIFactory.Box(rows, "Row", bg);
+        var rt = r.rectTransform;
+        rt.anchorMin = new Vector2(0, 1);
+        rt.anchorMax = new Vector2(1, 1);
+        rt.pivot = new Vector2(0.5f, 1);
+        rt.anchoredPosition = new Vector2(0, -i * h);
+        rt.sizeDelta = new Vector2(0, h - 8);
+        return rt;
+    }
+
+    public void Notice(string title, string body, Action done)
+    {
+        var c = OpenModal(title, 1200, 640, false);
+        Txt(c, body, 32, TextAnchor.MiddleCenter, Color.white, 0.03f, 0.25f, 0.97f, 0.98f);
+        AddButton(c, "Continuar", Story.AwsOrange, 0.35f, 0f, 0.65f, 0.18f, () => { CloseModal(); if (done != null) done(); });
+    }
+
+    public void Confirm(string title, string body, string yes, string no, Action onYes)
+    {
+        var c = OpenModal(title, 1200, 640, false);
+        Txt(c, body, 30, TextAnchor.MiddleCenter, Color.white, 0.03f, 0.25f, 0.97f, 0.98f);
+        AddButton(c, yes, Story.AwsOrange, 0.18f, 0f, 0.48f, 0.18f, () => { CloseModal(); onYes(); });
+        AddButton(c, no, new Color(0.35f, 0.35f, 0.42f), 0.52f, 0f, 0.82f, 0.18f, CloseModal);
+    }
+
+    public void ShowDeath(Action respawn)
+    {
+        var c = OpenModal("Instancia terminada", 1100, 560, false);
+        Txt(c, "Cody ha caído... pero ningún dato se pierde si tienes copias de seguridad.\n\nRestaurando desde el último Snapshot en la torre Route 53 más cercana.", 30,
+            TextAnchor.MiddleCenter, Color.white, 0.03f, 0.25f, 0.97f, 0.98f);
+        AddButton(c, "Restaurar desde Snapshot", new Color(0.3f, 0.6f, 0.95f), 0.25f, 0f, 0.75f, 0.2f, () => { CloseModal(); respawn(); });
+    }
+
+    // ------------------------------------------------------------------ Diagrama
+
+    public void ShowDiagram(DiagramDef d, Action done)
+    {
+        var c = OpenModal(d.title, 1600, 900, false);
+        var area = UIFactory.Box(c, "Area", new Color(0.03f, 0.05f, 0.09f, 0.9f));
+        area.rectTransform.anchorMin = area.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+        area.rectTransform.pivot = new Vector2(0.5f, 1f);
+        area.rectTransform.anchoredPosition = Vector2.zero;
+        area.rectTransform.sizeDelta = new Vector2(1500, 520);
+        DiagramUI.Draw(area.rectTransform, d, 1500, 520);
+        Txt(c, d.caption, 30, TextAnchor.MiddleCenter, Color.white, 0.03f, 0.13f, 0.97f, 0.32f);
+        AddButton(c, "Continuar", Story.AwsOrange, 0.38f, 0f, 0.62f, 0.12f, () => { CloseModal(); if (done != null) done(); });
+    }
+
+    // ------------------------------------------------------------------ Examen
+
+    public void Quiz(string title, List<Question> questions, int needed, Action<bool, int> done)
+    {
+        int index = 0, score = 0;
+        Action show = null;
+        show = () =>
+        {
+            var q = questions[index];
+            var c = OpenModal(title + "   (" + (index + 1) + "/" + questions.Count + ")", 1600, 920, false);
+            Txt(c, q.text, 40, TextAnchor.MiddleCenter, Color.white, 0.03f, 0.7f, 0.97f, 0.98f, true);
+            var order = new List<int> { 0, 1, 2, 3 };
+            for (int i = 3; i > 0; i--) { int j = UnityEngine.Random.Range(0, i + 1); int t = order[i]; order[i] = order[j]; order[j] = t; }
+            for (int i = 0; i < 4; i++)
+            {
+                int opt = order[i];
+                float x = (i % 2) * 0.5f, y = i < 2 ? 0.36f : 0.02f;
+                AddButton(c, q.options[opt], new Color(0.18f, 0.32f, 0.6f), x + 0.01f, y, x + 0.49f, y + 0.31f, () =>
+                {
+                    bool right = opt == q.correct;
+                    if (right) { score++; AudioFx.Correct(); } else AudioFx.Wrong();
+                    var f = OpenModal(right ? "¡Correcto!" : "Incorrecto", 1400, 700, false);
+                    Txt(f, (right ? "" : "La respuesta era: " + q.options[q.correct] + "\n\n") + q.explain, 34, TextAnchor.MiddleCenter,
+                        right ? new Color(0.6f, 1f, 0.65f) : new Color(1f, 0.75f, 0.7f), 0.03f, 0.22f, 0.97f, 0.98f);
+                    AddButton(f, "Siguiente", Story.AwsOrange, 0.35f, 0f, 0.65f, 0.17f, () =>
+                    {
+                        index++;
+                        if (index < questions.Count) show();
+                        else
+                        {
+                            bool passed = score >= needed;
+                            var r = OpenModal(passed ? "¡Certificación superada!" : "No superada", 1200, 620, false);
+                            Txt(r, score + " de " + questions.Count + " respuestas correctas.\n" + (passed ? "¡Excelente trabajo, Cody!" : "Necesitabas " + needed + ". ¡Repasa e inténtalo otra vez!"),
+                                36, TextAnchor.MiddleCenter, Color.white, 0.03f, 0.25f, 0.97f, 0.98f);
+                            if (passed) AudioFx.Victory(); else AudioFx.Defeat();
+                            AddButton(r, "Continuar", Story.AwsOrange, 0.35f, 0f, 0.65f, 0.2f, () => { CloseModal(); done(passed, score); });
+                        }
+                    });
+                }, 30);
+            }
+        };
+        show();
+    }
+
+    // ------------------------------------------------------------------ Tienda, viaje y gremio
+
+    public void OpenShop()
+    {
+        var c = OpenModal("Tienda de Don Billing   ·   ¢ " + game.save.credits);
+        var rows = ScrollList(c, 0f, 0f, 1f, 1f, Story.Shop.Length, 130);
+        for (int i = 0; i < Story.Shop.Length; i++)
+        {
+            var item = Story.Shop[i];
+            var r = Row(rows, i, 130, new Color(1, 1, 1, 0.06f));
+            Txt(r, item.name, 34, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.5f, 0.7f, 0.95f, true);
+            Txt(r, item.description, 26, TextAnchor.MiddleLeft, new Color(0.8f, 0.85f, 0.95f), 0.02f, 0.05f, 0.7f, 0.5f);
+            AddButton(r, "Comprar  ¢" + item.price, Story.AwsOrange, 0.72f, 0.15f, 0.98f, 0.85f, () => { if (game.Buy(item)) OpenShop(); });
+        }
+    }
+
+    public void OpenTravel()
+    {
+        var c = OpenModal("Torres Route 53: viaje rápido");
+        var rows = ScrollList(c, 0f, 0f, 1f, 1f, Story.Towers.Length, 120);
+        for (int i = 0; i < Story.Towers.Length; i++)
+        {
+            int idx = i;
+            bool on = (game.save.towers & (1 << i)) != 0;
+            var r = Row(rows, i, 120, new Color(1, 1, 1, 0.06f));
+            Txt(r, Story.Regions[i].name, 34, TextAnchor.MiddleLeft, on ? Color.white : new Color(1, 1, 1, 0.4f), 0.02f, 0.1f, 0.65f, 0.9f, true);
+            if (on) AddButton(r, "Viajar", new Color(0.55f, 0.35f, 0.85f), 0.72f, 0.15f, 0.98f, 0.85f, () => { CloseModal(); game.TravelTo(idx); });
+            else Txt(r, "Sin descubrir", 26, TextAnchor.MiddleRight, new Color(1, 1, 1, 0.4f), 0.6f, 0.1f, 0.97f, 0.9f);
+        }
+    }
+
+    public void OpenGuild()
+    {
+        var s = game.save;
+        if (s.guild.Length == 0)
+        {
+            var c = OpenModal("Salón de Gremios");
+            Txt(c, "Elige un gremio. Cada uno da un bono permanente y contratos con recompensas. Los rangos siguen las certificaciones de AWS.", 28,
+                TextAnchor.MiddleCenter, Color.white, 0.02f, 0.82f, 0.98f, 1f);
+            for (int i = 0; i < Story.Guilds.Length; i++)
+            {
+                var g = Story.Guilds[i];
+                float x0 = i / 3f + 0.01f, x1 = (i + 1) / 3f - 0.01f;
+                var card = UIFactory.Area(c, "Card", new Color(g.color.r * 0.3f, g.color.g * 0.3f, g.color.b * 0.3f, 0.95f), x0, 0.02f, x1, 0.8f);
+                Txt(card.transform, g.name, 32, TextAnchor.MiddleCenter, g.color + new Color(0.3f, 0.3f, 0.3f), 0.05f, 0.72f, 0.95f, 0.97f, true);
+                Txt(card.transform, "«" + g.motto + "»", 24, TextAnchor.MiddleCenter, new Color(0.9f, 0.9f, 0.95f), 0.05f, 0.45f, 0.95f, 0.7f).fontStyle = FontStyle.Italic;
+                Txt(card.transform, g.bonus, 26, TextAnchor.MiddleCenter, Gold, 0.05f, 0.22f, 0.95f, 0.45f);
+                string id = g.id;
+                AddButton((RectTransform)card.transform, "Unirme", g.color, 0.15f, 0.03f, 0.85f, 0.18f, () => { game.JoinGuild(id); OpenGuild(); });
+            }
+            return;
+        }
+        Story.GuildDef guild = Story.Guilds[0];
+        foreach (var g in Story.Guilds) if (g.id == s.guild) guild = g;
+        var p = OpenModal(guild.name);
+        int rank = s.GuildRank;
+        string next = rank + 1 < Story.GuildRanks.Length ? "Siguiente rango: " + Story.GuildRanks[rank + 1] : "¡Rango máximo!";
+        Txt(p, "Rango: " + Story.GuildRanks[rank] + "   ·   Reputación: " + s.guildXp + "\n" + next + "\nBono: " + guild.bonus, 32,
+            TextAnchor.MiddleLeft, Color.white, 0.02f, 0.62f, 0.98f, 1f);
+        Txt(p, "Contrato: " + game.ContractText(), 32, TextAnchor.MiddleLeft, Gold, 0.02f, 0.38f, 0.98f, 0.6f, true);
+        if (s.contractKind < 0)
+            AddButton(p, "Aceptar contrato", Story.AwsOrange, 0.02f, 0.05f, 0.4f, 0.25f, () => { game.TakeContract(); if (!ModalOpen || game.save.contractKind != 3) OpenGuild(); });
+        else if (s.contractProgress >= s.contractGoal)
+            AddButton(p, "Cobrar recompensa", new Color(0.3f, 0.75f, 0.4f), 0.02f, 0.05f, 0.4f, 0.25f, () => { game.ClaimContract(); OpenGuild(); });
+        else
+            AddButton(p, "Abandonar contrato", new Color(0.45f, 0.3f, 0.3f), 0.02f, 0.05f, 0.4f, 0.25f, () => { s.contractKind = -1; OpenGuild(); });
+    }
+
+    // ------------------------------------------------------------------ Menú principal
+
+    static readonly string[] Tabs = { "Misiones", "Equipo", "Hechizos", "Códex", "Ranking", "Ajustes" };
+
+    public void OpenMenu(int tab)
+    {
+        var c = OpenModal("Menú   ·   " + Tabs[tab], 1700, 960);
+        for (int i = 0; i < Tabs.Length; i++)
+        {
+            int idx = i;
+            float x0 = i / (float)Tabs.Length;
+            AddButton(c, Tabs[i], i == tab ? Story.AwsOrange : new Color(0.2f, 0.25f, 0.4f), x0 + 0.003f, 0.89f, x0 + 1f / Tabs.Length - 0.003f, 1f, () => OpenMenu(idx), 28);
+        }
+        var body = UIFactory.Rect(c, "Body");
+        UIFactory.SetAnchors(body, 0f, 0f, 1f, 0.86f);
+        switch (tab)
+        {
+            case 0: QuestsTab(body); break;
+            case 1: GearTab(body); break;
+            case 2: SpellsTab(body); break;
+            case 3: CodexTab(body); break;
+            case 4: LeaderboardUI.Build(body, this); break;
+            default: SettingsTab(body); break;
+        }
+    }
+
+    void QuestsTab(RectTransform body)
+    {
+        var s = game.save;
+        var q = game.Quest;
+        var rows = ScrollList(body, 0, 0, 1, 1, 2 + Story.Sides.Length, 150);
+        var main = Row(rows, 0, 150, new Color(1f, 0.6f, 0.1f, 0.15f));
+        Txt(main, "Historia: " + q.title, 32, TextAnchor.MiddleLeft, Gold, 0.02f, 0.5f, 0.98f, 0.95f, true);
+        Txt(main, q.description + "   (Capítulo " + (s.mainStage + 1) + "/" + Story.Main.Length + ")", 26, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.05f, 0.98f, 0.5f);
+        var guild = Row(rows, 1, 150, new Color(0.3f, 0.4f, 1f, 0.12f));
+        Txt(guild, s.guild.Length > 0 ? "Gremio · " + Story.GuildRanks[s.GuildRank] : "Gremio: habla con la Maestra Certa en la Villa Bucket", 30, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.5f, 0.98f, 0.95f, true);
+        Txt(guild, s.guild.Length > 0 ? "Contrato: " + game.ContractText() : "Únete a un gremio para conseguir contratos y bonos.", 26, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f), 0.02f, 0.05f, 0.98f, 0.5f);
+        string[] states = { "Disponible", "En curso", "¡Lista para entregar!", "Completada" };
+        for (int i = 0; i < Story.Sides.Length; i++)
+        {
+            var side = Story.Sides[i];
+            var r = Row(rows, i + 2, 150, new Color(1, 1, 1, 0.05f));
+            int st = s.sideState[i];
+            Txt(r, side.title + "   ·   " + states[st], 30, TextAnchor.MiddleLeft, st == 3 ? new Color(0.6f, 1f, 0.6f) : Color.white, 0.02f, 0.5f, 0.98f, 0.95f, true);
+            Txt(r, side.description + "   Recompensa: " + side.rewardText + "   (" + Story.Npc(side.giver).name + ")", 24, TextAnchor.MiddleLeft, new Color(0.8f, 0.85f, 0.95f), 0.02f, 0.05f, 0.98f, 0.5f);
+        }
+    }
+
+    void GearTab(RectTransform body)
+    {
+        var s = game.save;
+        var p = game.player;
+        string stats = "Nivel " + s.level + "   ·   XP " + s.xp + "/" + SaveData.XpToNext(s.level) + "\n" +
+                       "Vida " + Mathf.RoundToInt(p.MaxHp) + "   ·   Capacidad " + Mathf.RoundToInt(p.MaxCap) + "\n" +
+                       "Defensa " + Mathf.RoundToInt(p.Defense * 100) + " %   ·   Velocidad " + p.Speed.ToString("0.0") + "\n\n" +
+                       "¢ " + s.credits + " créditos AWS\n" + s.ammo + " Objetos S3 (munición)\n" + s.potions + " Snapshots EBS (curación)\n" +
+                       s.chests.Count + "/" + World.ChestSpots.Count + " cofres abiertos\n" + s.Count(s.bosses) + "/6 jefes derrotados\n" +
+                       "Tiempo de juego: " + Mathf.FloorToInt(s.playTime / 60f) + " min";
+        Txt(body, stats, 30, TextAnchor.UpperLeft, Color.white, 0.01f, 0.02f, 0.42f, 1f);
+        var rows = ScrollList(body, 0.44f, 0f, 1f, 1f, Story.Armors.Length, 140);
+        for (int i = 0; i < Story.Armors.Length; i++)
+        {
+            var a = Story.Armors[i];
+            bool owned = s.armors.Contains(a.id);
+            var r = Row(rows, i, 140, owned ? new Color(a.color.r, a.color.g, a.color.b, 0.22f) : new Color(1, 1, 1, 0.04f));
+            string extra = a.id == "multiaz" && owned ? (s.multiAzCharged ? "  (cargado)" : "  (descargado)") : "";
+            Txt(r, (owned ? "" : "[Bloqueado] ") + a.name + "  ·  " + a.slot + extra, 30, TextAnchor.MiddleLeft, owned ? Color.white : new Color(1, 1, 1, 0.45f), 0.02f, 0.5f, 0.98f, 0.95f, true);
+            Txt(r, a.description, 24, TextAnchor.MiddleLeft, owned ? new Color(0.85f, 0.9f, 1f) : new Color(1, 1, 1, 0.35f), 0.02f, 0.05f, 0.98f, 0.5f);
+        }
+    }
+
+    void SpellsTab(RectTransform body)
+    {
+        var s = game.save;
+        var rows = ScrollList(body, 0, 0, 1, 1, Story.Spells.Length + Story.Combos.Length + 1, 130);
+        for (int i = 0; i < Story.Spells.Length; i++)
+        {
+            var sp = Story.Spells[i];
+            bool on = game.player.SpellUnlocked(i);
+            var r = Row(rows, i, 130, on ? new Color(sp.color.r, sp.color.g, sp.color.b, 0.2f) : new Color(1, 1, 1, 0.04f));
+            Txt(r, (on ? "" : "[Bloqueado] ") + sp.name + "  ·  " + sp.service + (sp.cost > 0 ? "  ·  " + sp.cost + " capacidad" : ""), 30, TextAnchor.MiddleLeft,
+                on ? Color.white : new Color(1, 1, 1, 0.45f), 0.02f, 0.5f, 0.98f, 0.95f, true);
+            Txt(r, on ? sp.description : "Se aprende durante la historia.", 24, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f, on ? 1f : 0.4f), 0.02f, 0.05f, 0.98f, 0.5f);
+        }
+        var header = Row(rows, Story.Spells.Length, 130, new Color(1f, 0.6f, 0.1f, 0.15f));
+        Txt(header, "Combinaciones: lanza un hechizo y luego otro en menos de 3 segundos.", 30, TextAnchor.MiddleLeft, Gold, 0.02f, 0.1f, 0.98f, 0.9f, true);
+        for (int i = 0; i < Story.Combos.Length; i++)
+        {
+            var cb = Story.Combos[i];
+            bool found = (s.combos & (1 << i)) != 0;
+            var a = Story.Spells[Story.SpellIndex(cb.first)];
+            var b = Story.Spells[Story.SpellIndex(cb.second)];
+            var r = Row(rows, Story.Spells.Length + 1 + i, 130, new Color(1, 1, 1, found ? 0.08f : 0.03f));
+            Txt(r, (found ? cb.name : "??? (sin descubrir)") + "   ·   " + a.shortName + " → " + b.shortName, 30, TextAnchor.MiddleLeft, found ? Color.white : new Color(1, 1, 1, 0.5f), 0.02f, 0.5f, 0.98f, 0.95f, true);
+            Txt(r, found ? cb.description : "Pista: combina " + a.service + " con " + b.service + ".", 24, TextAnchor.MiddleLeft, new Color(0.85f, 0.9f, 1f, found ? 1f : 0.6f), 0.02f, 0.05f, 0.98f, 0.5f);
+        }
+    }
+
+    void CodexTab(RectTransform body)
+    {
+        var s = game.save;
+        var entries = new List<DiagramDef>();
+        var labels = new List<string>();
+        int[] serviceSpell = { 0, 2, 1, 3, 4, 5 };
+        for (int i = 0; i < Story.ServiceDiagrams.Length; i++)
+            if (game.player.SpellUnlocked(serviceSpell[i])) { entries.Add(Story.ServiceDiagrams[i]); labels.Add("Servicio: " + Story.ServiceDiagrams[i].title); }
+        for (int i = 0; i < Story.Combos.Length; i++)
+            if ((s.combos & (1 << i)) != 0) { entries.Add(Story.Combos[i].diagram); labels.Add("Combo: " + Story.Combos[i].diagram.title); }
+        entries.Add(Story.GameArchitecture);
+        labels.Add("Arquitectura de este juego en AWS");
+        var rows = ScrollList(body, 0, 0, 1, 1, entries.Count, 110);
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var d = entries[i];
+            var r = Row(rows, i, 110, new Color(1, 1, 1, 0.06f));
+            Txt(r, labels[i], 30, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.1f, 0.7f, 0.9f, true);
+            AddButton(r, "Ver diagrama", new Color(0.25f, 0.45f, 0.85f), 0.72f, 0.12f, 0.98f, 0.88f, () => ShowDiagram(d, () => OpenMenu(3)));
+        }
+    }
+
+    void SettingsTab(RectTransform body)
+    {
+        AddButton(body, "Sonido: " + (AudioFx.SoundOn ? "Sí" : "No"), new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.82f, 0.32f, 0.98f, () => { AudioFx.SoundOn = !AudioFx.SoundOn; AudioFx.RefreshSettings(); OpenMenu(5); });
+        AddButton(body, "Música: " + (AudioFx.MusicOn ? "Sí" : "No"), new Color(0.25f, 0.3f, 0.5f), 0.35f, 0.82f, 0.65f, 0.98f, () => { AudioFx.MusicOn = !AudioFx.MusicOn; AudioFx.RefreshSettings(); OpenMenu(5); });
+        bool shadows = QualitySettings.shadows != ShadowQuality.Disable;
+        AddButton(body, "Sombras: " + (shadows ? "Sí" : "No"), new Color(0.25f, 0.3f, 0.5f), 0.68f, 0.82f, 0.98f, 0.98f, () =>
+        {
+            QualitySettings.shadows = shadows ? ShadowQuality.Disable : ShadowQuality.HardOnly;
+            PlayerPrefs.SetInt("shadows", shadows ? 0 : 1);
+            OpenMenu(5);
+        });
+        string help = "Controles táctiles: joystick a la izquierda; arrastra en la mitad derecha para girar la cámara.\n" +
+                      "Atacar (combo de 3 golpes) · Rodar (invulnerable) · S3 dispara Objetos S3 · λ EC2 DDB CF IAM son hechizos.\n" +
+                      "Teclado: WASD, J atacar, Espacio rodar, L disparar, 1-5 hechizos, Q curar, E interactuar, Tab menú.\n\n" +
+                      "Multijugador: " + (Net.I != null ? Net.I.Status : "desactivado");
+        Txt(body, help, 26, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.02f, 0.2f, 0.98f, 0.78f);
+        AddButton(body, "Guardar y volver al título", new Color(0.5f, 0.3f, 0.3f), 0.3f, 0.02f, 0.7f, 0.16f, () => { CloseModal(); game.QuitToTitle(); });
+    }
+
+    // ------------------------------------------------------------------ Pantalla de título
+
+    public void ShowTitle(bool hasSave, Action play, Action newGame)
+    {
+        if (modalPanel != null) Destroy(modalPanel.gameObject);
+        modalRoot.SetActive(true);
+        var panel = UIFactory.Box(modalRoot.transform, "Title", new Color(0.03f, 0.05f, 0.1f, 0.35f));
+        UIFactory.Stretch(panel.rectTransform);
+        modalPanel = panel.rectTransform;
+        var logo = Txt(panel.transform, "AWS Quest", 170, TextAnchor.MiddleCenter, Story.AwsOrange, 0.05f, 0.64f, 0.95f, 0.92f, true);
+        logo.gameObject.AddComponent<Outline>().effectColor = new Color(0.15f, 0.08f, 0f);
+        logo.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(6, -6);
+        var sub = Txt(panel.transform, "Las Crónicas de Cody", 64, TextAnchor.MiddleCenter, Color.white, 0.05f, 0.55f, 0.95f, 0.66f, true);
+        sub.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.7f);
+        Txt(panel.transform, "Un RPG de mundo abierto para aprender los servicios de AWS", 32, TextAnchor.MiddleCenter, new Color(1f, 0.92f, 0.75f), 0.05f, 0.49f, 0.95f, 0.55f)
+            .gameObject.AddComponent<Shadow>();
+        var main = AddButton(panel.rectTransform, hasSave ? "Continuar" : "Comenzar aventura", Story.AwsOrange, 0.36f, 0.33f, 0.64f, 0.44f, () => { CloseModal(); play(); }, 44);
+        main.gameObject.AddComponent<Outline>().effectColor = new Color(1, 1, 1, 0.6f);
+        if (hasSave)
+            AddButton(panel.rectTransform, "Nueva partida", new Color(0.25f, 0.3f, 0.5f), 0.36f, 0.2f, 0.495f, 0.3f, () =>
+                Confirm("¿Nueva partida?", "Se borrará tu progreso actual en este dispositivo.", "Sí, empezar de cero", "Cancelar", newGame), 32);
+        AddButton(panel.rectTransform, "Ranking", new Color(0.25f, 0.3f, 0.5f), hasSave ? 0.505f : 0.36f, 0.2f, 0.64f, 0.3f, () => OpenMenu(4), 32);
+        Txt(panel.transform, "Proyecto para el hackathon de Código Facilito  ·  Música, efectos y mundo generados por código", 24, TextAnchor.MiddleCenter,
+            new Color(1, 1, 1, 0.7f), 0.05f, 0.02f, 0.95f, 0.07f).gameObject.AddComponent<Shadow>();
+        AudioFx.Music("explore");
+    }
+}
