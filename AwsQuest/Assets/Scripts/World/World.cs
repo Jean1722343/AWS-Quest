@@ -330,7 +330,7 @@ public static class World
                 if (go == null) return;
                 var b = Props.WorldBounds(go);
                 go.transform.localScale *= (0.5f + (float)rng.NextDouble() * 0.5f) / Mathf.Max(0.01f, b.size.y);
-                foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                foreach (var r in go.GetComponentsInChildren<Renderer>()) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.gameObject.layer = 8; }
                 placed++;
             }
         }
@@ -1050,6 +1050,7 @@ public static class World
                 var tb = Props.WorldBounds(model);
                 model.transform.localScale *= target * (0.85f + (float)rng.NextDouble() * 0.35f) / Mathf.Max(0.01f, tb.size.y);
                 Props.Settle(model, t.position);
+                foreach (var tr in model.GetComponentsInChildren<Renderer>()) tr.gameObject.layer = 9;
                 // Arbusto o flores al pie de algunos árboles
                 if (rng.NextDouble() < 0.4)
                 {
@@ -1062,6 +1063,7 @@ public static class World
                         var bb = Props.WorldBounds(b);
                         b.transform.localScale *= (1f + (float)rng.NextDouble() * 0.8f) / Mathf.Max(0.01f, bb.size.y);
                         Props.Settle(b, bp);
+                        foreach (var br in b.GetComponentsInChildren<Renderer>()) { br.gameObject.layer = 8; br.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
                     }
                 }
             }

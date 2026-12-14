@@ -60,6 +60,9 @@ public static class AwsQuestSetup
         var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icon/icon.png");
         if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
         SetAndroidIcons(icon);
+        // Rendimiento en móvil: animación de personajes en la GPU y renderizado en varios hilos
+        PlayerSettings.gpuSkinning = true;
+        PlayerSettings.SetMobileMTRendering(NamedBuildTarget.Android, true);
         Build(BuildTarget.Android, "Builds/AwsQuest.apk");
     }
 

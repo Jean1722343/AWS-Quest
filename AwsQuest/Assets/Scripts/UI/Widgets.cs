@@ -405,7 +405,7 @@ public class ControlLayout : MonoBehaviour, IPointerDownHandler, IDragHandler
         c.id = id;
         c.rt = rt;
         c.defaultPos = rt.anchoredPosition;
-        var saved = PlayerPrefs.GetString("ctl_" + id, "");
+        var saved = PlayerPrefs.GetString("ctl3_" + id, "");
         var parts = saved.Split(';');
         float x, y, s;
         var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -475,7 +475,7 @@ public class ControlLayout : MonoBehaviour, IPointerDownHandler, IDragHandler
         foreach (var c in all)
         {
             if (c.mark != null) c.mark.enabled = false;
-            PlayerPrefs.SetString("ctl_" + c.id, c.rt.anchoredPosition.x.ToString(inv) + ";" + c.rt.anchoredPosition.y.ToString(inv) + ";" + c.scale.ToString(inv));
+            PlayerPrefs.SetString("ctl3_" + c.id, c.rt.anchoredPosition.x.ToString(inv) + ";" + c.rt.anchoredPosition.y.ToString(inv) + ";" + c.scale.ToString(inv));
         }
         PlayerPrefs.Save();
     }

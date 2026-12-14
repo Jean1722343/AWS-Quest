@@ -215,34 +215,42 @@ public class GameUI : MonoBehaviour
         ControlLayout.Register(stick.rectTransform, "joystick");
 
         var br = new Vector2(1, 0);
-        var attack = ActionButton("attack", Story.AwsOrange, br, new Vector2(-80, 80), 210, () => game.player.Attack());
+        // Distribución en arcos alrededor del botón de ataque (pulgar derecho):
+        //   arco interior: rodar, saltar y patada; arco exterior: los seis hechizos; abajo: correr y curar; arriba: definitiva.
+        var attack = ActionButton("attack", Story.AwsOrange, br, At(-190, 190, 200), 200, () => game.player.Attack());
         ControlLayout.Register(attack.GetComponent<RectTransform>(), "attack");
-        var ult = ActionButton("burst", new Color(0.85f, 0.45f, 1f), br, new Vector2(-170, 440), 112, () => game.player.Ultimate());
-        ultButton = ult.GetComponent<Image>();
-        ControlLayout.Register(ult.GetComponent<RectTransform>(), "ultimate");
-        var dodge = ActionButton("dodge", new Color(0.35f, 0.7f, 1f), br, new Vector2(-310, 50), 128, () => game.player.Dodge());
+        var dodge = ActionButton("dodge", new Color(0.35f, 0.7f, 1f), br, At(-404, 171, 120), 120, () => game.player.Dodge());
+        Caption(dodge, "Rodar");
         ControlLayout.Register(dodge.GetComponent<RectTransform>(), "dodge");
-        var potion = ActionButton("potion", new Color(0.35f, 0.85f, 0.5f), br, new Vector2(-450, 50), 108, () => game.player.UsePotion());
+        var jump = ActionButton("jump", new Color(0.95f, 0.95f, 1f), br, At(-355, 328, 120), 120, () => game.player.Jump());
+        Caption(jump, "Saltar");
+        ControlLayout.Register(jump.GetComponent<RectTransform>(), "jump");
+        var kick = ActionButton("kick", new Color(1f, 0.55f, 0.3f), br, At(-227, 402, 120), 120, () => game.player.Kick());
+        Caption(kick, "Patada");
+        ControlLayout.Register(kick.GetComponent<RectTransform>(), "kick");
+        var sprint = ActionButton("bolt", new Color(1f, 0.85f, 0.3f), br, At(-400, 58, 92), 92, () => game.player.ToggleSprint());
+        sprintButton = sprint.GetComponent<Image>();
+        Caption(sprint, "Correr");
+        ControlLayout.Register(sprint.GetComponent<RectTransform>(), "sprint");
+        var potion = ActionButton("potion", new Color(0.35f, 0.85f, 0.5f), br, At(-530, 80, 100), 100, () => game.player.UsePotion());
         potionText = SmallBadge(potion.transform);
         ControlLayout.Register(potion.GetComponent<RectTransform>(), "potion");
-        var kick = ActionButton("kick", new Color(1f, 0.55f, 0.3f), br, new Vector2(-215, 205), 96, () => game.player.Kick());
-        ControlLayout.Register(kick.GetComponent<RectTransform>(), "kick");
-        var jump = ActionButton("jump", new Color(0.95f, 0.95f, 1f), br, new Vector2(-600, 60), 112, () => game.player.Jump());
-        ControlLayout.Register(jump.GetComponent<RectTransform>(), "jump");
-        var sprint = ActionButton("bolt", new Color(1f, 0.85f, 0.3f), br, new Vector2(-575, 200), 92, () => game.player.ToggleSprint());
-        sprintButton = sprint.GetComponent<Image>();
-        ControlLayout.Register(sprint.GetComponent<RectTransform>(), "sprint");
+        var ult = ActionButton("burst", new Color(0.85f, 0.45f, 1f), br, At(-82, 468, 120), 120, () => game.player.Ultimate());
+        ultButton = ult.GetComponent<Image>();
+        Caption(ult, "Definitiva");
+        ControlLayout.Register(ult.GetComponent<RectTransform>(), "ultimate");
 
+        // Hechizos en el arco exterior (radio 370 desde el centro del ataque)
         Vector2[] spellPos =
         {
-            new Vector2(-310, 200), new Vector2(-290, 340), new Vector2(-175, 315), new Vector2(-62, 315), new Vector2(-410, 300), new Vector2(-440, 180)
+            At(-556, 241, 96), At(-528, 340, 96), At(-473, 428, 96), At(-397, 497, 96), At(-304, 542, 96), At(-203, 560, 96)
         };
         string[] spellIcons = { "s3", "lambda", "ec2", "dynamo", "cloudfront", "iam" };
         for (int i = 0; i < 6; i++)
         {
             int idx = i;
             var def = Story.Spells[i];
-            float size = i == 0 ? 118 : 104;
+            float size = 96;
             var b = ActionButton(spellIcons[i], def.color, br, spellPos[i], size, () => game.player.Cast(idx));
             spellBg[i] = b.GetComponent<Image>();
             spellIcon[i] = b.transform.Find("Icon").GetComponent<Image>();
@@ -337,6 +345,22 @@ public class GameUI : MonoBehaviour
     }
 
     /// <summary>Botón circular translúcido con icono, borde de color y brillo superior.</summary>
+    /// <summary>Posición (esquina inferior derecha del botón) a partir de su centro y tamaño.</summary>
+    static Vector2 At(float cx, float cy, float size) { return new Vector2(cx + size / 2f, cy - size / 2f); }
+
+    /// <summary>Rótulo pequeño bajo un botón de acción.</summary>
+    void Caption(GameObject button, string text)
+    {
+        var r = UIFactory.Rect(button.transform, "Rotulo");
+        r.anchorMin = new Vector2(-0.3f, -0.2f);
+        r.anchorMax = new Vector2(1.3f, 0.06f);
+        r.offsetMin = r.offsetMax = Vector2.zero;
+        var t = UIFactory.Label(r, text, 19, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.92f));
+        t.fontStyle = FontStyle.Bold;
+        t.raycastTarget = false;
+        t.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.85f);
+    }
+
     GameObject ActionButton(string icon, Color c, Vector2 anchor, Vector2 pos, float size, Action onPress)
     {
         var img = Circle(controls.transform, icon, new Color(0.04f, 0.06f, 0.1f, 0.5f), anchor, pos, size);
@@ -849,6 +873,9 @@ public class GameUI : MonoBehaviour
     }
 
     Text dialogName2;
+
+    /// <summary>Diálogo con voz grabada: la clave va primero (cómodo cuando el final es una función larga).</summary>
+    public void DialogueV(string voice, string who, Color color, string[] text, Action done) { Dialogue(who, color, text, done, voice); }
 
     public void Dialogue(string who, Color color, string[] text, Action done, string voice = null)
     {
@@ -1610,9 +1637,13 @@ public class GameUI : MonoBehaviour
         });
         string help = "Controles táctiles: joystick a la izquierda; arrastra en la mitad derecha para girar la cámara.\n" +
                       "Atacar (combo de 3 golpes) · Rodar (invulnerable) · S3 dispara Objetos S3 · λ EC2 DDB CF IAM son hechizos.\n" +
-                      "Teclado: WASD, J atacar, Espacio rodar, L disparar, 1-5 hechizos, Q curar, E interactuar, Tab menú.\n\n" +
+                      "Teclado: WASD, J atacar, F patada, Espacio saltar, K rodar, Shift correr, L disparar, 1-5 hechizos, Q curar, E interactuar, Tab menú.\n\n" +
                       "Multijugador: " + (Net.I != null ? Net.I.Status : "desactivado");
-        Txt(body, help, 26, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.35f, 0.2f, 0.98f, 0.8f);
+        var helpText = Txt(body, help, 23, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.35f, 0.46f, 0.98f, 0.8f);
+        helpText.resizeTextForBestFit = true; helpText.resizeTextMinSize = 14; helpText.resizeTextMaxSize = 23;
+        AddButton(body, "Cámara: " + (CameraRig.FollowMode ? "Seguimiento suave" : "Libre"), new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.28f, 0.32f, 0.44f, () => { CameraRig.FollowMode = !CameraRig.FollowMode; OpenMenu(6); }, 26);
+        AddButton(body, "Sensibilidad: " + CameraRig.SensNames[CameraRig.SensLevel], new Color(0.25f, 0.3f, 0.5f), 0.35f, 0.28f, 0.65f, 0.44f, () => { CameraRig.SensLevel = (CameraRig.SensLevel + 1) % 3; OpenMenu(6); }, 26);
+        AddButton(body, "FPS: " + Mathf.RoundToInt(Game.Fps) + " (límite " + Application.targetFrameRate + ")", new Color(0.2f, 0.22f, 0.3f), 0.68f, 0.28f, 0.98f, 0.44f, () => OpenMenu(6), 24);
         AddButton(body, "Amenaza: " + Game.ThreatNames[Mathf.Clamp(game.save.threat, 0, 2)], game.save.threat == 2 ? new Color(0.7f, 0.2f, 0.25f) : game.save.threat == 1 ? new Color(0.75f, 0.45f, 0.15f) : new Color(0.25f, 0.3f, 0.5f), 0.02f, 0.46f, 0.32f, 0.62f, () =>
         {
             game.save.threat = (game.save.threat + 1) % 3;

@@ -168,7 +168,7 @@ public class Villager : Interactable
 {
     static readonly string[] MaleNames = { "Tomás", "Bruno", "Elías", "Ramiro", "Joaquín", "Fermín", "Iván" };
     static readonly string[] FemaleNames = { "Lucía", "Marta", "Inés", "Carmela", "Sofía", "Paloma", "Elena" };
-    static readonly string[] Lines =
+    public static readonly string[] Lines =
     {
         "¡Ey, Cody! Dicen que si guardas tus archivos en S3, ni un dragón los puede perder. ¡Once nueves de durabilidad!",
         "Mi abuelo tenía un servidor debajo de la cama. Hoy usa EC2... ¡y por fin duerme tranquilo!",
@@ -183,7 +183,7 @@ public class Villager : Interactable
     };
 
     // Segunda frase de cada aldeano: un dato práctico sobre un servicio de AWS
-    static readonly string[] Facts =
+    public static readonly string[] Facts =
     {
         "¿Sabías que S3 tiene clases de almacenamiento? Standard para lo que usas a diario y Glacier para archivar barato lo que casi nunca lees.",
         "Una región de AWS tiene varias zonas de disponibilidad: centros de datos separados. Si repartes tus servidores entre dos, una caída no te tumba.",
@@ -220,7 +220,9 @@ public class Villager : Interactable
         d.y = 0;
         if (d.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(d);
         if (person != null) person.Wave(Time.time);
-        Game.I.ui.Dialogue(villagerName, shirt, new[] { Lines[line], Facts[fact] }, () => { talking = 1.5f; }, "aldeano" + line);
+        // Dos frases, cada una con su propia voz grabada
+        Game.I.ui.Dialogue(villagerName, shirt, new[] { Lines[line] }, null, "aldeano" + line);
+        Game.I.ui.Dialogue(villagerName, shirt, new[] { Facts[fact] }, () => { talking = 1.5f; }, "dato" + fact);
     }
 
     public static Villager Create(Vector2 home, Color shirt, int seed)
@@ -244,7 +246,7 @@ public class Villager : Interactable
         var names = female ? FemaleNames : MaleNames;
         v.villagerName = names[Mathf.Abs(seed) % names.Length];
         v.line = (female ? 5 : 0) + Mathf.Abs(seed / 3) % 5;
-        v.fact = Mathf.Abs(seed * 7 + 3) % Facts.Length;
+        v.fact = (female ? 7 : 0) + Mathf.Abs(seed * 7 + 3) % 7;   // datos 0-6 con voz masculina, 7-13 con voz femenina
         v.target = go.transform.position;
         return v;
     }

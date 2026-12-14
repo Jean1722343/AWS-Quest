@@ -29,11 +29,24 @@ public class CameraRig : MonoBehaviour
         cam.nearClipPlane = 0.3f;
         cam.farClipPlane = 340f;
         cam.clearFlags = CameraClearFlags.Skybox;
+        // Rendimiento: la hierba y los adornos pequeños (capa 8) solo se dibujan cerca; los árboles (capa 9), a media distancia
+        var cull = new float[32];
+        cull[8] = 75f;
+        cull[9] = 210f;
+        cam.layerCullDistances = cull;
+        cam.layerCullSpherical = true;
         Cam = cam;
         return go.AddComponent<CameraRig>();
     }
 
     public static void Shake(float amount) { shake = Mathf.Max(shake, amount); }
+
+    // Preferencias de cámara (Menú > Ajustes)
+    public static readonly string[] SensNames = { "Baja", "Media", "Alta" };
+    static readonly float[] SensValues = { 1f, 1.5f, 2.1f };
+    public static int SensLevel { get { return Mathf.Clamp(PlayerPrefs.GetInt("camsens", 1), 0, 2); } set { PlayerPrefs.SetInt("camsens", value); } }
+    static float Sensitivity { get { return SensValues[SensLevel]; } }
+    public static bool FollowMode { get { return PlayerPrefs.GetInt("camfollow", 1) == 1; } set { PlayerPrefs.SetInt("camfollow", value ? 1 : 0); } }
 
     public void SnapBehind()
     {
@@ -63,9 +76,10 @@ public class CameraRig : MonoBehaviour
         if (!goalInit) { yawGoal = yaw; pitchGoal = pitch; goalInit = true; }
         if (dragInput.sqrMagnitude > 0.0001f)
         {
-            yawGoal += Mathf.Clamp(dragInput.x, -12f, 12f);
-            pitchGoal = Mathf.Clamp(pitchGoal - Mathf.Clamp(dragInput.y, -8f, 8f), 5f, 60f);
-            autoTimer = 2.5f;
+            float sens = Sensitivity;
+            yawGoal += Mathf.Clamp(dragInput.x * sens, -22f, 22f);
+            pitchGoal = Mathf.Clamp(pitchGoal - Mathf.Clamp(dragInput.y * sens, -14f, 14f), 5f, 60f);
+            autoTimer = 2f;
             dragInput = Vector2.zero;
         }
 #if ENABLE_LEGACY_INPUT_MANAGER
@@ -87,7 +101,13 @@ public class CameraRig : MonoBehaviour
             d.y = 0;
             if (d.sqrMagnitude > 1f) yawGoal = Mathf.MoveTowardsAngle(yawGoal, Quaternion.LookRotation(d).eulerAngles.y, dt * 40f);
         }
-        float k = 1f - Mathf.Exp(-dt * 14f);
+        else if (focus == null && autoTimer <= 0f && FollowMode && Player.I != null && Player.I.moveInput.sqrMagnitude > 0.3f)
+        {
+            // Seguimiento suave: si no tocas la cámara, se coloca poco a poco detrás de Cody (nunca cuando camina hacia la cámara)
+            float diff = Mathf.DeltaAngle(yawGoal, target.eulerAngles.y);
+            if (Mathf.Abs(diff) < 115f) yawGoal += Mathf.Sign(diff) * Mathf.Min(Mathf.Abs(diff), 50f) / 50f * 28f * dt;
+        }
+        float k = 1f - Mathf.Exp(-dt * 16f);
         yaw = Mathf.LerpAngle(yaw, yawGoal, k);
         pitch = Mathf.Lerp(pitch, pitchGoal, k);
 
@@ -113,8 +133,9 @@ public class CameraRig : MonoBehaviour
         // Solo paredes y terreno: ni triggers, ni personajes, ni enemigos (evita acercamientos bruscos).
         if (Physics.SphereCast(pivot, 0.3f, dir.normalized, out hit, dir.magnitude, ~0, QueryTriggerInteraction.Ignore)
             && hit.collider.GetComponentInParent<Player>() == null && hit.collider.GetComponentInParent<Unit>() == null
-            && hit.collider.attachedRigidbody == null)
-            wanted = Mathf.Max(2.5f, hit.distance - 0.2f);
+            && hit.collider.attachedRigidbody == null
+            && (hit.collider is MeshCollider || hit.collider.bounds.size.magnitude > 5f))   // solo terreno, casas y muros: nada de faroles, barriles o vallas
+            wanted = Mathf.Max(3.5f, hit.distance - 0.2f);
         float speed = wanted < currentDist ? 6f : 2f;
         currentDist = Mathf.Lerp(currentDist <= 0f ? wanted : currentDist, wanted, 1f - Mathf.Exp(-dt * speed));
         pos = pivot + dir.normalized * currentDist;

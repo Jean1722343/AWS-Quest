@@ -33,7 +33,7 @@ public static class Interior
     static readonly Vector3 Origin = new Vector3(0f, 420f, -100f);
 
     static readonly string[] Owners = { "Familia Bucket", "Casa de los Lambda", "Posada del Byte", "Taller de la Herrera", "Hogar de los Shard", "Casa del Borde" };
-    static readonly string[] ResidentLines =
+    public static readonly string[] ResidentLines =
     {
         "¡Bienvenido, Cody! Esta casa es como una VPC privada: nadie entra si no pasa por la puerta... y tú pasaste.",
         "Guardo las fotos de la familia en S3 con versionado. Si alguien borra una, ¡la recupero en un momento!",
@@ -231,14 +231,18 @@ public static class Interior
         resident.transform.position = Origin + new Vector3(-1.6f, 0, 0.6f);
         resident.transform.rotation = Quaternion.Euler(0, 160f, 0);
         var body = Geo.Pivot(resident.transform, "Body", Vector3.zero);
-        var rig = Folk.Build(body, house.seed + 11, Color.HSVToRGB((float)rng.NextDouble(), 0.5f, 0.8f), 2.2f);
+        // El habitante coincide con la voz de su frase: frases pares, voz masculina; impares, femenina
+        int lineIdx = house.seed % ResidentLines.Length;
+        int rseed = house.seed + 11;
+        for (int k = 0; k < 20 && Props.IsFemale(Props.Villagers[Mathf.Abs(rseed) % Props.Villagers.Length]) != (lineIdx % 2 == 1); k++) rseed++;
+        var rig = Folk.Build(body, rseed, Color.HSVToRGB((float)rng.NextDouble(), 0.5f, 0.8f), 2.2f);
         if (rig != null) resident.AddComponent<RigIdle>().rig = rig;
         string line = ResidentLines[house.seed % ResidentLines.Length];
         string owner = Owners[house.seed % Owners.Length];
         Action(t, resident.transform.position, "Hablar con el habitante", 3f, () =>
         {
             if (rig != null) rig.Wave(Time.time);
-            Game.I.ui.Dialogue(owner, house.roof, new[] { line }, null);
+            Game.I.ui.Dialogue(owner, house.roof, new[] { line }, null, "casa" + lineIdx);
         });
 
         // Puerta de salida

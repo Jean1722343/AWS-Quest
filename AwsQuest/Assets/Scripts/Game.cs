@@ -53,7 +53,12 @@ public class Game : MonoBehaviour
     void Awake()
     {
         I = this;
-        Application.targetFrameRate = 60;
+        // Fluidez: usar la frecuencia de la pantalla (hasta 120 fps) en vez de quedarse en 60
+        int hz = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = Mathf.Clamp(hz <= 0 ? 60 : hz, 60, 120);
+        QualitySettings.shadowCascades = 1;
+        QualitySettings.skinWeights = SkinWeights.TwoBones;
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
         Screen.orientation = ScreenOrientation.LandscapeLeft;
         QualitySettings.shadowDistance = 55f;
@@ -186,6 +191,8 @@ public class Game : MonoBehaviour
     }
 
     public bool CinematicActive { get; private set; }
+    /// <summary>Fotogramas por segundo (media suavizada), para el indicador de Ajustes.</summary>
+    public static float Fps = 60f;
 
     public static readonly string[] ThreatNames = { "Normal", "Incidente", "Caos" };
     static readonly float[] ThreatEnemy = { 1f, 1.4f, 1.9f }, ThreatLoot = { 1f, 1.3f, 1.7f };
@@ -227,6 +234,8 @@ public class Game : MonoBehaviour
         var camera = CameraRig.Cam;
         float far0 = camera.farClipPlane, fogS0 = RenderSettings.fogStartDistance, fogE0 = RenderSettings.fogEndDistance;
         camera.farClipPlane = 2600f;
+        var cull0 = camera.layerCullDistances;
+        camera.layerCullDistances = new float[32];   // en la cinemática se ve todo, también de lejos
         RenderSettings.fogStartDistance = 400f;
         RenderSettings.fogEndDistance = 2200f;
 
@@ -312,6 +321,7 @@ public class Game : MonoBehaviour
         AudioFx.StopVoice();
         Destroy(lordRoot.gameObject);
         camera.farClipPlane = far0;
+        camera.layerCullDistances = cull0;
         RenderSettings.fogStartDistance = fogS0;
         RenderSettings.fogEndDistance = fogE0;
         ui.EndCinematic();
@@ -337,7 +347,7 @@ public class Game : MonoBehaviour
         if (string.IsNullOrEmpty(save.playerClass) && !purposeShown && !GameUI.Autopilot)
         {
             purposeShown = true;
-            ui.Dialogue("Nubaria", new Color(0.4f, 0.5f, 0.85f), Story.Purpose, BeginPlay);
+            ui.Dialogue("Nubaria", new Color(0.4f, 0.5f, 0.85f), Story.Purpose, BeginPlay, "proposito");
             return;
         }
         if (string.IsNullOrEmpty(save.playerClass))
@@ -391,6 +401,7 @@ public class Game : MonoBehaviour
         else if (hitStop > 0f) { hitStop -= udt; Time.timeScale = 0.08f; }
         else Time.timeScale = 1f;
 
+        Fps = Mathf.Lerp(Fps, 1f / Mathf.Max(0.0001f, udt), 0.05f);
         if (titleOpen) return;
         save.playTime += Time.deltaTime;
         UpdateTutorial();
@@ -779,13 +790,13 @@ public class Game : MonoBehaviour
         }
         if (q.kind == QuestKind.Tutorial)
         {
-            if (q.start != null && q.start.Length > 0) ui.Dialogue("Maestra Ada", Story.Npc("ada").color, q.start, null);
+            if (q.start != null && q.start.Length > 0) ui.Dialogue("Maestra Ada", Story.Npc("ada").color, q.start, null, "inicio" + save.mainStage);
             StartTutorial();
             ui.QuestUpdated(q.title);
             SaveNow();
             return;
         }
-        if (q.start != null && q.start.Length > 0) ui.Dialogue("Cody", Cody.Skin, q.start, null);
+        if (q.start != null && q.start.Length > 0) ui.Dialogue("Cody", Cody.Skin, q.start, null, "inicio" + save.mainStage);
         ui.QuestUpdated(q.title);
         // Si el cofre de la misión ya se abrió antes, la misión no debe quedarse atascada
         if (q.kind == QuestKind.Chest && save.chests.Contains(0))
@@ -846,7 +857,7 @@ public class Game : MonoBehaviour
         var q = Quest;
         AudioFx.Play("open", 0.5f);
 
-        if (def.id == "billing") { ui.Dialogue(def.name, def.color, new[] { "¡Bienvenido, bienvenida! Aquí solo pagas por lo que compras. ¿Qué te llevas?" }, OpenShop); return; }
+        if (def.id == "billing") { ui.Dialogue(def.name, def.color, new[] { "¡Bienvenido, bienvenida! Aquí solo pagas por lo que compras. ¿Qué te llevas?" }, OpenShop, "billing_hola"); return; }
         if (def.id == "gremio") { ui.OpenGuild(); return; }
 
         if (q.kind == QuestKind.Talk && q.arg == def.id)
@@ -876,9 +887,10 @@ public class Game : MonoBehaviour
                 return;
             }
         }
-        var lines = new List<string>(def.chatter);
-        lines.Add(Story.Tips[UnityEngine.Random.Range(0, Story.Tips.Length)]);
-        ui.Dialogue(def.name, def.color, new[] { lines[UnityEngine.Random.Range(0, lines.Count)] }, null);
+        // Charla del personaje (con voz) y, a veces, además un consejo
+        int ck = UnityEngine.Random.Range(0, def.chatter.Length);
+        ui.Dialogue(def.name, def.color, new[] { def.chatter[ck] }, null, "charla_" + def.id + "_" + ck);
+        if (UnityEngine.Random.value < 0.4f) ui.Dialogue(def.name, def.color, new[] { Story.Tips[UnityEngine.Random.Range(0, Story.Tips.Length)] }, null);
     }
 
     /// <summary>Lección de un servicio: explicación, diagrama y Prueba de Certificación (3 preguntas, 2 aciertos).</summary>
@@ -887,14 +899,14 @@ public class Game : MonoBehaviour
         var info = GameData.Services[service];
         var lines = new List<string>(info.teach);
         lines.Add("Mira este diagrama: así se conecta " + info.serviceName + " con otros servicios.");
-        ui.Dialogue(def.name, def.color, lines.ToArray(), () =>
+        ui.DialogueV("leccion" + service, def.name, def.color, lines.ToArray(), () =>
             ui.ShowDiagram(Story.ServiceDiagrams[service], () =>
-                ui.Dialogue(def.name, def.color, new[] { "Ahora, la Prueba de Certificación: responde bien 2 de 3 preguntas." }, () =>
+                ui.DialogueV("prueba_" + def.id, def.name, def.color, new[] { "Ahora, la Prueba de Certificación: responde bien 2 de 3 preguntas." }, () =>
                     ui.Quiz("Prueba de Certificación: " + info.serviceName, PickQuestions(service, 3), 2, (passed, score) =>
                     {
                         if (!passed)
                         {
-                            ui.Dialogue(def.name, def.color, new[] { "Casi. Repasa lo que te conté y vuelve a hablar conmigo. ¡Tú puedes!" }, null);
+                            ui.DialogueV("casi_" + def.id, def.name, def.color, new[] { "Casi. Repasa lo que te conté y vuelve a hablar conmigo. ¡Tú puedes!" }, null);
                             return;
                         }
                         save.quizzesPassed++;
@@ -905,7 +917,7 @@ public class Game : MonoBehaviour
                         if (isNew || service == 0)
                             ui.BigText("¡Hechizo aprendido!", Story.Spells[spell].name + " (" + Story.Spells[spell].service + ")");
                         CompleteStage();
-                    }))), "leccion" + service);
+                    }))));
     }
 
     List<Question> PickQuestions(int service, int count)
@@ -939,7 +951,7 @@ public class Game : MonoBehaviour
         var side = Story.Sides[s];
         var lines = new List<string>(side.offer);
         lines.Add("Recompensa: " + side.rewardText + ".");
-        ui.Dialogue(def.name, def.color, lines.ToArray(), () =>
+        ui.DialogueV("oferta" + s, def.name, def.color, lines.ToArray(), () =>
             ui.Confirm("Misión secundaria: " + side.title, side.description + "\n\nRecompensa: " + side.rewardText, "Aceptar", "Ahora no", () =>
             {
                 save.sideState[s] = 1;
@@ -965,7 +977,7 @@ public class Game : MonoBehaviour
     {
         var side = Story.Sides[s];
         save.sideState[s] = 3;
-        ui.Dialogue(def.name, def.color, side.done, () =>
+        ui.DialogueV("hecho" + s, def.name, def.color, side.done, () =>
         {
             string extra = null;
             if (!string.IsNullOrEmpty(side.armor) && !save.armors.Contains(side.armor))

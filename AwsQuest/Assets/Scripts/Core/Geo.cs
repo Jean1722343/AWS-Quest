@@ -165,14 +165,15 @@ public static class Geo
 public class Billboard : MonoBehaviour
 {
     Renderer r;
+    bool isText, init;
 
     void LateUpdate()
     {
         var cam = CameraRig.Cam;
         if (cam == null) return;
         transform.rotation = cam.transform.rotation;
-        if (r == null) r = GetComponent<Renderer>();
-        if (r != null && GetComponent<TextMesh>() != null)
+        if (!init) { init = true; r = GetComponent<Renderer>(); isText = GetComponent<TextMesh>() != null; }
+        if (r != null && isText)
         {
             // Los textos flotantes se ocultan si la cámara está pegada o muy lejos.
             float d = Vector3.Distance(cam.transform.position, transform.position);
