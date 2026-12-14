@@ -93,12 +93,32 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 
 | | |
 |---|---|
-| ![Villa Bucket](docs/capturas/village.png) | ![Lord Downtime](docs/capturas/boss.png) |
-| ![Lago de Datos](docs/capturas/lake.png) | ![Emote ¡Idea!](docs/capturas/emote.png) |
-| ![Diagrama de combinación](docs/capturas/diagram.png) | ![Salón de Gremios](docs/capturas/guild.png) |
-| ![Taller de Arquitectura](docs/capturas/taller.png) | ![Cinemática de origen](docs/capturas/cinematica.png) |
-| ![Mapa del reino](docs/capturas/mapa.png) | ![Fragmento de código](docs/capturas/codigo.png) |
-| ![Inventario y armas](docs/capturas/equipo.png) | ![Lord Downtime surge del abismo](docs/capturas/lord.png) |
+| ![Villa Bucket y controles](docs/capturas/village.png) | ![Cody](docs/capturas/cody.png) |
+| ![Cinemática: el reino flotante](docs/capturas/cinematica.png) | ![Lord Downtime surge del abismo](docs/capturas/lord.png) |
+| ![Combate con monstruos](docs/capturas/combate.png) | ![Interior de una casa](docs/capturas/interior.png) |
+| ![Selección de clase con radar de estadísticas](docs/capturas/clases.png) | ![Misiones](docs/capturas/misiones.png) |
+| ![Hechizos y combinaciones](docs/capturas/hechizos.png) | ![Códex de servicios](docs/capturas/codex.png) |
+| ![Inventario, armaduras y armas](docs/capturas/equipo.png) | ![Mapa del reino](docs/capturas/mapa.png) |
+| ![Diagrama de arquitectura](docs/capturas/diagram.png) | ![Fragmento de código](docs/capturas/codigo.png) |
+| ![Taller de Arquitectura](docs/capturas/taller.png) | |
+
+## Mecánicas
+
+| Mecánica | Cómo funciona | Qué enseña de AWS |
+|---|---|---|
+| **Historia y certificaciones** | 22 capítulos; cada maestro da una lección con diagrama y una Prueba de Certificación (2 de 3) | Los conceptos de S3, EC2, Lambda, DynamoDB, CloudFront e IAM |
+| **Disponibilidad de Nubaria** | Sube del 12 % al 99,99 % al recuperar los cinco Núcleos de Servicio | Qué significa la disponibilidad de un sistema |
+| **Hechizos** | Seis hechizos que gastan capacidad y tienen enfriamiento | Para qué sirve cada servicio |
+| **Combinaciones** | Dos hechizos seguidos en menos de 3 s desatan un efecto y su diagrama | Arquitecturas reales: eventos S3 → Lambda, DynamoDB Streams, CDN, roles, Auto Scaling |
+| **Combate cuerpo a cuerpo** | Golpes y patadas encadenados (G G P, P P G, G P G, P P P), patada voladora en el aire, rodar con invulnerabilidad | — |
+| **Jefes** | Seis jefes con patrones de ataque, dos fases de furia y refuerzos | Cada jefe es un error de arquitectura: datos huérfanos, CPU al 100 %, Scan completo, DDoS, usuario raíz sin MFA y caída total |
+| **Armas y armaduras** | Botín con rarezas; se ven sobre Cody | Lambda, Kinesis, IAM, EC2, Auto Scaling, Glacier, Bedrock, VPC, WAF, CloudFront, Multi-AZ |
+| **Taller de Arquitectura** | Cartas de servicios que se combinan en ocho arquitecturas con mejoras permanentes | Patrones: web global, API sin servidores, alta disponibilidad, perímetro seguro, observabilidad... |
+| **Fragmentos de código** | Pergaminos y libros coleccionables | AWS CLI, boto3, políticas IAM y CloudFormation reales |
+| **Exploración** | Mapa con niebla, torres Route 53 de viaje rápido, casas con interior, nado y buceo, día y noche | DNS como «guía» para llegar a donde quieres |
+| **Multijugador** | Cuatro salas; ves a otros jugadores, sus emotes y hazañas; la dificultad sube con los jugadores de la sala; incidente global cooperativo | WebSockets con API Gateway, Lambda y DynamoDB |
+| **Niveles de amenaza** | Normal, Incidente y Caos: enemigos más fuertes a cambio de más botín | — |
+| **Voces** | Todos los diálogos tienen voz: 124 clips con 18 voces distintas | — |
 
 ## Controles
 
@@ -122,26 +142,65 @@ Al usar un mando, los controles táctiles se ocultan y los menús se navegan con
 
 ## Arquitectura en AWS
 
+El juego usa seis servicios de AWS, todos sin servidores y definidos en una sola plantilla de CloudFormation ([`backend/template.yaml`](backend/template.yaml)), en la región `us-east-1`.
+
 ```mermaid
 flowchart LR
-    J[Celular / navegador] -- HTTPS --> CF[Amazon CloudFront]
-    CF -- OAC --> S3[(S3: juego web y APK)]
-    J -- HTTPS --> HTTP[API Gateway HTTP]
-    HTTP --> LR[Lambda: ranking]
-    LR --> DR[(DynamoDB: puntuaciones + GSI)]
-    J -- WSS --> WS[API Gateway WebSocket]
-    WS --> LM[Lambda: multijugador]
-    LM --> DC[(DynamoDB: conexiones con TTL)]
-    LM -- postToConnection --> WS
+    subgraph Jugador
+        J[Celular Android<br/>o navegador]
+    end
+    subgraph AWS["AWS Cloud · us-east-1"]
+        subgraph Entrega["Entrega del juego"]
+            CF[Amazon CloudFront<br/>HTTPS · HTTP/3 · Brotli]
+            S3[(Amazon S3<br/>bucket privado:<br/>juego web y APK)]
+        end
+        subgraph Ranking["Ranking mundial"]
+            HTTP[API Gateway<br/>HTTP API]
+            LR[AWS Lambda<br/>leaderboard.py]
+            DR[(DynamoDB<br/>puntuaciones + GSI byScore)]
+        end
+        subgraph Multi["Multijugador en tiempo real"]
+            WS[API Gateway<br/>WebSocket API]
+            LM[AWS Lambda<br/>multiplayer.py]
+            DC[(DynamoDB<br/>conexiones, salas y<br/>contador global · TTL)]
+        end
+        IAM[AWS IAM<br/>roles de mínimo privilegio]
+        CFN[AWS CloudFormation<br/>pila aws-quest]
+    end
+    J -- "1. descarga el juego (HTTPS)" --> CF
+    CF -- "2. Origin Access Control" --> S3
+    J -- "3. GET/POST /scores" --> HTTP
+    HTTP --> LR
+    LR --> DR
+    J -- "4. WSS: move, join, kill, event" --> WS
+    WS --> LM
+    LM --> DC
+    LM -- "5. postToConnection<br/>a los jugadores de la sala" --> WS
+    IAM -.-> LR
+    IAM -.-> LM
+    CFN -.-> Entrega
+    CFN -.-> Ranking
+    CFN -.-> Multi
 ```
 
-Todo se define en una sola plantilla de CloudFormation ([`backend/template.yaml`](backend/template.yaml)):
+| Servicio | Para qué se usa en el juego |
+|---|---|
+| **Amazon S3** | Guarda la versión web (WebGL) y el APK en un bucket privado, cifrado y sin acceso público |
+| **Amazon CloudFront** | Sirve el juego por HTTPS desde el borde con caché y compresión Brotli; accede al bucket con Origin Access Control |
+| **Amazon API Gateway** | Una HTTP API para el ranking (con límite de peticiones) y una WebSocket API para el multijugador |
+| **AWS Lambda** | `leaderboard.py` valida y guarda puntuaciones; `multiplayer.py` gestiona conexiones, salas, movimientos, eventos y el incidente global |
+| **Amazon DynamoDB** | Tabla de puntuaciones con índice secundario global para ordenar; tabla de conexiones con TTL, sala de cada jugador y contador atómico de la misión cooperativa |
+| **AWS IAM** | Cada Lambda tiene un rol que solo puede tocar su tabla y su API |
+| **AWS CloudFormation** | Toda la infraestructura se crea y actualiza desde una plantilla |
 
-- **Web**: bucket S3 privado (cifrado y sin acceso público) servido solo por CloudFront mediante Origin Access Control, con HTTPS, HTTP/3 y compresión Brotli.
-- **Ranking**: API HTTP de API Gateway con límite de peticiones, Lambda en Python y DynamoDB bajo demanda con un índice secundario global para ordenar por puntuación. Solo guarda una puntuación si mejora la anterior y valida todos los datos.
-- **Multijugador**: API WebSocket de API Gateway, una Lambda que difunde posiciones, emotes y eventos, y DynamoDB con TTL para las conexiones. Las conexiones caídas se limpian solas.
-- **Seguridad**: roles de IAM con mínimo privilegio (cada Lambda solo puede tocar su tabla y su API).
-- **Costo**: todo es serverless y bajo demanda; con el tráfico de un hackathon cabe en la capa gratuita o cuesta céntimos.
+Flujos principales:
+
+1. **Jugar en la web**: el navegador pide el juego a CloudFront, que lo toma del bucket S3 y lo guarda en caché.
+2. **Ranking**: al avanzar, el juego envía `POST /scores`; la Lambda solo guarda la puntuación si mejora la anterior. `GET /scores` devuelve los diez mejores usando el índice `byScore`.
+3. **Multijugador por salas**: al conectarse, el jugador entra en una de cuatro salas (`join`). Cada movimiento (`move`) se reenvía solo a los jugadores de su sala. Cuando alguien entra o sale, la sala recibe `roomcount` y el juego ajusta la dificultad (+35 % por jugador extra).
+4. **Incidente global**: cada enemigo derrotado suma uno a un contador atómico de DynamoDB (`ADD kills :one`); al llegar a 150 todos los conectados reciben `worldwin`.
+
+Costo: todo es bajo demanda; con el tráfico de un hackathon cabe en la capa gratuita o cuesta céntimos.
 
 ## Despliegue
 
@@ -196,14 +255,14 @@ backend/
 
 ## Pruebas
 
-- **Partida completa automatizada** en Unity: recorre los 21 capítulos (incluidos los 7 pasos del entrenamiento), derrota a los 6 jefes, completa las 6 misiones secundarias, una mazmorra y un contrato de gremio, y prueba la tienda, las combinaciones, el Taller de Arquitectura, entrar y salir de las casas, el Amuleto Multi-AZ, la caída y reaparición de Cody y el guardado y el calamar que solo se derrota buceando (54 comprobaciones). Las salas del multijugador tienen además su propia prueba local.
+- **Partida completa automatizada** en Unity: recorre los 21 capítulos (incluidos los 7 pasos del entrenamiento), derrota a los 6 jefes, completa las 6 misiones secundarias, una mazmorra y un contrato de gremio, y prueba la tienda, las combinaciones, el Taller de Arquitectura, entrar y salir de las casas, el Amuleto Multi-AZ, la caída y reaparición de Cody y el guardado y el calamar que solo se derrota buceando (54 comprobaciones). Las salas del multijugador tienen su propia prueba local y una prueba real contra AWS con dos clientes WebSocket.
 - **Capturas automáticas** de título, pueblo, combate, jefe, lago, montañas, emotes, menús, diagramas, examen y gremio.
 - **Backend**: pruebas locales de las dos Lambdas (validación de datos, mejor puntuación, difusión y conexiones caídas), plantilla validada con `cfn-lint` y prueba real contra AWS con dos clientes WebSocket.
 
 ## Créditos
 
 - Cody es la mascota de Código Facilito; aparece aquí como homenaje para su hackathon.
-- Voces del narrador, de la Maestra Ada, de los jefes y de Lord Downtime generadas con ElevenLabs.
-- Modelos 3D CC0: [Quaternius](https://quaternius.com) (Ultimate Animated Character Pack, Medieval Village Pack, Ultimate Nature Pack y Animated Monster Pack) y [Kenney](https://kenney.nl) (Nature Kit, Fantasy Town Kit y Castle Kit).
+- Voces de todos los diálogos (124 clips, 18 voces distintas) generadas con ElevenLabs.
+- Modelos 3D CC0: [Quaternius](https://quaternius.com) (Ultimate Animated Character Pack, Medieval Village Pack, Ultimate Nature Pack, Animated Monster Pack y Cute Animated Monsters) y [Kenney](https://kenney.nl) (Nature Kit, Fantasy Town Kit y Castle Kit).
 - Iconos de servicios dibujados por código al estilo de los iconos de arquitectura de AWS (no son los archivos oficiales).
 - Mundo, Cody, shaders (cel shading, agua, cielo, holograma y posprocesado), música y efectos de sonido creados por código para este proyecto.
