@@ -228,11 +228,11 @@ public class GameUI : MonoBehaviour
         var kick = ActionButton("kick", new Color(1f, 0.55f, 0.3f), br, At(-227, 402, 120), 120, () => game.player.Kick());
         Caption(kick, "Patada");
         ControlLayout.Register(kick.GetComponent<RectTransform>(), "kick");
-        var sprint = ActionButton("bolt", new Color(1f, 0.85f, 0.3f), br, At(-400, 58, 92), 92, () => game.player.ToggleSprint());
+        var sprint = ActionButton("bolt", new Color(1f, 0.85f, 0.3f), br, At(-535, 112, 96), 96, () => game.player.ToggleSprint());
         sprintButton = sprint.GetComponent<Image>();
         Caption(sprint, "Correr");
         ControlLayout.Register(sprint.GetComponent<RectTransform>(), "sprint");
-        var potion = ActionButton("potion", new Color(0.35f, 0.85f, 0.5f), br, At(-530, 80, 100), 100, () => game.player.UsePotion());
+        var potion = ActionButton("potion", new Color(0.35f, 0.85f, 0.5f), br, At(-662, 104, 100), 100, () => game.player.UsePotion());
         potionText = SmallBadge(potion.transform);
         ControlLayout.Register(potion.GetComponent<RectTransform>(), "potion");
         var ult = ActionButton("burst", new Color(0.85f, 0.45f, 1f), br, At(-82, 468, 120), 120, () => game.player.Ultimate());

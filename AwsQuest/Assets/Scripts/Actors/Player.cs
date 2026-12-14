@@ -11,6 +11,9 @@ public class Player : MonoBehaviour
     public float hp, cap;
     public int ComboFinishers, Dodges, PotionsUsed, Jumps;
     public bool swimming, diving;
+    /// <summary>En el suelo (o nadando) y altura del último apoyo: referencias para la cámara durante los saltos.</summary>
+    public bool Grounded { get; private set; }
+    public float GroundY { get; private set; }
     public float air = 10f;
     float bubbleT, rippleT;
     public bool sprinting;
@@ -158,6 +161,8 @@ public class Player : MonoBehaviour
         transform.position = pos + Vector3.up * 0.3f;
         cc.enabled = true;
         verticalSpeed = 0f;
+        Grounded = true;
+        GroundY = transform.position.y;
     }
 
     // ------------------------------------------------------------------ Bucle
@@ -257,6 +262,8 @@ public class Player : MonoBehaviour
         rig.SetSwim(swimming, diving);
         rig.SetAir(!swimming && !cc.isGrounded && verticalSpeed > -6f && verticalSpeed != -2f);
         cc.Move((move + Vector3.up * verticalSpeed) * dt);
+        Grounded = cc.isGrounded || swimming;
+        if (Grounded) GroundY = transform.position.y;
 
         // Red de seguridad: nunca por debajo del terreno
         float ground = World.Height(transform.position.x, transform.position.z);

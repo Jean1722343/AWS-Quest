@@ -1174,6 +1174,7 @@ public class Game : MonoBehaviour
     {
         if (save.squidDone || squid != null) return;
         var def = new SpawnDef("Calamar del Cold Start", EnemyKind.Slime, new Color(0.45f, 0.2f, 0.75f), Story.LakeCenter, 6f, 1, 6);
+        Enemy.ModelOverride = "Quaternius/Cute/Cthulhu";
         squid = Enemy.Create(def, World.Ground(Story.LakeCenter), 6);
         squid.requiresDive = true;
         squid.maxHp = squid.hp = squid.maxHp * 2.5f;

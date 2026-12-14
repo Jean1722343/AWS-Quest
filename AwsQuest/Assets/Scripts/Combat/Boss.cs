@@ -43,9 +43,25 @@ public class Boss : Unit
         model = Geo.Pivot(transform, "Model", Vector3.zero);
         switch (def.id)
         {
-            case "golem": BuildGolem(); radius = 2.6f; break;
+            case "golem":
+                monster = MonsterModel.Spawn("Quaternius/Cute/Cyclops", model, 6.5f, def.color);
+                if (monster == null) BuildGolem();
+                else
+                {
+                    Geo.Label(model, "Datos huérfanos", new Vector3(0, 7.6f, 0), 0.14f, new Color(1f, 0.6f, 0.2f)).fontStyle = FontStyle.Bold;
+                    VFX.Glow(model, new Color(1f, 0.55f, 0.1f, 0.35f), 8f, new Vector3(0, 3f, 0));
+                }
+                radius = 2.6f; break;
             case "hidra": BuildHydra(); radius = 2.8f; break;
-            case "leviatan": BuildLeviathan(); radius = 3f; break;
+            case "leviatan":
+                monster = MonsterModel.Spawn("Quaternius/Cute/YellowDragon", model, 7f, def.color);
+                if (monster == null) BuildLeviathan();
+                else
+                {
+                    Geo.Label(model, "Full Scan", new Vector3(0, 8.2f, 0), 0.14f, new Color(0.5f, 0.85f, 1f)).fontStyle = FontStyle.Bold;
+                    VFX.Glow(model, new Color(0.3f, 0.6f, 1f, 0.35f), 9f, new Vector3(0, 3.5f, 0));
+                }
+                radius = 3f; break;
             case "dragon":
                 monster = MonsterModel.Spawn("Dragon", model, 9f, new Color(0.85f, 0.15f, 0.2f));
                 if (monster == null) BuildDragon();
@@ -132,12 +148,19 @@ public class Boss : Unit
         {
             var neck = Geo.Pivot(body, "Neck", new Vector3(i * 1.4f, 1f, 1.6f));
             neck.localRotation = Quaternion.Euler(-30f, i * 25f, 0);
-            Geo.Cyl(neck, new Vector3(0, 1.6f, 0), new Vector3(0.9f, 1.8f, 0.9f), M(skin));
-            var head = Geo.Pivot(neck, "Head", new Vector3(0, 3.4f, 0));
-            Geo.Ball(head, Vector3.zero, new Vector3(1.4f, 1.2f, 1.8f), M(skin));
-            Geo.Ball(head, new Vector3(0, -0.3f, 0.8f), new Vector3(1.1f, 0.5f, 1.3f), M(skin * 0.8f));
-            Eyes(head, new Vector3(0, 0.35f, 0.6f), 0.4f, 0.28f, new Color(1f, 0.9f, 0.2f));
-            Geo.ConeObj(head, new Vector3(0, 0.55f, -0.3f), new Vector3(0.4f, 0.8f, 0.4f), M(new Color(0.3f, 0.1f, 0.05f)), new Vector3(-30, 0, 0));
+            var head = Geo.Pivot(neck, "Head", new Vector3(0, 3.2f, 0));
+            head.rotation = Quaternion.Euler(0, model.eulerAngles.y + i * 18f, 0);
+            // Cabeza animada (demonio verde con cuernos); si no está el modelo, la cabeza sencilla
+            var headModel = MonsterModel.Spawn("Quaternius/Cute/GreenDemon", head, i == 0 ? 3.2f : 2.6f, skin);
+            if (headModel == null)
+            {
+                Geo.Ball(head, Vector3.zero, new Vector3(1.4f, 1.2f, 1.8f), M(skin));
+                Geo.Ball(head, new Vector3(0, -0.3f, 0.8f), new Vector3(1.1f, 0.5f, 1.3f), M(skin * 0.8f));
+                Eyes(head, new Vector3(0, 0.35f, 0.6f), 0.4f, 0.28f, new Color(1f, 0.9f, 0.2f));
+            }
+            // Cuello segmentado
+            for (int k = 0; k < 4; k++)
+                Geo.Ball(neck, new Vector3(0, 0.4f + k * 0.75f, 0), Vector3.one * (1.25f - k * 0.1f), M(k % 2 == 0 ? skin : skin * 0.82f));
             VFX.Glow(head, new Color(1f, 0.4f, 0.1f, 0.6f), 3f);
             animated.Add(neck);
         }

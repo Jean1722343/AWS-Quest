@@ -19,7 +19,22 @@ public class MonsterModel : MonoBehaviour
             if (b.size.y > 0.01f) go.transform.localScale *= height / b.size.y;
             Props.Settle(go, parent.position);
         }
-        if (tint.HasValue)
+        // Monstruos texturizados (Cute Animated Monsters): su textura pintada, con un ligero tinte opcional
+        var tex = name.Contains("/") ? Resources.Load<Texture2D>(name + "_Texture") : null;
+        if (tex != null)
+        {
+            var tm = new Material(Mat.Character(Color.white, 0.012f));
+            tm.mainTexture = tex;
+            tm.enableInstancing = false;
+            tm.SetColor("_Color", tint.HasValue ? Color.Lerp(Color.white, tint.Value, 0.45f) : Color.white);
+            foreach (var r in rs)
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = tm;
+                r.sharedMaterials = mats;
+            }
+        }
+        else if (tint.HasValue)
             foreach (var r in rs)
             {
                 var mats = r.sharedMaterials;
@@ -40,7 +55,7 @@ public class MonsterModel : MonoBehaviour
                 string n = s.name.ToLowerInvariant();
                 if (m.idle == null && (n.Contains("idle") || n.Contains("fly"))) m.idle = s.name;
                 if (m.move == null && (n.Contains("walk") || n.Contains("run") || n.Contains("fly"))) m.move = s.name;
-                if (m.attack == null && (n.Contains("attack") || n.Contains("punch"))) m.attack = s.name;
+                if (m.attack == null && (n.Contains("attack") || n.Contains("punch") || n.Contains("bite") || n.Contains("headbutt"))) m.attack = s.name;
                 if (n.Contains("pickup") || n.Contains("sitdown") || n.Contains("defeat") || n.Contains("carry")) continue;
             }
             if (m.idle == null) foreach (AnimationState s in m.anim) { m.idle = s.name; break; }

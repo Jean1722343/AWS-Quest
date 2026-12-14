@@ -46,11 +46,14 @@ public class Enemy : Unit
         radius = kind == EnemyKind.Rockling ? 1.2f : 0.9f;
         model = Geo.Pivot(transform, "Model", Vector3.zero);
         BuildRig();
-        Geo.Label(transform, displayName + "  Nv " + level, new Vector3(0, radius * 2f + 1.3f, 0), 0.07f, new Color(1f, 0.88f, 0.85f));
+        Geo.Label(transform, displayName + "  Nv " + level, new Vector3(0, radius * 2f + 1.3f, 0), 0.042f, new Color(1f, 0.88f, 0.85f));
         AddBodyCollider(radius * 0.7f, 2f);
         CacheRenderers();
         wanderTarget = home;
     }
+
+    /// <summary>Modelo concreto para el próximo enemigo que se cree (p. ej. el calamar del lago).</summary>
+    public static string ModelOverride;
 
     void BuildRig()
     {
@@ -61,10 +64,23 @@ public class Enemy : Unit
         Material eyeW = Mat.Character(Color.white, 0.01f);
         Material eyeB = Mat.Character(new Color(0.8f, 0.05f, 0.1f), 0f, new Color(0.6f, 0f, 0f));
         legs = new Transform[0];
-        string modelName = kind == EnemyKind.Slime ? "Slime" : kind == EnemyKind.Drone ? "Bat" : kind == EnemyKind.Wraith ? "Skeleton" : null;
+        // Monstruos animados; cada tipo alterna entre dos modelos según su nombre para dar variedad
+        int variant = Mathf.Abs(displayName.GetHashCode()) % 2;
+        string modelName = ModelOverride;
+        ModelOverride = null;
+        float tall = 2f;
+        if (modelName == null)
+            switch (kind)
+            {
+                case EnemyKind.Slime: modelName = variant == 0 ? "Slime" : "Quaternius/Cute/Mushroom"; tall = 1.5f; break;
+                case EnemyKind.Drone: modelName = variant == 0 ? "Quaternius/Cute/Bee" : "Quaternius/Cute/Bat"; tall = 1.5f; break;
+                case EnemyKind.Wraith: modelName = variant == 0 ? "Quaternius/Cute/Ghost" : "Quaternius/Cute/Skull"; tall = 2.1f; break;
+                case EnemyKind.Bug: modelName = variant == 0 ? "Quaternius/Cute/Crab" : "Quaternius/Cute/Alien"; tall = 1.7f; break;
+                case EnemyKind.Rockling: modelName = variant == 0 ? "Quaternius/Cute/Cactus" : "Quaternius/Cute/Cyclops"; tall = 2.3f; break;
+            }
         if (modelName != null)
         {
-            monster = MonsterModel.Spawn(modelName, model, kind == EnemyKind.Slime ? 1.5f : kind == EnemyKind.Drone ? 1.6f : 2.4f, color);
+            monster = MonsterModel.Spawn(modelName, model, tall, modelName.Contains("/") ? (Color?)null : color);
             if (monster != null)
             {
                 if (kind == EnemyKind.Drone) monster.transform.localPosition = new Vector3(0, 1.2f, 0);

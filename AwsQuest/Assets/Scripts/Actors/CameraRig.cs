@@ -114,11 +114,16 @@ public class CameraRig : MonoBehaviour
         // Horizontal ágil; vertical suave y anclada al suelo para que los saltos no sacudan la cámara
         Vector3 tp = target.position;
         float groundY = World.Height(tp.x, tp.z);
-        // Solo se amortigua un salto normal (hasta 8 m sobre el suelo); dentro de una casa o en alturas, la cámara sigue a Cody
-        float above = tp.y - groundY;
-        bool jumping = !Interior.Inside && above > 0.6f && above < 8f;
-        float wantY = jumping ? Mathf.Lerp(groundY, tp.y, 0.35f) : tp.y;
-        float sx = 1f - Mathf.Exp(-dt * 10f), sy = 1f - Mathf.Exp(-dt * (jumping ? 4f : 12f));
+        // Salto: la cámara sube solo una parte de lo que sube Cody, tomando como referencia la altura desde la que saltó.
+        // Al despegar y al aterrizar las dos alturas coinciden, así que no hay ningún bote.
+        var pl = Player.I;
+        float wantY = tp.y;
+        if (pl != null && !pl.Grounded)
+        {
+            wantY = Mathf.Lerp(pl.GroundY, tp.y, 0.45f);
+            wantY = Mathf.Clamp(wantY, tp.y - 2.2f, tp.y + 2.2f);   // en caídas largas, no perder de vista a Cody
+        }
+        float sx = 1f - Mathf.Exp(-dt * 10f), sy = 1f - Mathf.Exp(-dt * 9f);
         if (Mathf.Abs(smoothTarget.y - tp.y) > 30f) smoothTarget.y = tp.y;   // teletransportes (casas, torres)
         smoothTarget = new Vector3(Mathf.Lerp(smoothTarget.x, tp.x, sx), Mathf.Lerp(smoothTarget.y, wantY, sy), Mathf.Lerp(smoothTarget.z, tp.z, sx));
         float dist = distance * (focus != null ? 1.35f : 1f);

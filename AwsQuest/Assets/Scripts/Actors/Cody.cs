@@ -35,20 +35,63 @@ public class Cody : MonoBehaviour
 
     static Mesh bodyMesh, headMesh, jawMesh;
 
+    /// <summary>Transición suave de 0 a 1 cuando x pasa de e0 a e1 (como smoothstep en los shaders; admite e0 > e1).</summary>
+    static float SS(float e0, float e1, float x)
+    {
+        float t = Mathf.Clamp01((x - e0) / (e1 - e0));
+        return t * t * (3f - 2f * t);
+    }
+
     static Color Paint(Vector3 p, bool bodyPart)
     {
-        if (!bodyPart) return Skin;
-        // Panza amarilla con rayas al frente
-        float front = Mathf.InverseLerp(0.12f, 0.32f, p.z - Mathf.Abs(p.x) * 0.35f);
-        if (p.y < 1.25f && front > 0f)
+        if (!bodyPart) return PaintHead(p);
+        // Base con degradado: la espalda más oscura y el frente más claro
+        float back = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.18f, -0.45f, p.z));
+        Color c = Color.Lerp(Color.Lerp(Skin, Color.white, 0.1f), Color.Lerp(Skin, DarkSkin, 0.42f), back);
+
+        // Escamas en rombo por la espalda y los costados
+        if (p.z < 0.1f)
         {
-            Color bellyCol = Mathf.Repeat(p.y * 5.2f + 0.3f, 1f) < 0.16f ? Stripe : Belly;
-            return Color.Lerp(Skin, bellyCol, Mathf.SmoothStep(0f, 1f, front));
+            float ang = Mathf.Atan2(p.x, -p.z);
+            float row = p.y * 5.2f;
+            float u = ang * 3f + (Mathf.FloorToInt(row) % 2 == 0 ? 0f : 0.5f);
+            float fx = Mathf.Abs(Mathf.Repeat(u, 1f) - 0.5f), fy = Mathf.Abs(Mathf.Repeat(row, 1f) - 0.5f);
+            float scale = SS(0.46f, 0.3f, fx + fy);
+            c = Color.Lerp(c, Color.Lerp(DarkSkin, Color.black, 0.15f), scale * 0.62f * Mathf.Max(back, 0.35f));
         }
-        // Manchas oscuras en la espalda
-        Vector3[] spots = { new Vector3(0.5f, 0.55f, -0.25f), new Vector3(-0.48f, 0.78f, -0.28f), new Vector3(0.34f, 1.15f, -0.32f), new Vector3(-0.2f, 0.35f, -0.5f) };
-        foreach (var sp in spots) if (Vector3.Distance(p, sp) < 0.11f) return DarkSkin;
-        return Skin;
+
+        // Panza: placas amarillas con borde suave, líneas entre placas y un brillo en el centro
+        float front = Mathf.InverseLerp(0.1f, 0.32f, p.z - Mathf.Abs(p.x) * 0.35f);
+        if (p.y < 1.28f && front > 0f)
+        {
+            float t = Mathf.SmoothStep(0f, 1f, front);
+            float band = Mathf.Repeat(p.y * 5.2f + 0.3f, 1f);
+            Color bellyCol = Color.Lerp(Belly, Color.white, 0.22f * Mathf.Clamp01(1f - Mathf.Abs(p.x) * 2.4f));
+            bellyCol = Color.Lerp(bellyCol, new Color(0.8f, 0.5f, 0.12f), SS(0.3f, 0.14f, band));
+            c = Color.Lerp(c, bellyCol, t);
+            // Contorno de la panza
+            c = Color.Lerp(c, Stripe, Mathf.SmoothStep(0f, 1f, 1f - Mathf.Abs(t - 0.45f) / 0.3f) * 0.45f);
+        }
+        return c;
+    }
+
+    static Color PaintHead(Vector3 p)
+    {
+        // Coronilla y nuca más oscuras, hocico más claro
+        float top = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.42f, p.y)) * Mathf.InverseLerp(0.7f, -0.3f, p.z);
+        Color c = Color.Lerp(Color.Lerp(Skin, Color.white, 0.12f), Color.Lerp(Skin, DarkSkin, 0.4f), top);
+        // Labio superior de color crema (da forma a la sonrisa)
+        if (p.z > 0.15f && p.y < 0.01f) c = Color.Lerp(c, Belly, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.01f, -0.09f, p.y)) * 0.85f);
+        // Pecas de escamas sobre el hocico
+        Vector3[] spots = { new Vector3(0.13f, 0.24f, 0.78f), new Vector3(-0.13f, 0.24f, 0.78f), new Vector3(0f, 0.27f, 0.6f), new Vector3(0.2f, 0.21f, 0.5f), new Vector3(-0.2f, 0.21f, 0.5f) };
+        foreach (var sp in spots) c = Color.Lerp(c, DarkSkin, SS(0.075f, 0.03f, Vector3.Distance(p, sp)) * 0.6f);
+        // Mejillas rosadas
+        for (int sgn = -1; sgn <= 1; sgn += 2)
+        {
+            float d = Vector3.Distance(p, new Vector3(sgn * 0.41f, 0.0f, 0.2f));
+            c = Color.Lerp(c, new Color(1f, 0.62f, 0.62f), SS(0.17f, 0.05f, d) * 0.5f);
+        }
+        return c;
     }
 
     static void BuildMeshes()
@@ -60,7 +103,7 @@ public class Cody : MonoBehaviour
             float belly = Sdf.Ellipsoid(p, new Vector3(0, 0.5f, 0.18f), new Vector3(0.56f, 0.58f, 0.5f));
             float neck = Sdf.Ellipsoid(p, new Vector3(0, 1.38f, 0.06f), new Vector3(0.36f, 0.2f, 0.36f));
             return Sdf.SMin(Sdf.SMin(Sdf.SMin(lower, chest, 0.28f), belly, 0.15f), neck, 0.12f);
-        }, p => Paint(p, true), new Vector3(-0.8f, -0.25f, -0.75f), new Vector3(0.8f, 1.65f, 0.8f), 0.045f);
+        }, p => Paint(p, true), new Vector3(-0.8f, -0.25f, -0.75f), new Vector3(0.8f, 1.65f, 0.8f), 0.036f);
 
         headMesh = Sdf.Build(p =>
         {
@@ -74,12 +117,18 @@ public class Cody : MonoBehaviour
             d = Sdf.SMin(d, tip, 0.1f);
             d = Sdf.SMin(d, nose, 0.05f);
             return Sdf.SMin(d, brows, 0.1f);
-        }, p => Paint(p, false), new Vector3(-0.6f, -0.35f, -0.55f), new Vector3(0.6f, 0.75f, 1.35f), 0.035f);
+        }, p => Paint(p, false), new Vector3(-0.6f, -0.35f, -0.55f), new Vector3(0.6f, 0.75f, 1.35f), 0.03f);
 
         jawMesh = Sdf.Build(p =>
         {
             return Sdf.Ellipsoid(p, new Vector3(0, -0.05f, 0.45f), new Vector3(0.36f, 0.13f, 0.56f));
-        }, p => p.y > 0.0f ? Belly : Skin, new Vector3(-0.45f, -0.25f, -0.2f), new Vector3(0.45f, 0.15f, 1.1f), 0.03f);
+        }, p =>
+        {
+            // Interior de la boca rosado (lengua) con borde crema; por fuera, piel
+            if (p.y <= 0f) return Color.Lerp(Skin, Color.white, 0.1f);
+            float inner = SS(0.3f, 0.18f, Mathf.Abs(p.x)) * SS(0.95f, 0.75f, p.z);
+            return Color.Lerp(Belly, new Color(0.95f, 0.45f, 0.5f), inner);
+        }, new Vector3(-0.45f, -0.25f, -0.2f), new Vector3(0.45f, 0.15f, 1.1f), 0.03f);
     }
 
     /// <summary>Construye a Cody. accent = color del pañuelo (distingue a los jugadores en multijugador).</summary>
@@ -163,7 +212,9 @@ public class Cody : MonoBehaviour
             float s = arm == armL ? -1f : 1f;
             Geo.Caps(arm, new Vector3(s * 0.08f, -0.25f, 0), new Vector3(0.26f, 0.3f, 0.26f), skin);
             Geo.Ball(arm, new Vector3(s * 0.1f, -0.55f, 0.04f), new Vector3(0.26f, 0.22f, 0.26f), dark);
-            Geo.Caps(arm, new Vector3(s * 0.1f, -0.72f, 0.1f), new Vector3(0.08f, 0.1f, 0.08f), dark);
+            // Tres dedos
+            for (int f = -1; f <= 1; f++)
+                Geo.Caps(arm, new Vector3(s * 0.1f + f * 0.08f, -0.71f, 0.1f + (f == 0 ? 0.03f : 0f)), new Vector3(0.075f, 0.1f, 0.075f), dark, new Vector3(20f, 0, f * -14f));
         }
 
         // Piernas cortas y pies
@@ -173,6 +224,9 @@ public class Cody : MonoBehaviour
         {
             Geo.Caps(leg, new Vector3(0, -0.25f, 0), new Vector3(0.32f, 0.28f, 0.32f), skin);
             Geo.Ball(leg, new Vector3(0, -0.5f, 0.12f), new Vector3(0.34f, 0.16f, 0.5f), dark);
+            // Garras
+            for (int f = -1; f <= 1; f++)
+                Geo.ConeObj(leg, new Vector3(f * 0.1f, -0.52f, 0.36f), new Vector3(0.07f, 0.11f, 0.07f), tooth, new Vector3(90f, 0, 0));
         }
 
         // Cola articulada con púas
@@ -183,7 +237,9 @@ public class Cody : MonoBehaviour
             tail[i] = Geo.Pivot(parent, "Tail" + i, offset);
             // Segmentos alargados que se solapan y se afinan: una cola continua, sin bultos
             float s0 = 0.56f - i * 0.11f;
-            Geo.Caps(tail[i], new Vector3(0, -0.02f, -0.22f), new Vector3(s0, 0.36f, s0 * 0.82f), skin, new Vector3(90, 0, 0));
+            // Dos tramos por hueso, con radios intermedios, para que el grosor baje poco a poco
+            Geo.Caps(tail[i], new Vector3(0, -0.02f, -0.12f), new Vector3(s0, 0.28f, s0 * 0.82f), skin, new Vector3(90, 0, 0));
+            Geo.Caps(tail[i], new Vector3(0, -0.02f, -0.32f), new Vector3(s0 - 0.055f, 0.28f, (s0 - 0.055f) * 0.82f), skin, new Vector3(90, 0, 0));
             Geo.ConeObj(tail[i], new Vector3(0, s0 * 0.38f, -0.22f), new Vector3(0.1f, 0.18f, 0.1f), dark, new Vector3(-120, 0, 0));
             if (i == 3) Geo.ConeObj(tail[i], new Vector3(0, -0.02f, -0.62f), new Vector3(0.2f, 0.32f, 0.17f), skin, new Vector3(-90, 0, 0));
             parent = tail[i];
