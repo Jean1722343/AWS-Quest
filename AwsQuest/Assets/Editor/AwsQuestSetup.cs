@@ -138,7 +138,14 @@ public static class AwsQuestSetup
             var icons = PlayerSettings.GetPlatformIcons(target, kind);
             foreach (var pi in icons)
             {
-                if (pi.maxLayerCount >= 2 && bg != null && fg != null) pi.SetTextures(bg, fg);
+                // Adaptativo: fondo + Cody (+ capa monocroma si la plataforma la pide); el resto, el ícono completo
+                if (pi.maxLayerCount >= 2 && bg != null && fg != null)
+                {
+                    var layers = new Texture2D[Mathf.Clamp(Mathf.Max(2, pi.minLayerCount), 2, pi.maxLayerCount)];
+                    layers[0] = bg;
+                    for (int k = 1; k < layers.Length; k++) layers[k] = fg;
+                    pi.SetTextures(layers);
+                }
                 else pi.SetTexture(icon);
             }
             PlayerSettings.SetPlatformIcons(target, kind, icons);
