@@ -6,7 +6,7 @@ import boto3
 
 table = boto3.resource("dynamodb").Table(os.environ["TABLE"])
 # ts: reloj del remitente (segundos, módulo 1000) para que cada juego ordene y suavice los movimientos
-FIELDS = {"x": float, "z": float, "r": float, "ts": float, "a": int, "e": int, "l": int, "c": int, "w": int, "m": int}
+FIELDS = {"x": float, "z": float, "r": float, "ts": float, "a": int, "e": int, "l": int, "c": int, "w": int, "m": int, "s": int}
 # Contador del incidente global (misión en equipo)
 WORLD = "__world__"
 GOAL = 150

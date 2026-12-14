@@ -10,10 +10,42 @@ public class Cody : MonoBehaviour
 
     public static readonly string[] EmoteNames = { "Hola", "Sígueme", "Baile del Deploy", "¡Idea!", "Celebrar", "Floss en la nube" };
 
-    public static readonly Color Skin = new Color(0.37f, 0.74f, 0.6f);
-    public static readonly Color DarkSkin = new Color(0.2f, 0.5f, 0.42f);
-    public static readonly Color Belly = new Color(0.99f, 0.81f, 0.3f);
-    public static readonly Color Stripe = new Color(0.86f, 0.6f, 0.2f);
+    /// <summary>Un aspecto de Cody: color de piel, de las escamas oscuras, de la panza y del contorno.</summary>
+    public class SkinDef
+    {
+        public string name;
+        public Color skin, dark, belly, stripe;
+        public SkinDef(string name, Color skin, Color dark, Color belly, Color stripe) { this.name = name; this.skin = skin; this.dark = dark; this.belly = belly; this.stripe = stripe; }
+    }
+
+    /// <summary>Aspectos disponibles (Menú > Ajustes). Los demás jugadores te ven con el que elijas.</summary>
+    public static readonly SkinDef[] Skins =
+    {
+        new SkinDef("Clásico", new Color(0.37f, 0.74f, 0.6f), new Color(0.2f, 0.5f, 0.42f), new Color(0.99f, 0.81f, 0.3f), new Color(0.86f, 0.6f, 0.2f)),
+        new SkinDef("Azul nube", new Color(0.36f, 0.62f, 0.92f), new Color(0.18f, 0.36f, 0.68f), new Color(0.93f, 0.96f, 1f), new Color(0.55f, 0.72f, 0.95f)),
+        new SkinDef("Naranja AWS", new Color(1f, 0.6f, 0.16f), new Color(0.72f, 0.34f, 0.06f), new Color(1f, 0.93f, 0.72f), new Color(0.55f, 0.3f, 0.1f)),
+        new SkinDef("Morado Lambda", new Color(0.62f, 0.46f, 0.92f), new Color(0.36f, 0.23f, 0.62f), new Color(1f, 0.85f, 0.45f), new Color(0.85f, 0.55f, 0.25f)),
+        new SkinDef("Rosa chicle", new Color(0.96f, 0.56f, 0.74f), new Color(0.7f, 0.3f, 0.5f), new Color(1f, 0.95f, 0.86f), new Color(0.9f, 0.6f, 0.6f)),
+        new SkinDef("Rojo alerta", new Color(0.88f, 0.3f, 0.28f), new Color(0.55f, 0.12f, 0.14f), new Color(1f, 0.86f, 0.5f), new Color(0.8f, 0.5f, 0.2f)),
+        new SkinDef("Sombra", new Color(0.3f, 0.34f, 0.44f), new Color(0.15f, 0.17f, 0.25f), new Color(0.5f, 0.9f, 0.85f), new Color(0.3f, 0.65f, 0.7f)),
+        new SkinDef("Dorado", new Color(0.96f, 0.78f, 0.28f), new Color(0.68f, 0.48f, 0.1f), new Color(1f, 0.97f, 0.85f), new Color(0.75f, 0.5f, 0.15f)),
+    };
+
+    /// <summary>Aspecto con el que se está pintando ahora (-1: el elegido por el jugador).</summary>
+    static int painting = -1;
+
+    /// <summary>Aspecto elegido por el jugador de este dispositivo.</summary>
+    public static int Selected
+    {
+        get { return Mathf.Clamp(PlayerPrefs.GetInt("codyskin", 0), 0, Skins.Length - 1); }
+        set { PlayerPrefs.SetInt("codyskin", Mathf.Clamp(value, 0, Skins.Length - 1)); }
+    }
+
+    static SkinDef Pal { get { return Skins[painting >= 0 ? painting : Selected]; } }
+    public static Color Skin { get { return Pal.skin; } }
+    public static Color DarkSkin { get { return Pal.dark; } }
+    public static Color Belly { get { return Pal.belly; } }
+    public static Color Stripe { get { return Pal.stripe; } }
 
     // Pivotes
     Transform model, body, head, jaw, armL, armR, legL, legR, eyeLidL, eyeLidR, bulb, accessory;
@@ -36,6 +68,56 @@ public class Cody : MonoBehaviour
     public int AnimCode { get { return (int)state; } }
 
     static Mesh bodyMesh, headMesh, jawMesh;
+    // Mallas ya pintadas de cada aspecto (cuerpo, cabeza, mandíbula): la forma se calcula una sola vez
+    static readonly Mesh[][] skinMeshes = new Mesh[Skins.Length][];
+    int skinIndex;
+    MeshFilter bodyFilter, headFilter, jawFilter;
+    readonly System.Collections.Generic.List<Renderer> skinParts = new System.Collections.Generic.List<Renderer>(), darkParts = new System.Collections.Generic.List<Renderer>();
+
+    static Color PaintJaw(Vector3 p)
+    {
+        // Interior de la boca rosado (lengua) con borde crema; por fuera, piel
+        if (p.y <= 0f) return Color.Lerp(Skin, Color.white, 0.1f);
+        float inner = SS(0.3f, 0.18f, Mathf.Abs(p.x)) * SS(0.95f, 0.75f, p.z);
+        return Color.Lerp(Belly, new Color(0.95f, 0.45f, 0.5f), inner);
+    }
+
+    static Mesh Repaint(Mesh src, int part)
+    {
+        var m = Instantiate(src);
+        var v = m.vertices;
+        var c = new Color[v.Length];
+        for (int i = 0; i < v.Length; i++) c[i] = part == 2 ? PaintJaw(v[i]) : Paint(v[i], part == 0);
+        m.colors = c;
+        return m;
+    }
+
+    /// <summary>Mallas de Cody pintadas con un aspecto.</summary>
+    static Mesh[] MeshesFor(int skin)
+    {
+        if (skinMeshes[skin] != null && skinMeshes[skin][0] != null) return skinMeshes[skin];
+        int before = painting;
+        painting = skin;
+        if (bodyMesh == null) BuildMeshes();
+        skinMeshes[skin] = new[] { Repaint(bodyMesh, 0), Repaint(headMesh, 1), Repaint(jawMesh, 2) };
+        painting = before;
+        return skinMeshes[skin];
+    }
+
+    /// <summary>Cambia el aspecto de este Cody sin reconstruirlo.</summary>
+    public void SetSkin(int skin)
+    {
+        skin = Mathf.Clamp(skin, 0, Skins.Length - 1);
+        if (skin == skinIndex || bodyFilter == null) return;
+        skinIndex = skin;
+        var meshes = MeshesFor(skin);
+        bodyFilter.sharedMesh = meshes[0];
+        headFilter.sharedMesh = meshes[1];
+        jawFilter.sharedMesh = meshes[2];
+        Material a = Mat.Character(Skins[skin].skin, 0.025f), b = Mat.Character(Skins[skin].dark, 0.02f);
+        foreach (var r in skinParts) if (r != null) r.sharedMaterial = a;
+        foreach (var r in darkParts) if (r != null) r.sharedMaterial = b;
+    }
 
     /// <summary>Transición suave de 0 a 1 cuando x pasa de e0 a e1 (como smoothstep en los shaders; admite e0 > e1).</summary>
     static float SS(float e0, float e1, float x)
@@ -124,20 +206,17 @@ public class Cody : MonoBehaviour
         jawMesh = Sdf.Build(p =>
         {
             return Sdf.Ellipsoid(p, new Vector3(0, -0.05f, 0.45f), new Vector3(0.36f, 0.13f, 0.56f));
-        }, p =>
-        {
-            // Interior de la boca rosado (lengua) con borde crema; por fuera, piel
-            if (p.y <= 0f) return Color.Lerp(Skin, Color.white, 0.1f);
-            float inner = SS(0.3f, 0.18f, Mathf.Abs(p.x)) * SS(0.95f, 0.75f, p.z);
-            return Color.Lerp(Belly, new Color(0.95f, 0.45f, 0.5f), inner);
-        }, new Vector3(-0.45f, -0.25f, -0.2f), new Vector3(0.45f, 0.15f, 1.1f), 0.03f);
+        }, PaintJaw, new Vector3(-0.45f, -0.25f, -0.2f), new Vector3(0.45f, 0.15f, 1.1f), 0.03f);
     }
 
     /// <summary>Construye a Cody. accent = color del pañuelo (distingue a los jugadores en multijugador).</summary>
-    public static Cody Build(Transform root, Color accent, bool showAccessory = true)
+    public static Cody Build(Transform root, Color accent, bool showAccessory = true, int skin = -1)
     {
         var c = root.gameObject.AddComponent<Cody>();
+        c.skinIndex = Mathf.Clamp(skin < 0 ? Selected : skin, 0, Skins.Length - 1);
+        painting = c.skinIndex;
         c.Construct(accent, showAccessory);
+        painting = -1;
         return c;
     }
 
@@ -155,9 +234,9 @@ public class Cody : MonoBehaviour
         body = Geo.Pivot(model, "Body", new Vector3(0, 0.55f, 0));
 
         // Cuerpo, panza y cabeza: mallas orgánicas de una sola pieza (ver Sdf.cs)
-        if (bodyMesh == null) BuildMeshes();
+        var meshes = MeshesFor(skinIndex);
         Material vc = Mat.CharacterVC(0.022f);
-        Geo.Mesh(bodyMesh, body, "Cuerpo", Vector3.zero, Vector3.one, vc);
+        bodyFilter = Geo.Mesh(meshes[0], body, "Cuerpo", Vector3.zero, Vector3.one, vc).GetComponent<MeshFilter>();
 
         // Púas en la espalda
         for (int i = 0; i < 5; i++)
@@ -169,7 +248,7 @@ public class Cody : MonoBehaviour
 
         // Cabeza: cráneo redondo, hocico largo, mandíbula articulada, ojos grandes con párpados.
         head = Geo.Pivot(body, "Head", new Vector3(0, 1.45f, 0.08f));
-        Geo.Mesh(headMesh, head, "Cabeza", Vector3.zero, Vector3.one, vc);
+        headFilter = Geo.Mesh(meshes[1], head, "Cabeza", Vector3.zero, Vector3.one, vc).GetComponent<MeshFilter>();
         for (int s = -1; s <= 1; s += 2)
             Geo.Ball(head, new Vector3(s * 0.13f, 0.33f, 1.2f), new Vector3(0.07f, 0.04f, 0.07f), black);
         // Dientes del maxilar superior (sonrisa pícara)
@@ -180,7 +259,7 @@ public class Cody : MonoBehaviour
                 Geo.ConeObj(head, new Vector3(s * (0.33f - i * 0.03f), -0.08f, z), new Vector3(0.1f, 0.14f, 0.1f), tooth, new Vector3(180, 0, 0));
             }
         jaw = Geo.Pivot(head, "Jaw", new Vector3(0, -0.1f, 0.15f));
-        Geo.Mesh(jawMesh, jaw, "Mandíbula", Vector3.zero, Vector3.one, vc);
+        jawFilter = Geo.Mesh(meshes[2], jaw, "Mandíbula", Vector3.zero, Vector3.one, vc).GetComponent<MeshFilter>();
 
         for (int s = -1; s <= 1; s += 2)
         {
@@ -258,6 +337,12 @@ public class Cody : MonoBehaviour
 
         renderers = GetComponentsInChildren<Renderer>(true);
         block = new MaterialPropertyBlock();
+        // Piezas de piel y de escama oscura, para poder cambiar de aspecto sin reconstruir el modelo
+        foreach (var r in renderers)
+        {
+            if (r.sharedMaterial == skin) skinParts.Add(r);
+            else if (r.sharedMaterial == dark) darkParts.Add(r);
+        }
     }
 
     // ------------------------------------------------------------------ Armaduras visibles

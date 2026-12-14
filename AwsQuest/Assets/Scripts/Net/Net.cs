@@ -25,7 +25,7 @@ public class Net : MonoBehaviour
     {
         public string action, t, id, n, msg, room, d;
         public float x, z, r, ts;
-        public int a, e, l, c, k, w, m, goal, total, players;
+        public int a, e, l, c, k, w, m, s, goal, total, players;
         public RoomInfo[] list;
     }
 
@@ -121,6 +121,7 @@ public class Net : MonoBehaviour
                 if (Game.I != null) Game.I.Toast((string.IsNullOrEmpty(m.n) ? "Un arquitecto" : m.n) + " ha entrado en Nubaria");
             }
             rp.Receive(m.n, m.l, new Vector3(m.x, 0, m.z), m.r, m.a, m.e, m.w, m.m, m.ts);
+            rp.SetSkin(m.s);
         }
         else if (m.t == "voice")
         {
@@ -176,7 +177,7 @@ public class Net : MonoBehaviour
         int weapon = 0, armor = 0;
         for (int i = 0; i < Weapons.All.Length; i++) if (Weapons.All[i].id == sv.weapon) weapon = i;
         for (int i = 0; i < Story.Armors.Length; i++) if (sv.armors.Contains(Story.Armors[i].id)) armor |= 1 << i;
-        int gear = weapon * 1000 + armor;
+        int gear = weapon * 1000 + armor + Cody.Selected * 100000;
         // Cada mensaje cuesta (API Gateway cobra por mensaje y lo reenvía a toda la sala):
         // a solas basta un latido cada 3 s; acompañado, 10 envíos por segundo a ritmo fijo, cada uno con su
         // marca de tiempo: quien lo recibe los ordena y reproduce el movimiento sin saltos (interpolación).
@@ -199,7 +200,7 @@ public class Net : MonoBehaviour
         var m = new Msg
         {
             action = "move", n = LeaderboardUI.PlayerName, x = Mathf.Round(p.transform.position.x * 100f) / 100f, z = Mathf.Round(p.transform.position.z * 100f) / 100f,
-            r = Mathf.Round(p.transform.eulerAngles.y), ts = Mathf.Round(Mathf.Repeat(Time.unscaledTime, 1000f) * 1000f) / 1000f + 0.001f, a = anim, e = emote, l = Game.I.save.level, c = ColorIndex, w = weapon, m = armor, room = Room
+            r = Mathf.Round(p.transform.eulerAngles.y), ts = Mathf.Round(Mathf.Repeat(Time.unscaledTime, 1000f) * 1000f) / 1000f + 0.001f, a = anim, e = emote, l = Game.I.save.level, c = ColorIndex, w = weapon, m = armor, s = Cody.Selected, room = Room
         };
         pendingMove = JsonUtility.ToJson(m);
         Flush();
@@ -373,6 +374,7 @@ public class RemotePlayer : MonoBehaviour
     public int Level = 1;
     int weapon = -1, armor = -1;
     Cody rig;
+    public void SetSkin(int skin) { if (rig != null) rig.SetSkin(skin); }
     TextMesh tag;
     int anim, emote = -1;
 
@@ -391,7 +393,7 @@ public class RemotePlayer : MonoBehaviour
     {
         var go = new GameObject("Jugador " + name);
         var rp = go.AddComponent<RemotePlayer>();
-        rp.rig = Cody.Build(go.transform, color);
+        rp.rig = Cody.Build(go.transform, color, true, 0);
         rp.tag = Geo.Label(go.transform, name, new Vector3(0, 3.4f, 0), 0.08f, color);
         rp.tag.fontStyle = FontStyle.Bold;
         rp.lastSeen = Time.unscaledTime;
