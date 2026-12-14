@@ -707,6 +707,8 @@ public static class World
         basin.AddComponent<BoxCollider>().size = new Vector3(10f, 2f, 10f);
         for (int i = 0; i < 6; i++)
         {
+            // La del norte quedaba justo donde aparece Cody: en su lugar van dos flanqueando la entrada
+            if (i == 0) { Lantern(center + new Vector2(-3.4f, 13f)); Lantern(center + new Vector2(3.4f, 13f)); continue; }
             float a = i * 60f * Mathf.Deg2Rad;
             Lantern(center + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 12f);
         }

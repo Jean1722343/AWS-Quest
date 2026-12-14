@@ -140,6 +140,8 @@ public class Net : MonoBehaviour
         {
             int before = RoomPlayers;
             RoomPlayers = Mathf.Max(1, m.players);
+            // Alguien acaba de entrar: que te vea enseguida donde estás
+            if (RoomPlayers > before) SendState(true);
             if (RoomPlayers != before && Game.I != null)
                 Game.I.Toast("Sala " + Room + ": " + RoomPlayers + (RoomPlayers == 1 ? " jugador" : " jugadores") +
                              (RoomPlayers > 1 ? "  ·  dificultad +" + Mathf.RoundToInt((Game.PartyScale - 1f) * 100f) + " %" : ""));
@@ -169,7 +171,16 @@ public class Net : MonoBehaviour
         for (int i = 0; i < Weapons.All.Length; i++) if (Weapons.All[i].id == sv.weapon) weapon = i;
         for (int i = 0; i < Story.Armors.Length; i++) if (sv.armors.Contains(Story.Armors[i].id)) armor |= 1 << i;
         int gear = weapon * 1000 + armor;
-        if (!force && !moved && anim == lastAnim && emote == lastEmote && gear == lastGear && Time.unscaledTime - lastSend < 3f) return;
+        // Cada mensaje cuesta (API Gateway cobra por mensaje y lo reenvía a toda la sala):
+        // a solas basta un latido cada 3 s; acompañado, 8 envíos por segundo como mucho
+        // (el movimiento de los demás se suaviza al recibirlo, así que no se nota).
+        if (!force)
+        {
+            float since = Time.unscaledTime - lastSend;
+            bool changed = moved || anim != lastAnim || emote != lastEmote || gear != lastGear;
+            bool alone = RoomPlayers <= 1 && others.Count == 0;
+            if (since < (alone || !changed ? 3f : 0.12f)) return;
+        }
         lastGear = gear;
         lastPos = p.transform.position;
         lastAnim = anim;

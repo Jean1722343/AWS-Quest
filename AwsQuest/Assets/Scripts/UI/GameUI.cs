@@ -118,29 +118,30 @@ public class GameUI : MonoBehaviour
 
         // Misión actual bajo el minimapa
         var quest = UIFactory.Rect(hudRoot.transform, "Quest");
-        UIFactory.Place(quest, new Vector2(0, 1), new Vector2(24, -312), new Vector2(560, 120));
-        var qbg = UIFactory.Box(quest, "Bg", new Color(0.02f, 0.03f, 0.06f, 0.42f));
+        UIFactory.Place(quest, new Vector2(0, 1), new Vector2(24, -312), new Vector2(560, 150));
+        var qbg = UIFactory.Box(quest, "Bg", new Color(0.02f, 0.03f, 0.06f, 0.62f));
         qbg.sprite = Icons.Rounded;
         qbg.type = Image.Type.Sliced;
         UIFactory.Stretch(qbg.rectTransform);
         var gem = UIFactory.Box(quest, "Gem", Gold);
         gem.sprite = Icons.Get("diamond");
         UIFactory.Place(gem.rectTransform, new Vector2(0, 1), new Vector2(16, -16), new Vector2(30, 30));
-        questTitle = Txt(quest, "", 27, TextAnchor.MiddleLeft, Gold, 0.1f, 0.62f, 0.98f, 0.95f, true);
-        questDesc = Txt(quest, "", 23, TextAnchor.UpperLeft, new Color(1f, 1f, 1f, 0.92f), 0.1f, 0.05f, 0.98f, 0.6f);
+        questTitle = Txt(quest, "", 27, TextAnchor.MiddleLeft, Gold, 0.1f, 0.72f, 0.98f, 0.97f, true);
+        questDesc = Txt(quest, "", 23, TextAnchor.UpperLeft, new Color(1f, 1f, 1f, 0.92f), 0.1f, 0.25f, 0.98f, 0.7f);
         compass = UIFactory.Rect(quest, "Arrow");
-        UIFactory.Place(compass, new Vector2(0, 0), new Vector2(30, 30), new Vector2(40, 40));
+        UIFactory.Place(compass, new Vector2(0, 0), new Vector2(30, 20), new Vector2(34, 34));
         compass.pivot = new Vector2(0.5f, 0.5f);
         var arrowImg = UIFactory.Box(compass, "Tri", Gold);
         arrowImg.sprite = Icons.Get("diamond");
         UIFactory.Stretch(arrowImg.rectTransform);
         arrowImg.rectTransform.localScale = new Vector3(0.6f, 1f, 1f);
-        questDist = Txt(quest, "", 20, TextAnchor.MiddleCenter, Color.white, 0f, -0.3f, 0.16f, 0f);
+        // Distancia a la misión: dentro del panel, junto a la brújula
+        questDist = Txt(quest, "", 21, TextAnchor.MiddleLeft, new Color(1f, 0.88f, 0.55f), 0.1f, 0.02f, 0.6f, 0.25f, true);
 
         // Propósito: disponibilidad de la nube de Nubaria
         var avail = UIFactory.Rect(hudRoot.transform, "Disponibilidad");
-        UIFactory.Place(avail, new Vector2(0, 1), new Vector2(24, -440), new Vector2(560, 54));
-        var abg = UIFactory.Box(avail, "Fondo", new Color(0.02f, 0.03f, 0.06f, 0.42f));
+        UIFactory.Place(avail, new Vector2(0, 1), new Vector2(24, -470), new Vector2(560, 54));
+        var abg = UIFactory.Box(avail, "Fondo", new Color(0.02f, 0.03f, 0.06f, 0.62f));
         abg.sprite = Icons.Rounded;
         abg.type = Image.Type.Sliced;
         UIFactory.Stretch(abg.rectTransform);
@@ -561,7 +562,7 @@ public class GameUI : MonoBehaviour
         Vector3 target = World.Ground(q.target);
         Vector3 to = target - p.transform.position;
         to.y = 0;
-        questDist.text = Mathf.RoundToInt(to.magnitude) + " m";
+        questDist.text = q.kind == QuestKind.Done ? "" : "a " + Mathf.RoundToInt(to.magnitude) + " m";
         var cam = CameraRig.Cam;
         if (cam != null)
         {
