@@ -224,7 +224,7 @@ public class Cody : MonoBehaviour
         bulb.gameObject.SetActive(false);
     }
 
-    public void PlayAttack(int index) { attackIndex = index; Enter(State.Attack, index == 2 ? 0.5f : 0.34f); }
+    public void PlayAttack(int index) { attackIndex = index; Enter(State.Attack, index == 2 ? 0.5f : index == 4 ? 0.45f : 0.34f); }
     public void PlayDodge() { Enter(State.Dodge, 0.42f); }
     public void PlayCast() { Enter(State.Cast, 0.45f); }
     public void PlayHurt() { if (state != State.Down) Enter(State.Hurt, 0.3f); flash = 1f; }
@@ -324,6 +324,27 @@ public class Cody : MonoBehaviour
                     headRot = new Vector3(-20f + lunge * 30f, 0, 0);
                     jawOpen = p < 0.5f ? 45f * (p / 0.5f) : 45f * (1f - (p - 0.5f) / 0.5f);
                     bodyRot = new Vector3(25f * lunge, 0, 0);
+                }
+                else if (attackIndex == 3)
+                {   // patada frontal
+                    float kick = Mathf.Sin(p * Mathf.PI);
+                    legRRot = new Vector3(-110f * kick, 0, 0);
+                    legLRot = new Vector3(10f * kick, 0, 0);
+                    bodyRot = new Vector3(-18f * kick, 0, 0);
+                    armLRot = new Vector3(-40f * kick, 0, -40f * kick);
+                    armRRot = new Vector3(30f * kick, 0, 30f * kick);
+                    modelPos += new Vector3(0, kick * 0.15f, 0);
+                    tailWag = 25f * kick;
+                }
+                else if (attackIndex == 4)
+                {   // patada voladora: cuerpo inclinado y pierna estirada
+                    float e = Ease(Mathf.Min(1f, p * 2.5f));
+                    modelRot = new Vector3(-55f * e, 0, -10f * e);
+                    legRRot = new Vector3(-95f * e, 0, 0);
+                    legLRot = new Vector3(40f * e, 0, 0);
+                    armLRot = new Vector3(-30f, 0, -70f * e);
+                    armRRot = new Vector3(-30f, 0, 70f * e);
+                    jawOpen = 30f * e;
                 }
                 else
                 {   // giro de cola

@@ -225,6 +225,8 @@ public class GameUI : MonoBehaviour
         var potion = ActionButton("potion", new Color(0.35f, 0.85f, 0.5f), br, new Vector2(-450, 50), 108, () => game.player.UsePotion());
         potionText = SmallBadge(potion.transform);
         ControlLayout.Register(potion.GetComponent<RectTransform>(), "potion");
+        var kick = ActionButton("kick", new Color(1f, 0.55f, 0.3f), br, new Vector2(-215, 205), 96, () => game.player.Kick());
+        ControlLayout.Register(kick.GetComponent<RectTransform>(), "kick");
         var jump = ActionButton("jump", new Color(0.95f, 0.95f, 1f), br, new Vector2(-600, 60), 112, () => game.player.Jump());
         ControlLayout.Register(jump.GetComponent<RectTransform>(), "jump");
         var sprint = ActionButton("bolt", new Color(1f, 0.85f, 0.3f), br, new Vector2(-575, 200), 92, () => game.player.ToggleSprint());

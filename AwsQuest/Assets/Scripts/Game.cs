@@ -440,7 +440,7 @@ public class Game : MonoBehaviour
             if (gp.buttonEast.wasPressedThisFrame) { player.Dodge(); padEastDown = Time.unscaledTime; any = true; }
             if (gp.buttonEast.isPressed && Time.unscaledTime - padEastDown > 0.35f && !player.sprinting && player.cap > 5f) player.sprinting = true;
             if (gp.buttonEast.wasReleasedThisFrame && player.sprinting && Time.unscaledTime - padEastDown > 0.35f) player.sprinting = false;
-            if (gp.buttonNorth.wasPressedThisFrame && ui.CurrentInteract != null) { ui.CurrentInteract.Use(); any = true; }
+            if (gp.buttonNorth.wasPressedThisFrame) { if (ui.CurrentInteract != null) ui.CurrentInteract.Use(); else player.Kick(); any = true; }
             if (gp.rightShoulder.wasPressedThisFrame) { player.Cast(1); any = true; }
             if (gp.rightTrigger.wasPressedThisFrame) { player.Cast(2); any = true; }
             if (gp.leftShoulder.wasPressedThisFrame) { player.Cast(3); any = true; }
@@ -480,6 +480,7 @@ public class Game : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.LeftShift)) player.sprinting = player.cap > 5f;
         if (Input.GetKeyUp(KeyCode.LeftShift)) player.sprinting = false;
         if (Input.GetKeyDown(KeyCode.L)) player.Cast(0);
+        if (Input.GetKeyDown(KeyCode.F)) player.Kick();
         for (int i = 1; i <= 5; i++) if (Input.GetKeyDown(KeyCode.Alpha0 + i)) player.Cast(i);
         if (Input.GetKeyDown(KeyCode.Q)) player.UsePotion();
         if (Input.GetKeyDown(KeyCode.R)) player.Ultimate();

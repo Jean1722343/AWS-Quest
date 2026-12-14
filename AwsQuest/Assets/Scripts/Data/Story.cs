@@ -147,7 +147,7 @@ public static class Story
         { "Camina hasta el círculo dorado", "Usa el joystick de la izquierda.", "joystick" },
         { "Gira la cámara", "Arrastra el dedo por la mitad derecha de la pantalla.", "" },
         { "Salta", "Toca el botón de salto (la flecha blanca). Con el rayo amarillo puedes correr, aunque gasta capacidad.", "jump" },
-        { "Haz un combo de 3 golpes al bug de prácticas", "Toca Atacar tres veces seguidas: el tercer golpe es un giro de cola.", "attack" },
+        { "Haz un combo de 3 golpes al bug de prácticas", "Toca Atacar (la espada) tres veces seguidas: el tercer golpe es un giro de cola. Prueba también la Patada (la bota) y mézclalas: golpe, golpe, patada = ¡Ráfaga Lambda!", "attack" },
         { "Rueda para esquivar", "Con el botón azul eres invulnerable un instante. Úsalo cuando un enemigo brille.", "dodge" },
         { "Sube 3 Objetos S3 al Bucket de prácticas", "En Amazon S3 cada archivo es un objeto que se guarda en un bucket con una petición PUT. Usa el botón S3.", "spell0" },
         { "Restaura un Snapshot EBS", "El bug te quitó vida. Un Snapshot EBS es una copia de seguridad de un disco: úsalo para restaurarte.", "potion" },
