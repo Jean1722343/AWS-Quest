@@ -6,6 +6,8 @@ import boto3
 
 table = boto3.resource("dynamodb").Table(os.environ["TABLE"])
 FIELDS = {"x": float, "z": float, "r": float, "a": int, "e": int, "l": int, "c": int}
+WORLD = "__world__"   # contador del incidente global (misión en equipo)
+GOAL = 150
 
 
 def handler(event, context):
@@ -41,18 +43,33 @@ def handler(event, context):
         broadcast(api, cid, msg)
     elif action == "event":
         broadcast(api, cid, {"t": "event", "msg": str(body.get("msg", ""))[:120]})
+    elif action == "kill":
+        # Suma atómica: cada GOAL derrotas de toda la comunidad se resuelve un incidente.
+        r = table.update_item(Key={"cid": WORLD}, UpdateExpression="ADD kills :one",
+                              ExpressionAttributeValues={":one": 1}, ReturnValues="UPDATED_NEW")
+        kills = int(r["Attributes"]["kills"])
+        if kills % GOAL == 0:
+            broadcast(api, None, {"t": "worldwin", "goal": GOAL, "total": kills})
+        elif kills % 5 == 0:
+            broadcast(api, None, {"t": "world", "k": kills % GOAL, "goal": GOAL})
+    elif action == "world":
+        item = table.get_item(Key={"cid": WORLD}).get("Item", {})
+        send(api, cid, {"t": "world", "k": int(item.get("kills", 0)) % GOAL, "goal": GOAL})
     return {"statusCode": 200}
 
 
+def send(api, cid, msg):
+    try:
+        api.post_to_connection(ConnectionId=cid, Data=json.dumps(msg).encode("utf-8"))
+        return True
+    except api.exceptions.GoneException:
+        table.delete_item(Key={"cid": cid})
+    except Exception:
+        pass
+    return False
+
+
 def broadcast(api, sender, msg):
-    data = json.dumps(msg).encode("utf-8")
-    items = table.scan(ProjectionExpression="cid").get("Items", [])
-    for item in items:
-        if item["cid"] == sender:
-            continue
-        try:
-            api.post_to_connection(ConnectionId=item["cid"], Data=data)
-        except api.exceptions.GoneException:
-            table.delete_item(Key={"cid": item["cid"]})
-        except Exception:
-            pass
+    for item in table.scan(ProjectionExpression="cid").get("Items", []):
+        if item["cid"] != sender and item["cid"] != WORLD:
+            send(api, item["cid"], msg)

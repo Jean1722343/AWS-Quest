@@ -150,7 +150,7 @@ Resources:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
-                Action: [dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:Scan]
+                Action: [dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:Scan, dynamodb:UpdateItem, dynamodb:GetItem]
                 Resource: !GetAtt ConnectionsTable.Arn
               - Effect: Allow
                 Action: execute-api:ManageConnections
