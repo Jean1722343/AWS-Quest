@@ -24,7 +24,7 @@ public class Net : MonoBehaviour
     class Msg
     {
         public string action, t, id, n, msg, room, d;
-        public float x, z, r;
+        public float x, z, r, ts;
         public int a, e, l, c, k, w, m, goal, total, players;
         public RoomInfo[] list;
     }
@@ -35,6 +35,10 @@ public class Net : MonoBehaviour
     public int RoomPlayers { get; private set; }
     public RoomInfo[] RoomList = new RoomInfo[0];
     public bool IsConnected { get { return connected; } }
+    /// <summary>Hay más jugadores en tu sala: el mundo (por ejemplo, la hora del día) se comparte con ellos.</summary>
+    public bool InCompany { get { return connected && (RoomPlayers > 1 || others.Count > 0); } }
+    /// <summary>Alguien de tu sala está hablando ahora mismo (para no devolverle su propia voz por el micrófono).</summary>
+    public bool SomeoneSpeaking { get { foreach (var kv in others) if (kv.Value != null && kv.Value.Speaking) return true; return false; } }
 
     /// <summary>Entra en otra sala: dejas de ver a los de la anterior y la dificultad se ajusta a la nueva.</summary>
     public void JoinRoom(string room)
@@ -57,9 +61,11 @@ public class Net : MonoBehaviour
     readonly Dictionary<string, RemotePlayer> others = new Dictionary<string, RemotePlayer>();
     readonly Queue<string> inbox = new Queue<string>();
     readonly Queue<string> outbox = new Queue<string>();
-    bool connected, connecting, sending;
+    string pendingMove;   // solo interesa la última posición: si la red va lenta no se acumulan las antiguas
+    bool connected, connecting, sending, settle;
     float reconnectTimer, lastSend;
     Vector3 lastPos;
+    float lastRot;
     int lastAnim = -1, lastEmote = -2, lastGear = -1;
     string url;
 
@@ -114,7 +120,7 @@ public class Net : MonoBehaviour
                 others[m.id] = rp;
                 if (Game.I != null) Game.I.Toast((string.IsNullOrEmpty(m.n) ? "Un arquitecto" : m.n) + " ha entrado en Nubaria");
             }
-            rp.Receive(m.n, m.l, new Vector3(m.x, 0, m.z), m.r, m.a, m.e, m.w, m.m);
+            rp.Receive(m.n, m.l, new Vector3(m.x, 0, m.z), m.r, m.a, m.e, m.w, m.m, m.ts);
         }
         else if (m.t == "voice")
         {
@@ -164,7 +170,7 @@ public class Net : MonoBehaviour
         if (!connected || Player.I == null) return;
         var p = Player.I;
         int anim = p.rig.AnimCode, emote = p.rig.CurrentEmote;
-        bool moved = Vector3.Distance(p.transform.position, lastPos) > 0.25f;
+        bool moved = Vector3.Distance(p.transform.position, lastPos) > 0.04f || Mathf.Abs(Mathf.DeltaAngle(p.transform.eulerAngles.y, lastRot)) > 4f;
         // Arma y armaduras, para que los demás te vean tal como vas equipado
         var sv = Game.I.save;
         int weapon = 0, armor = 0;
@@ -172,26 +178,31 @@ public class Net : MonoBehaviour
         for (int i = 0; i < Story.Armors.Length; i++) if (sv.armors.Contains(Story.Armors[i].id)) armor |= 1 << i;
         int gear = weapon * 1000 + armor;
         // Cada mensaje cuesta (API Gateway cobra por mensaje y lo reenvía a toda la sala):
-        // a solas basta un latido cada 3 s; acompañado, 8 envíos por segundo como mucho
-        // (el movimiento de los demás se suaviza al recibirlo, así que no se nota).
+        // a solas basta un latido cada 3 s; acompañado, 10 envíos por segundo a ritmo fijo, cada uno con su
+        // marca de tiempo: quien lo recibe los ordena y reproduce el movimiento sin saltos (interpolación).
         if (!force)
         {
             float since = Time.unscaledTime - lastSend;
             bool changed = moved || anim != lastAnim || emote != lastEmote || gear != lastGear;
             bool alone = RoomPlayers <= 1 && others.Count == 0;
-            if (since < (alone || !changed ? 3f : 0.12f)) return;
+            if (alone) { if (since < 3f) return; }
+            else if (changed) { if (since < 0.1f) return; settle = true; }
+            else if (settle) { if (since < 0.1f) return; settle = false; }   // un envío más al detenerse: así nadie te ve pasarte de largo
+            else if (since < 3f) return;
         }
         lastGear = gear;
         lastPos = p.transform.position;
+        lastRot = p.transform.eulerAngles.y;
         lastAnim = anim;
         lastEmote = emote;
         lastSend = Time.unscaledTime;
         var m = new Msg
         {
-            action = "move", n = LeaderboardUI.PlayerName, x = Mathf.Round(p.transform.position.x * 10f) / 10f, z = Mathf.Round(p.transform.position.z * 10f) / 10f,
-            r = Mathf.Round(p.transform.eulerAngles.y), a = anim, e = emote, l = Game.I.save.level, c = ColorIndex, w = weapon, m = armor, room = Room
+            action = "move", n = LeaderboardUI.PlayerName, x = Mathf.Round(p.transform.position.x * 100f) / 100f, z = Mathf.Round(p.transform.position.z * 100f) / 100f,
+            r = Mathf.Round(p.transform.eulerAngles.y), ts = Mathf.Round(Mathf.Repeat(Time.unscaledTime, 1000f) * 1000f) / 1000f + 0.001f, a = anim, e = emote, l = Game.I.save.level, c = ColorIndex, w = weapon, m = armor, room = Room
         };
-        Send(JsonUtility.ToJson(m));
+        pendingMove = JsonUtility.ToJson(m);
+        Flush();
     }
 
     public void SendKill()
@@ -301,9 +312,12 @@ public class Net : MonoBehaviour
         sending = true;
         try
         {
-            while (outbox.Count > 0 && ws.State == WebSocketState.Open)
+            while ((outbox.Count > 0 || pendingMove != null) && ws.State == WebSocketState.Open)
             {
-                var bytes = Encoding.UTF8.GetBytes(outbox.Dequeue());
+                string next;
+                if (outbox.Count > 0) next = outbox.Dequeue();
+                else { next = pendingMove; pendingMove = null; }
+                var bytes = Encoding.UTF8.GetBytes(next);
                 await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
             }
         }
@@ -343,6 +357,7 @@ public class Net : MonoBehaviour
     {
         if (!connected) return;
         while (outbox.Count > 0) WsSend(outbox.Dequeue());
+        if (pendingMove != null) { WsSend(pendingMove); pendingMove = null; }
     }
 
     void OnDestroy() { if (I == this) I = null; }
@@ -359,9 +374,18 @@ public class RemotePlayer : MonoBehaviour
     int weapon = -1, armor = -1;
     Cody rig;
     TextMesh tag;
-    Vector3 target;
-    float targetRot;
     int anim, emote = -1;
+
+    // Interpolación de instantáneas: se guarda lo que llega con su marca de tiempo y se dibuja con un pequeño
+    // retraso, entre dos posiciones conocidas. Así el movimiento es continuo aunque la red entregue a trompicones.
+    struct Snapshot { public double t; public Vector3 p; public float r; }
+    readonly List<Snapshot> buffer = new List<Snapshot>(24);
+    double newest = double.MinValue, offset, wraps;
+    bool hasOffset;
+    float lateness, delay = 0.22f, moveAnim, lastAction;
+    Vector3 lastDrawn;
+    /// <summary>Retraso con el que se dibuja a este jugador (segundos), para diagnóstico.</summary>
+    public float Delay { get { return delay; } }
 
     public static RemotePlayer Create(string name, Color color)
     {
@@ -376,13 +400,53 @@ public class RemotePlayer : MonoBehaviour
 
     public void Snap(Vector3 p)
     {
-        target = World.Ground(p.x, p.z);
-        transform.position = target;
+        transform.position = lastDrawn = World.Ground(p.x, p.z);
     }
 
-    public void Receive(string name, int level, Vector3 pos, float rot, int a, int e, int w, int m)
+    /// <summary>Guarda la posición recibida en su sitio de la línea de tiempo. Devuelve si es la más reciente.</summary>
+    bool Store(Vector3 pos, float rot, float ts)
+    {
+        double now = Time.unscaledTimeAsDouble, t;
+        if (ts <= 0f) t = now;   // servidor o juego antiguo sin marca de tiempo: vale la hora de llegada
+        else
+        {
+            t = ts + wraps * 1000.0;
+            if (hasOffset && t < newest - 500.0) { wraps++; t += 1000.0; }        // el reloj del remitente dio la vuelta
+            else if (hasOffset && t > newest + 500.0) t -= 1000.0;                // paquete atrasado de antes de la vuelta
+        }
+        double d = t - now;   // reloj del remitente menos el nuestro (incluye lo que tardó en llegar)
+        if (!hasOffset || System.Math.Abs(d - offset) > 3.0)
+        {
+            // Primera vez, o el otro jugador reinició su juego: se empieza de cero
+            buffer.Clear();
+            if (hasOffset && ts > 0f) { wraps = 0; t = ts; d = t - now; }
+            offset = d;
+            hasOffset = true;
+            lateness = 0f;
+            newest = double.MinValue;
+        }
+        // El paquete más rápido marca la referencia; cuánto se retrasan los demás decide el colchón
+        if (d > offset) offset += (d - offset) * 0.3;
+        else offset += (d - offset) * 0.01;
+        float late = Mathf.Max(0f, (float)(offset - d));
+        lateness = Mathf.Max(late, lateness * 0.97f);
+
+        var snap = new Snapshot { t = t, p = World.Ground(pos.x, pos.z), r = rot };
+        int i = buffer.Count;
+        while (i > 0 && buffer[i - 1].t > t) i--;
+        if (i > 0 && System.Math.Abs(buffer[i - 1].t - t) < 0.0005) return false;   // repetido
+        buffer.Insert(i, snap);
+        if (buffer.Count > 24) buffer.RemoveAt(0);
+        bool latest = t >= newest;
+        if (latest) newest = t;
+        return latest;
+    }
+
+    public void Receive(string name, int level, Vector3 pos, float rot, int a, int e, int w, int m, float ts = 0f)
     {
         lastSeen = Time.unscaledTime;
+        // Lo que llega desordenado sirve para el movimiento, pero el estado (arma, baile, ataque) es el del más reciente
+        if (!Store(pos, rot, ts)) return;
         Level = level;
         if (w != weapon)
         {
@@ -397,8 +461,7 @@ public class RemotePlayer : MonoBehaviour
             rig.SetArmor(ids);
         }
         if (!string.IsNullOrEmpty(name)) PlayerName = name;
-        target = World.Ground(pos.x, pos.z);
-        targetRot = rot;
+        int before = anim;
         anim = a;
         if (tag != null) tag.text = (string.IsNullOrEmpty(name) ? "Arquitecto" : name) + "  Nv " + level;
         if (e != emote)
@@ -411,83 +474,131 @@ public class RemotePlayer : MonoBehaviour
             }
             else rig.StopEmote();
         }
-        if (a == (int)Cody.State.Attack) rig.PlayAttack(UnityEngine.Random.Range(0, 3));
-        else if (a == (int)Cody.State.Cast) rig.PlayCast();
-        else if (a == (int)Cody.State.Dodge) rig.PlayDodge();
+        // Las acciones se reproducen una vez al empezar (y de nuevo si siguen: un combo), no con cada mensaje
+        bool again = a != before || Time.unscaledTime - lastAction > 0.5f;
+        if (again && (a == (int)Cody.State.Attack || a == (int)Cody.State.Cast || a == (int)Cody.State.Dodge))
+        {
+            lastAction = Time.unscaledTime;
+            if (a == (int)Cody.State.Attack) rig.PlayAttack(UnityEngine.Random.Range(0, 3));
+            else if (a == (int)Cody.State.Cast) rig.PlayCast();
+            else rig.PlayDodge();
+        }
     }
 
     // ------------------------------------------------------------------ Voz por proximidad
-    AudioSource voice;
-    AudioClip ring;
-    int writePos;
+    AudioSource[] voices;
+    AudioClip[] voiceClips;
+    int voiceIndex;
+    double nextVoice;
     float lastVoice = -10f;
-    const int RingLen = VoiceChat.Rate * 2;
-    static readonly float[] Silence = new float[VoiceChat.Chunk * 2];
+    /// <summary>Colchón de la voz contra los retrasos de la red (segundos).</summary>
+    const double VoiceCushion = 0.3;
 
     public bool Speaking { get { return Time.unscaledTime - lastVoice < 0.7f; } }
+    /// <summary>Trozos de voz programados desde que empezó la partida (diagnóstico).</summary>
+    public int VoiceChunks { get; private set; }
 
-    /// <summary>Reproduce un trozo de voz desde este Cody, en 3D: el volumen cae con la distancia.</summary>
+    /// <summary>
+    /// Reproduce un trozo de voz desde este Cody, en 3D: el volumen cae con la distancia. Cada trozo se programa en el
+    /// reloj de audio justo detrás del anterior, con un colchón inicial: suena seguido aunque la red entregue a trompicones.
+    /// </summary>
     public void Voice(string data)
     {
         if (string.IsNullOrEmpty(data) || !AudioFx.SoundOn) return;
         byte[] bytes;
         try { bytes = System.Convert.FromBase64String(data); }
         catch (System.FormatException) { return; }
-        if (bytes.Length == 0 || bytes.Length > RingLen / 2) return;
+        if (bytes.Length < 200 || bytes.Length > 9000) return;
+        int rate = bytes.Length >= 3000 ? VoiceChat.Rate : 8000;   // los juegos antiguos envían a 8 kHz
         var samples = VoiceChat.Decode(bytes);
-        if (voice == null)
+        if (voices == null)
         {
-            voice = gameObject.AddComponent<AudioSource>();
-            voice.spatialBlend = 1f;
-            voice.rolloffMode = AudioRolloffMode.Linear;
-            voice.minDistance = 6f;
-            voice.maxDistance = VoiceChat.Range;
-            voice.dopplerLevel = 0f;
-            voice.playOnAwake = false;
+            voices = new AudioSource[6];
+            voiceClips = new AudioClip[6];
+            for (int k = 0; k < voices.Length; k++)
+            {
+                var v = gameObject.AddComponent<AudioSource>();
+                v.spatialBlend = 1f;
+                v.rolloffMode = AudioRolloffMode.Linear;
+                v.minDistance = 8f;
+                v.maxDistance = VoiceChat.Range;
+                v.dopplerLevel = 0f;
+                v.playOnAwake = false;
+                v.priority = 0;
+                voices[k] = v;
+            }
         }
-#if UNITY_WEBGL && !UNITY_EDITOR
-        // En el navegador cada trozo se reproduce como un sonido suelto
-        var clip = AudioClip.Create("voz", samples.Length, 1, VoiceChat.Rate, false);
+        double now = AudioSettings.dspTime;
+        // Empieza a hablar (o hubo un corte), o se acumuló demasiado retraso: se vuelve a colocar con su colchón
+        if (nextVoice < now + 0.04 || nextVoice > now + 1.0) nextVoice = now + VoiceCushion;
+        int i = voiceIndex;
+        voiceIndex = (voiceIndex + 1) % voices.Length;
+        var clip = voiceClips[i];
+        if (clip == null || clip.samples != samples.Length || clip.frequency != rate)
+        {
+            if (clip != null) Destroy(clip);
+            clip = voiceClips[i] = AudioClip.Create("voz", samples.Length, 1, rate, false);
+            voices[i].clip = clip;
+        }
+        voices[i].Stop();
         clip.SetData(samples, 0);
-        voice.PlayOneShot(clip);
-        Destroy(clip, 2f);
-#else
-        // Búfer circular con un cuarto de segundo de colchón para absorber los retrasos de la red
-        if (ring == null)
-        {
-            ring = AudioClip.Create("voz", RingLen, 1, VoiceChat.Rate, false);
-            voice.clip = ring;
-            voice.loop = true;
-        }
-        bool idle = !voice.isPlaying;
-        if (idle)
-        {
-            ring.SetData(new float[RingLen], 0);
-            voice.timeSamples = 0;
-            writePos = VoiceChat.Chunk;
-        }
-        else
-        {
-            int ahead = (writePos - voice.timeSamples + RingLen) % RingLen;
-            if (ahead < 400 || ahead > RingLen - 4000) writePos = (voice.timeSamples + VoiceChat.Chunk) % RingLen;
-        }
-        ring.SetData(samples, writePos);
-        writePos = (writePos + samples.Length) % RingLen;
-        ring.SetData(Silence, writePos);   // silencio por delante: si la voz se corta no se repite lo anterior
-        if (idle) voice.Play();
-#endif
+        voices[i].PlayScheduled(nextVoice);
+        nextVoice += (double)samples.Length / rate;
         lastVoice = Time.unscaledTime;
+        VoiceChunks++;
     }
 
     void Update()
     {
-        if (voice != null && voice.isPlaying && voice.loop && Time.unscaledTime - lastVoice > 0.9f) voice.Stop();
         if (tag != null) tag.color = Speaking ? new Color(1f, 0.95f, 0.3f) : Tint;
-        Vector3 before = transform.position;
-        transform.position = Vector3.Lerp(transform.position, target, Time.deltaTime * 8f);
-        float speed = (transform.position - before).magnitude / Mathf.Max(Time.deltaTime, 0.001f);
-        rig.SetMove(Mathf.Clamp01(speed / 7f));
-        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0, targetRot, 0), Time.deltaTime * 8f);
+        Interpolate();
+    }
+
+    void Interpolate()
+    {
+        if (buffer.Count == 0) return;
+        float dt = Mathf.Max(Time.unscaledDeltaTime, 0.0001f);
+        // Colchón: un envío (0,1 s) más lo que se retrasa la red, cambiando poco a poco para que no se note
+        float wantDelay = Mathf.Clamp(0.13f + lateness * 1.25f, 0.15f, 0.7f);
+        delay = Mathf.MoveTowards(delay, wantDelay, dt * 0.12f);
+        double rt = Time.unscaledTimeAsDouble + offset - delay;   // instante que se dibuja, en el reloj del remitente
+        while (buffer.Count > 2 && buffer[1].t <= rt) buffer.RemoveAt(0);
+
+        Vector3 pos;
+        float rot;
+        int last = buffer.Count - 1;
+        if (last == 0 || rt <= buffer[0].t) { pos = buffer[0].p; rot = buffer[0].r; }
+        else if (rt >= buffer[last].t)
+        {
+            // Aún no llegó lo siguiente: sigue un instante con la última velocidad (como mucho 0,25 s) y se detiene
+            var a = buffer[last - 1];
+            var b = buffer[last];
+            float span = (float)(b.t - a.t);
+            Vector3 v = span > 0.02f && span < 0.4f ? (b.p - a.p) / span : Vector3.zero;
+            if (v.sqrMagnitude > 400f) v = Vector3.zero;
+            pos = b.p + v * Mathf.Min((float)(rt - b.t), 0.25f);
+            rot = b.r;
+        }
+        else
+        {
+            int i = 0;
+            while (i < last - 1 && buffer[i + 1].t <= rt) i++;
+            var a = buffer[i];
+            var b = buffer[i + 1];
+            float k = Mathf.Clamp01((float)((rt - a.t) / System.Math.Max(0.0001, b.t - a.t)));
+            // Un salto grande es un viaje rápido o una reaparición: no se desliza por el mapa
+            if ((b.p - a.p).sqrMagnitude > 144f) k = k < 1f ? 0f : 1f;
+            pos = Vector3.Lerp(a.p, b.p, k);
+            rot = Mathf.LerpAngle(a.r, b.r, k);
+        }
+        Vector3 step = pos - lastDrawn;
+        step.y = 0f;
+        float speed = step.magnitude / dt;
+        if (speed > 40f) speed = 0f;   // teletransporte
+        moveAnim = Mathf.Lerp(moveAnim, Mathf.Clamp01(speed / 7f), 1f - Mathf.Exp(-dt * 12f));
+        rig.SetMove(moveAnim);
+        transform.position = lastDrawn = pos;
+        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0, rot, 0), 1f - Mathf.Exp(-dt * 16f));
     }
 }
 

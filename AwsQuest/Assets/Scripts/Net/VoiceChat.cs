@@ -2,14 +2,15 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// Chat de voz por proximidad. Al abrir el micrófono, la voz se comprime (8 kHz, ley μ) y viaja en trozos de
-/// un cuarto de segundo por el mismo WebSocket del multijugador. Cada juego la reproduce en 3D desde el Cody
+/// Chat de voz por proximidad. Al abrir el micrófono, la voz se comprime (16 kHz, ley μ) y viaja en trozos de
+/// un cuarto de segundo por el mismo WebSocket del multijugador. Solo se envía cuando hay voz (puerta de ruido),
+/// con ganancia automática, y la puerta se endurece mientras suena otro jugador para no devolverle su propia voz. Cada juego la reproduce en 3D desde el Cody
 /// del que habla: cerca se oye fuerte y se va perdiendo con la distancia hasta desaparecer.
 /// </summary>
 public class VoiceChat : MonoBehaviour
 {
     public static VoiceChat I { get; private set; }
-    public const int Rate = 8000, Chunk = 2000;
+    public const int Rate = 16000, Chunk = 4000;
     /// <summary>Distancia a la que la voz deja de oírse.</summary>
     public const float Range = 45f;
 
@@ -69,7 +70,9 @@ public class VoiceChat : MonoBehaviour
         if (mic == null) { if (Game.I != null) Game.I.Toast("No se pudo abrir el micrófono."); return; }
         readPos = 0;
         Talking = true;
-        closeAt = Time.unscaledTime + 60f;
+        lastHeard = Time.unscaledTime;
+        gain = 2f;
+        hang = 0;
         if (Game.I != null) Game.I.Toast("Micrófono abierto: te oyen los jugadores que estén cerca. Toca otra vez para cerrarlo.");
 #endif
     }
@@ -88,14 +91,16 @@ public class VoiceChat : MonoBehaviour
     AudioClip mic;
     string device;
     int readPos;
-    float closeAt;
+    float lastHeard, gain = 2f;
+    int hang;
     float[] raw;
     readonly float[] chunk = new float[Chunk];
 
     void Update()
     {
         if (!Talking || mic == null) return;
-        if (Time.unscaledTime > closeAt || Net.I == null || !Net.I.IsConnected || Player.I == null)
+        // Se cierra solo tras tres minutos sin oír nada (para no gastar batería), no a mitad de una conversación
+        if (Time.unscaledTime - lastHeard > 180f || Net.I == null || !Net.I.IsConnected || Player.I == null)
         {
             StopTalking();
             if (Game.I != null) Game.I.Toast("Micrófono cerrado");
@@ -115,13 +120,23 @@ public class VoiceChat : MonoBehaviour
             float peak = 0f;
             for (int i = 0; i < Chunk; i++)
             {
-                float v = Mathf.Clamp(raw[i * need / Chunk] * 2.2f, -1f, 1f);
+                float v = raw[i * need / Chunk];
                 chunk[i] = v;
                 if (Mathf.Abs(v) > peak) peak = Mathf.Abs(v);
             }
-            Level = peak;
-            // No se envía el silencio ni se habla al vacío: solo si hay alguien al alcance de la voz
-            if (peak < 0.03f || Net.I.NearbyTeammate(Player.I.transform.position, Range) == null) continue;
+            // Puerta de ruido: el silencio y el ruido de fondo no se envían. Mientras suena otro jugador por el
+            // altavoz hace falta hablar más fuerte para abrirla (si no, le llegaría su propia voz de vuelta).
+            float gate = Net.I.SomeoneSpeaking ? 0.1f : 0.022f;
+            bool voiced = peak > gate;
+            if (voiced) { hang = 2; lastHeard = Time.unscaledTime; }
+            else if (hang > 0) hang--;   // medio segundo más tras la voz, para no cortar el final de las palabras
+            else { Level = 0f; continue; }
+            // Ganancia automática: la voz floja se sube y la fuerte no satura
+            if (voiced) gain = Mathf.Lerp(gain, Mathf.Clamp(0.7f / peak, 1f, 8f), 0.35f);
+            for (int i = 0; i < Chunk; i++) chunk[i] = Mathf.Clamp(chunk[i] * gain, -1f, 1f);
+            Level = Mathf.Clamp01(peak * gain);
+            // Tampoco se habla al vacío: solo si hay alguien al alcance de la voz
+            if (Net.I.NearbyTeammate(Player.I.transform.position, Range) == null) continue;
             Net.I.SendVoice(Convert.ToBase64String(Encode(chunk, Chunk)));
         }
     }

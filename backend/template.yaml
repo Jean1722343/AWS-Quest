@@ -163,7 +163,7 @@ Resources:
       Handler: index.handler
       Role: !GetAtt MultiplayerRole.Arn
       Timeout: 10
-      MemorySize: 256
+      MemorySize: 512
       Environment:
         Variables:
           TABLE: !Ref ConnectionsTable

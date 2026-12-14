@@ -33,13 +33,30 @@ public class Joystick : MonoBehaviour, IPointerDownHandler, IDragHandler, IPoint
     }
 }
 
-/// <summary>Zona de la pantalla para girar la cámara arrastrando el dedo.</summary>
-public class CameraDrag : MonoBehaviour, IDragHandler
+/// <summary>Zona de la pantalla para girar la cámara arrastrando un dedo y acercarla o alejarla pellizcando con dos.</summary>
+public class CameraDrag : MonoBehaviour, IDragHandler, IPointerDownHandler, IPointerUpHandler
 {
+    readonly System.Collections.Generic.Dictionary<int, Vector2> fingers = new System.Collections.Generic.Dictionary<int, Vector2>();
+
+    public void OnPointerDown(PointerEventData e) { fingers[e.pointerId] = e.position; }
+    public void OnPointerUp(PointerEventData e) { fingers.Remove(e.pointerId); }
+    void OnDisable() { fingers.Clear(); }
+
     public void OnDrag(PointerEventData e)
     {
         if (Game.I == null || Game.I.cam == null) return;
         float scale = 1080f / Mathf.Max(1, Screen.height);
+        if (fingers.Count >= 2 && fingers.ContainsKey(e.pointerId))
+        {
+            // Pellizco: cuánto cambia la separación entre los dos dedos
+            Vector2 other = e.position;
+            foreach (var kv in fingers) if (kv.Key != e.pointerId) { other = kv.Value; break; }
+            float before = Vector2.Distance(fingers[e.pointerId], other), after = Vector2.Distance(e.position, other);
+            fingers[e.pointerId] = e.position;
+            Game.I.cam.Zoom((after - before) * 0.018f * scale);
+            return;
+        }
+        fingers[e.pointerId] = e.position;
         Game.I.cam.dragInput += new Vector2(e.delta.x * 0.11f * scale, e.delta.y * 0.07f * scale);
     }
 }

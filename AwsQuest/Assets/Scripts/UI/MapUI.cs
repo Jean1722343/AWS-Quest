@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -293,6 +294,7 @@ public static class MapUI
         bg.raycastTarget = false;
         bg.rectTransform.anchorMin = bg.rectTransform.anchorMax = ToUV(world);
         bg.rectTransform.sizeDelta = new Vector2(size, size);
+        marks.Add(ToUV(world));
         bg.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
         var ic = UIFactory.Box(bg.transform, "Simbolo", Color.white);
         ic.sprite = Icons.Get(icon);
@@ -300,6 +302,85 @@ public static class MapUI
         ic.preserveAspect = true;
         UIFactory.SetAnchors(ic.rectTransform, 0.15f, 0.15f, 0.85f, 0.85f);
         return bg;
+    }
+
+    // ---- Mapa interactivo: tocar un icono dice qué es y a qué distancia está; a las torres activadas se viaja desde aquí
+    static readonly List<Vector2> marks = new List<Vector2>();
+    static Text selTitle, selDetail;
+    static GameObject selTravel;
+    static RectTransform selRing;
+    static int selTower = -1;
+    static readonly string[] VillageService = { "Amazon S3", "Amazon EC2", "AWS Lambda", "Amazon DynamoDB", "Amazon CloudFront", "AWS IAM" };
+    static readonly string[] VillagePlace = { "Villa Bucket", "Aldea Instancia", "Bosque de Cómputo", "Puerto Partición", "Refugio del Borde", "Ciudadela IAM" };
+
+    static Text T(Transform parent, string text, int size, TextAnchor align, Color color, float x0, float y0, float x1, float y1, bool bold = false)
+    {
+        var r = UIFactory.Rect(parent, "Texto");
+        UIFactory.SetAnchors(r, x0, y0, x1, y1);
+        var t = UIFactory.Label(r, text, size, align, color);
+        t.raycastTarget = false;
+        if (bold) t.fontStyle = FontStyle.Bold;
+        return t;
+    }
+
+    /// <summary>Zona de toque (más grande que el icono, pensada para el dedo) que selecciona el icono.</summary>
+    static void Tap(Image icon, string title, string detail, Vector3 world, int tower = -1)
+    {
+        var hit = UIFactory.Box(icon.transform, "Toque", new Color(0, 0, 0, 0));
+        hit.rectTransform.anchorMin = hit.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        hit.rectTransform.sizeDelta = new Vector2(56, 56);
+        var b = hit.gameObject.AddComponent<Button>();
+        b.transition = Selectable.Transition.None;
+        b.navigation = new Navigation { mode = Navigation.Mode.None };
+        b.onClick.AddListener(() => Select(icon.rectTransform, title, detail, world, tower));
+    }
+
+    static void Select(RectTransform icon, string title, string detail, Vector3 world, int tower)
+    {
+        var g = Game.I;
+        if (g == null || selTitle == null) return;
+        AudioFx.Play("click");
+        Vector3 d = world - g.player.transform.position;
+        d.y = 0;
+        selTitle.text = title;
+        selDetail.text = (string.IsNullOrEmpty(detail) ? "" : detail + "  ·  ") + "a " + Mathf.RoundToInt(d.magnitude) + " m";
+        selTower = tower;
+        selTravel.SetActive(tower >= 0);
+        selRing.gameObject.SetActive(true);
+        selRing.anchorMin = selRing.anchorMax = icon.anchorMin;
+        selRing.sizeDelta = icon.sizeDelta + new Vector2(24, 24);
+    }
+
+    static void Travel()
+    {
+        var g = Game.I;
+        if (g == null || selTower < 0) return;
+        if (g.DungeonActive || (g.boss != null && g.boss.engaged))
+        {
+            AudioFx.Play("error");
+            selDetail.text = "No puedes viajar en mitad de un combate.";
+            return;
+        }
+        int tower = selTower;
+        g.ui.CloseModal();
+        g.TravelTo(tower);
+    }
+
+    /// <summary>Sitio para el rótulo de una región donde no tape ningún icono.</summary>
+    static Vector2 LabelSpot(Vector2 uv, string text)
+    {
+        float halfW = text.Length * 6.5f / 730f + 0.03f;
+        float[] tries = { 0.045f, 0.08f, -0.05f, 0.115f, -0.085f, 0.15f };
+        foreach (float dy in tries)
+        {
+            Vector2 c = uv + new Vector2(0, dy);
+            if (c.y > 0.965f || c.y < 0.035f) continue;
+            bool free = true;
+            foreach (var m in marks)
+                if (Mathf.Abs(m.x - c.x) < halfW && Mathf.Abs(m.y - c.y) < 0.042f) { free = false; break; }
+            if (free) return c;
+        }
+        return uv + new Vector2(0, 0.045f);
     }
 
     static void LegendRow(RectTransform parent, int row, string icon, Color c, string text, bool rounded = true)
@@ -337,46 +418,56 @@ public static class MapUI
         UIFactory.Stretch(raw.rectTransform);
         FogOverlay(raw.rectTransform);
 
-        for (int i = 0; i < Story.Regions.Length; i++)
-        {
-            var reg = Story.Regions[i];
-            if (!IsExplored(World.Ground(reg.center))) continue;
-            var l = UIFactory.Rect(holder, "Region");
-            l.anchorMin = l.anchorMax = ToUV(World.Ground(reg.center)) + new Vector2(0, 0.045f);
-            l.sizeDelta = new Vector2(260, 40);
-            var t = UIFactory.Label(l, reg.name, 22, TextAnchor.MiddleCenter, new Color(1f, 0.97f, 0.88f));
-            t.fontStyle = FontStyle.Bold;
-            t.gameObject.AddComponent<Outline>().effectColor = new Color(0.2f, 0.12f, 0.05f);
-        }
-        for (int i = 0; i < VillagePos.Length; i++)
-            if (IsExplored(World.Ground(VillagePos[i]))) Icon(holder, World.Ground(VillagePos[i]), VillageIcon[i], VillageColor[i], 38);
+        marks.Clear();
+        selTower = -1;
+        // Aro que rodea el icono seleccionado (debajo de los iconos, para no estorbar el toque)
+        var ring = UIFactory.Box(holder, "Seleccion", new Color(1f, 0.92f, 0.5f, 0.9f));
+        ring.sprite = Icons.Get("ring");
+        ring.raycastTarget = false;
+        selRing = ring.rectTransform;
+        ring.gameObject.AddComponent<MapPulse>();
+        ring.gameObject.SetActive(false);
+
         for (int i = 0; i < World.ChestSpots.Count; i++)
-            if (!g.save.chests.Contains(i) && IsExplored(World.ChestSpots[i])) Icon(holder, World.ChestSpots[i], "diamond", new Color(0.9f, 0.65f, 0.15f), 20, false);
+            if (!g.save.chests.Contains(i) && IsExplored(World.ChestSpots[i]))
+                Tap(Icon(holder, World.ChestSpots[i], "diamond", new Color(0.9f, 0.65f, 0.15f), 20, false), "Cofre sin abrir", "", World.ChestSpots[i]);
+        for (int i = 0; i < VillagePos.Length; i++)
+            if (IsExplored(World.Ground(VillagePos[i])))
+                Tap(Icon(holder, World.Ground(VillagePos[i]), VillageIcon[i], VillageColor[i], 38), VillageService[i], VillagePlace[i], World.Ground(VillagePos[i]));
         // Jugadores de tu sala, con su nombre, y la señal activa
         if (Net.I != null)
             foreach (var rp in Net.I.Players)
             {
                 if (rp == null) continue;
-                Dot(holder, rp.transform.position, rp.Tint, 24);
+                Tap(Dot(holder, rp.transform.position, rp.Tint, 24), rp.PlayerName, "Jugador de tu sala  ·  nivel " + rp.Level, rp.transform.position);
                 var nl = UIFactory.Rect(holder, "Nombre");
                 nl.anchorMin = nl.anchorMax = ToUV(rp.transform.position) + new Vector2(0, 0.028f);
                 nl.sizeDelta = new Vector2(220, 30);
                 var nt = UIFactory.Label(nl, rp.PlayerName, 18, TextAnchor.MiddleCenter, Color.white);
+                nt.raycastTarget = false;
                 nt.fontStyle = FontStyle.Bold;
                 nt.gameObject.AddComponent<Outline>().effectColor = Color.black;
             }
         if (g.BeaconUntil > Time.time) Icon(holder, g.BeaconPos, "ring", new Color(1f, 0.85f, 0.3f), 40, false).gameObject.AddComponent<MapPulse>();
-        for (int i = 0; i < Story.Towers.Length; i++)
-            if (IsExplored(World.Ground(Story.Towers[i])))
-                Icon(holder, World.Ground(Story.Towers[i]), "map", (g.save.towers & (1 << i)) != 0 ? new Color(0.62f, 0.38f, 0.95f) : new Color(0.4f, 0.4f, 0.45f), 30, false);
         for (int i = 0; i < Story.Bosses.Length; i++)
             if ((g.save.bosses & (1 << i)) == 0 && IsExplored(World.Ground(Story.Bosses[i].arena)))
-                Icon(holder, World.Ground(Story.Bosses[i].arena), "burst", new Color(0.85f, 0.12f, 0.18f), 34, false);
-        foreach (var d in Story.Dungeons) if (IsExplored(World.Ground(d.pos))) Icon(holder, World.Ground(d.pos), "ring", d.color, 30, false);
+                Tap(Icon(holder, World.Ground(Story.Bosses[i].arena), "burst", new Color(0.85f, 0.12f, 0.18f), 34, false),
+                    Story.Bosses[i].name, "Jefe  ·  " + Story.Bosses[i].title, World.Ground(Story.Bosses[i].arena));
+        foreach (var d in Story.Dungeons)
+            if (IsExplored(World.Ground(d.pos)))
+                Tap(Icon(holder, World.Ground(d.pos), "ring", d.color, 30, false), d.name, "Mazmorra  ·  nivel " + d.level + " recomendado", World.Ground(d.pos));
+        for (int i = 0; i < Story.Towers.Length; i++)
+            if (IsExplored(World.Ground(Story.Towers[i])))
+            {
+                bool on = (g.save.towers & (1 << i)) != 0;
+                Tap(Icon(holder, World.Ground(Story.Towers[i]), "map", on ? new Color(0.62f, 0.38f, 0.95f) : new Color(0.4f, 0.4f, 0.45f), 30, false),
+                    Story.Regions[i].name, on ? "Torre Route 53 activada" : "Torre Route 53 sin activar: acércate para activarla", World.Ground(Story.Towers[i]), on ? i : -1);
+            }
 
         // Objetivo de la misión (pulsa) y Cody con flecha según hacia dónde mira
         var quest = Icon(holder, World.Ground(g.Quest.target), "diamond", new Color(1f, 0.78f, 0.15f), 36, false);
         quest.gameObject.AddComponent<MapPulse>();
+        Tap(quest, "Objetivo de la misión", g.Quest.title, World.Ground(g.Quest.target));
         var me = UIFactory.Box(holder, "Cody", Cody.Skin);
         me.sprite = Icons.Get("arrow");
         me.raycastTarget = false;
@@ -384,6 +475,21 @@ public static class MapUI
         me.rectTransform.sizeDelta = new Vector2(40, 40);
         me.rectTransform.localRotation = Quaternion.Euler(0, 0, -g.player.transform.eulerAngles.y);
         me.gameObject.AddComponent<Outline>().effectColor = Color.white;
+        marks.Add(ToUV(g.player.transform.position));
+
+        // Nombres de las regiones: al final y donde no tapen ningún icono
+        for (int i = 0; i < Story.Regions.Length; i++)
+        {
+            var reg = Story.Regions[i];
+            if (!IsExplored(World.Ground(reg.center))) continue;
+            var l = UIFactory.Rect(holder, "Region");
+            l.anchorMin = l.anchorMax = LabelSpot(ToUV(World.Ground(reg.center)), reg.name);
+            l.sizeDelta = new Vector2(300, 40);
+            var t = UIFactory.Label(l, reg.name, 22, TextAnchor.MiddleCenter, new Color(1f, 0.97f, 0.88f));
+            t.raycastTarget = false;
+            t.fontStyle = FontStyle.Bold;
+            t.gameObject.AddComponent<Outline>().effectColor = new Color(0.2f, 0.12f, 0.05f);
+        }
 
         // Leyenda
         var legend = UIFactory.Box(body, "Leyenda", new Color(0f, 0f, 0f, 0.35f));
@@ -400,15 +506,28 @@ public static class MapUI
         LegendRow(lr, 6, "diamond", new Color(0.9f, 0.65f, 0.15f), "Cofre sin abrir", false);
         LegendRow(lr, 7, "user", new Color(0.3f, 0.6f, 1f), "Jugador de tu sala", false);
         var stats = UIFactory.Rect(lr, "Resumen");
-        UIFactory.SetAnchors(stats, 0.04f, 0.03f, 0.98f, 0.4f);
+        UIFactory.SetAnchors(stats, 0.04f, 0.2f, 0.98f, 0.375f);
         var txt = UIFactory.Label(stats,
-            "Mapa explorado: " + Mathf.RoundToInt(ExploredPercent()) + " %\nLas zonas oscuras se descubren al explorarlas.\n\nCofres abiertos: " + g.save.chests.Count + "/" + World.ChestSpots.Count +
+            "Mapa explorado: " + Mathf.RoundToInt(ExploredPercent()) + " %\nCofres abiertos: " + g.save.chests.Count + "/" + World.ChestSpots.Count +
             "\nJefes derrotados: " + g.save.Count(g.save.bosses) + "/6\nTorres activadas: " + g.save.Count(g.save.towers) + "/" + Story.Towers.Length,
-            24, TextAnchor.UpperLeft, Color.white);
-        txt.lineSpacing = 1.15f;
+            23, TextAnchor.UpperLeft, Color.white);
+        txt.lineSpacing = 1.1f;
+
+        // Ficha del icono seleccionado
+        var card = UIFactory.Box(lr, "Seleccionado", new Color(1f, 1f, 1f, 0.08f));
+        card.sprite = Icons.Rounded;
+        card.type = Image.Type.Sliced;
+        UIFactory.SetAnchors(card.rectTransform, 0.03f, 0.02f, 0.97f, 0.19f);
+        selTitle = T(card.transform, "Toca un icono del mapa", 25, TextAnchor.MiddleLeft, new Color(1f, 0.82f, 0.35f), 0.04f, 0.5f, 0.64f, 0.96f, true);
+        selDetail = T(card.transform, "Verás qué es y a qué distancia está. A las torres activadas puedes viajar desde aquí.", 19, TextAnchor.UpperLeft, new Color(1f, 1f, 1f, 0.88f), 0.04f, 0.04f, 0.97f, 0.5f);
+        Text travelText;
+        var travel = UIFactory.Btn(card.transform, "Viajar", 24, new Color(0.55f, 0.35f, 0.85f), Travel, out travelText);
+        UIFactory.SetAnchors((RectTransform)travel.transform, 0.66f, 0.52f, 0.97f, 0.94f);
+        selTravel = travel.gameObject;
+        selTravel.SetActive(false);
     }
 
-    static void Dot(RectTransform parent, Vector3 world, Color c, float size)
+    static Image Dot(RectTransform parent, Vector3 world, Color c, float size)
     {
         var d = UIFactory.Box(parent, "Dot", c);
         d.sprite = UIFactory.Circle;
@@ -416,6 +535,8 @@ public static class MapUI
         d.rectTransform.anchorMin = d.rectTransform.anchorMax = ToUV(world);
         d.rectTransform.sizeDelta = new Vector2(size, size);
         d.gameObject.AddComponent<Outline>().effectColor = Color.black;
+        marks.Add(ToUV(world));
+        return d;
     }
 }
 

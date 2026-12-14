@@ -12,9 +12,18 @@ public class CameraRig : MonoBehaviour
     public Transform focus;       // jefe activo (encuadre)
     public bool titleMode;        // pantalla de título: la cámara presenta a Cody
     public bool cinematic;        // la mueve la cinemática de introducción
-    float autoTimer, currentDist, yawGoal, pitchGoal = 22f;
+    float autoTimer, currentDist, yawGoal, pitchGoal = 22f, holdOut, fov = 55f;
     bool goalInit;
-    Vector3 smoothTarget;
+    Vector3 smoothTarget, lookAhead, focusShift, lastTarget;
+    readonly RaycastHit[] camHits = new RaycastHit[16];
+
+    /// <summary>Zoom con dos dedos (o la rueda): acerca o aleja la cámara y lo recuerda.</summary>
+    public void Zoom(float amount)
+    {
+        distance = Mathf.Clamp(distance - amount, 6f, 16f);
+        PlayerPrefs.SetFloat("camdist", distance);
+        autoTimer = Mathf.Max(autoTimer, 1f);
+    }
 
     /// <summary>Dirección "adelante" estable (sin temblores ni suavizado) para mover al jugador.</summary>
     public Vector3 Forward { get { return Quaternion.Euler(0, goalInit ? yawGoal : yaw, 0) * Vector3.forward; } }
@@ -37,7 +46,9 @@ public class CameraRig : MonoBehaviour
         cam.layerCullSpherical = true;
         Cam = cam;
         go.AddComponent<OcclusionFader>();
-        return go.AddComponent<CameraRig>();
+        var rig = go.AddComponent<CameraRig>();
+        rig.distance = Mathf.Clamp(PlayerPrefs.GetFloat("camdist", 10f), 6f, 16f);
+        return rig;
     }
 
     public static void Shake(float amount) { shake = Mathf.Max(shake, amount); }
@@ -54,7 +65,9 @@ public class CameraRig : MonoBehaviour
         if (target == null) return;
         yaw = yawGoal = target.eulerAngles.y;
         goalInit = true;
-        smoothTarget = target.position;
+        smoothTarget = lastTarget = target.position;
+        lookAhead = focusShift = Vector3.zero;
+        currentDist = 0f;
     }
 
     void LateUpdate()
@@ -80,7 +93,7 @@ public class CameraRig : MonoBehaviour
             float sens = Sensitivity;
             yawGoal += Mathf.Clamp(dragInput.x * sens, -22f, 22f);
             pitchGoal = Mathf.Clamp(pitchGoal - Mathf.Clamp(dragInput.y * sens, -14f, 14f), 5f, 60f);
-            autoTimer = 2f;
+            autoTimer = 1.6f;
             dragInput = Vector2.zero;
         }
 #if ENABLE_LEGACY_INPUT_MANAGER
@@ -90,34 +103,42 @@ public class CameraRig : MonoBehaviour
             pitchGoal = Mathf.Clamp(pitchGoal - Input.GetAxis("Mouse Y") * 3f, 5f, 60f);
             autoTimer = 2.5f;
         }
-        distance = Mathf.Clamp(distance - Input.mouseScrollDelta.y, 6f, 16f);
+        if (Mathf.Abs(Input.mouseScrollDelta.y) > 0.01f) Zoom(Input.mouseScrollDelta.y);
 #endif
         autoTimer -= dt;
 
-        // Con un jefe activo, la cámara lo encuadra poco a poco. Fuera de combate NO gira sola:
-        // el jugador controla la cámara (así nunca da bandazos al cambiar de dirección).
+        // Con un jefe activo, la cámara lo busca sola si lo pierdes de vista. Fuera de combate solo se coloca
+        // detrás de Cody poco a poco mientras corres sin tocarla (nunca da bandazos al cambiar de dirección).
+        var pl = Player.I;
         if (focus != null && autoTimer <= 0f)
         {
             Vector3 d = focus.position - target.position;
             d.y = 0;
-            if (d.sqrMagnitude > 1f) yawGoal = Mathf.MoveTowardsAngle(yawGoal, Quaternion.LookRotation(d).eulerAngles.y, dt * 40f);
+            if (d.sqrMagnitude > 1f)
+            {
+                float want = Quaternion.LookRotation(d).eulerAngles.y;
+                float off = Mathf.Abs(Mathf.DeltaAngle(yawGoal, want));
+                // Deprisa si el jefe está fuera de la pantalla, despacio si ya se ve
+                yawGoal = Mathf.MoveTowardsAngle(yawGoal, want, dt * Mathf.Lerp(12f, 90f, Mathf.Clamp01((off - 12f) / 50f)));
+            }
         }
-        else if (focus == null && autoTimer <= 0f && FollowMode && Player.I != null && Player.I.moveInput.sqrMagnitude > 0.3f)
+        else if (focus == null && autoTimer <= 0f && FollowMode && pl != null && pl.moveInput.sqrMagnitude > 0.3f)
         {
-            // Seguimiento suave: si no tocas la cámara, se coloca poco a poco detrás de Cody (nunca cuando camina hacia la cámara)
+            // Seguimiento suave: entra poco a poco y es más lento cuanto más alineada está ya la cámara
             float diff = Mathf.DeltaAngle(yawGoal, target.eulerAngles.y);
-            if (Mathf.Abs(diff) < 115f) yawGoal += Mathf.Sign(diff) * Mathf.Min(Mathf.Abs(diff), 50f) / 50f * 28f * dt;
+            float ramp = Mathf.Clamp01(-autoTimer / 0.8f);
+            if (Mathf.Abs(diff) < 120f) yawGoal += Mathf.Sign(diff) * Mathf.Min(Mathf.Abs(diff), 50f) / 50f * 32f * ramp * dt;
+            // Si dejaste la cámara muy picada o muy rasante, vuelve despacio a una vista cómoda
+            if (autoTimer < -2.5f) pitchGoal = Mathf.Lerp(pitchGoal, Mathf.Clamp(pitchGoal, 16f, 32f), 1f - Mathf.Exp(-dt * 0.8f));
         }
-        float k = 1f - Mathf.Exp(-dt * 16f);
+        float k = 1f - Mathf.Exp(-dt * 18f);
         yaw = Mathf.LerpAngle(yaw, yawGoal, k);
         pitch = Mathf.Lerp(pitch, pitchGoal, k);
 
         // Horizontal ágil; vertical suave y anclada al suelo para que los saltos no sacudan la cámara
         Vector3 tp = target.position;
-        float groundY = World.Height(tp.x, tp.z);
         // Salto: la cámara sube solo una parte de lo que sube Cody, tomando como referencia la altura desde la que saltó.
         // Al despegar y al aterrizar las dos alturas coinciden, así que no hay ningún bote.
-        var pl = Player.I;
         float wantY = tp.y;
         if (pl != null && !pl.Grounded)
         {
@@ -125,31 +146,76 @@ public class CameraRig : MonoBehaviour
             wantY = Mathf.Clamp(wantY, tp.y - 2.2f, tp.y + 2.2f);   // en caídas largas, no perder de vista a Cody
         }
         float sx = 1f - Mathf.Exp(-dt * 10f), sy = 1f - Mathf.Exp(-dt * 9f);
-        if (Mathf.Abs(smoothTarget.y - tp.y) > 30f) smoothTarget.y = tp.y;   // teletransportes (casas, torres)
+        if ((smoothTarget - tp).sqrMagnitude > 900f) { smoothTarget = lastTarget = tp; lookAhead = Vector3.zero; }   // teletransportes (casas, torres)
         smoothTarget = new Vector3(Mathf.Lerp(smoothTarget.x, tp.x, sx), Mathf.Lerp(smoothTarget.y, wantY, sy), Mathf.Lerp(smoothTarget.z, tp.z, sx));
-        float dist = distance * (focus != null ? 1.35f : 1f);
+
+        // Mirar un poco por delante: al correr se ve más de hacia dónde vas que de lo que dejas atrás
+        Vector3 vel = (tp - lastTarget) / Mathf.Max(dt, 0.0001f);
+        lastTarget = tp;
+        vel.y = 0f;
+        Vector3 ahead = focus == null && vel.sqrMagnitude < 900f ? Vector3.ClampMagnitude(vel * 0.16f, 1.2f) : Vector3.zero;
+        lookAhead = Vector3.Lerp(lookAhead, ahead, 1f - Mathf.Exp(-dt * 2.2f));
+
+        // Combate contra un jefe: el encuadre se desplaza hacia él y la cámara se aleja según lo lejos que esté,
+        // para que Cody y el jefe quepan siempre en pantalla
+        float dist = distance;
+        Vector3 shift = Vector3.zero;
+        if (focus != null)
+        {
+            Vector3 toBoss = focus.position - tp;
+            toBoss.y = 0f;
+            float sep = toBoss.magnitude;
+            shift = Vector3.ClampMagnitude(toBoss * 0.28f, 5.5f);
+            dist = distance * Mathf.Lerp(1.15f, 1.75f, Mathf.InverseLerp(6f, 30f, sep));
+        }
+        focusShift = Vector3.Lerp(focusShift, shift, 1f - Mathf.Exp(-dt * 3f));
+        // Vista rasante: la cámara se acerca para no arrastrarse por el suelo; vista picada: se aleja un poco
+        dist *= Mathf.Lerp(0.78f, 1f, Mathf.InverseLerp(5f, 20f, pitch)) * Mathf.Lerp(1f, 1.12f, Mathf.InverseLerp(40f, 60f, pitch));
+
         Quaternion rot = Quaternion.Euler(pitch, yaw, 0);
-        Vector3 pivot = smoothTarget + Vector3.up * 2f;
+        Vector3 pivot = smoothTarget + Vector3.up * 2f + lookAhead + focusShift;
         Vector3 pos = pivot - rot * Vector3.forward * dist;
 
-        // Evitar meter la cámara dentro de edificios o árboles, acercándola con suavidad
-        RaycastHit hit;
+        // Choque con el mundo: la cámara nunca atraviesa el terreno (ni las paredes dentro de una casa). Se acerca
+        // casi al instante y vuelve a alejarse despacio tras una breve espera, para que no bombee al pasar junto a algo.
+        // Árboles, casas y farolas no la empujan: se vuelven transparentes (OcclusionFader).
         Vector3 dir = pos - pivot;
-        float wanted = dir.magnitude;
-        // Solo paredes y terreno: ni triggers, ni personajes, ni enemigos (evita acercamientos bruscos).
-        if (Physics.SphereCast(pivot, 0.3f, dir.normalized, out hit, dir.magnitude, ~0, QueryTriggerInteraction.Ignore)
-            && hit.collider.GetComponentInParent<Player>() == null && hit.collider.GetComponentInParent<Unit>() == null
-            && hit.collider.attachedRigidbody == null
-            && (hit.collider is MeshCollider || (Interior.Inside && hit.collider.bounds.size.magnitude > 5f)))   // solo el terreno (y las paredes dentro de una casa): lo demás se vuelve transparente
-            wanted = Mathf.Max(3.5f, hit.distance - 0.2f);
-        float speed = wanted < currentDist ? 6f : 2f;
-        currentDist = Mathf.Lerp(currentDist <= 0f ? wanted : currentDist, wanted, 1f - Mathf.Exp(-dt * speed));
-        pos = pivot + dir.normalized * currentDist;
-        float ground = World.Height(pos.x, pos.z) + 1f;
-        if (pos.y < ground) pos.y = Mathf.Lerp(pos.y, ground, 1f - Mathf.Exp(-dt * 20f));
+        float full = dir.magnitude;
+        Vector3 dirN = dir / Mathf.Max(full, 0.001f);
+        float wanted = full;
+        int n = Physics.SphereCastNonAlloc(pivot, 0.35f, dirN, camHits, full, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < n; i++)
+        {
+            var c = camHits[i].collider;
+            if (c == null || camHits[i].distance <= 0f || camHits[i].distance >= wanted) continue;
+            if (c.attachedRigidbody != null) continue;
+            bool solid = c is MeshCollider || (Interior.Inside && c.bounds.size.magnitude > 5f);
+            if (!solid || c.GetComponentInParent<Player>() != null || c.GetComponentInParent<Unit>() != null) continue;
+            wanted = camHits[i].distance;
+        }
+        wanted = Mathf.Max(1.8f, wanted - 0.2f);
+        if (currentDist <= 0f) currentDist = wanted;
+        if (wanted < currentDist)
+        {
+            currentDist = Mathf.Lerp(currentDist, wanted, 1f - Mathf.Exp(-dt * 28f));
+            holdOut = 0.35f;
+        }
+        else
+        {
+            holdOut -= dt;
+            if (holdOut <= 0f) currentDist = Mathf.Lerp(currentDist, wanted, 1f - Mathf.Exp(-dt * 3.2f));
+        }
+        pos = pivot + dirN * currentDist;
+        float ground = World.Height(pos.x, pos.z) + 0.9f;
+        if (pos.y < ground) pos.y = ground;
         // Sobre el lago, la cámara se queda por encima del agua (salvo al bucear)
-        bool diving = Player.I != null && Player.I.diving;
+        bool diving = pl != null && pl.diving;
         if (!diving && World.Height(pos.x, pos.z) < World.WaterLevel && pos.y < World.WaterLevel + 0.8f) pos.y = World.WaterLevel + 0.8f;
+
+        // Sensación de velocidad al esprintar y un poco más de campo contra los jefes
+        float wantFov = pl != null && pl.sprinting && vel.sqrMagnitude > 16f ? 61f : focus != null ? 58f : 55f;
+        fov = Mathf.Lerp(fov, wantFov, 1f - Mathf.Exp(-dt * 4f));
+        if (Cam != null) Cam.fieldOfView = fov;
 
         if (shake > 0f)
         {

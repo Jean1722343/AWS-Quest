@@ -5,13 +5,14 @@ import time
 import boto3
 
 table = boto3.resource("dynamodb").Table(os.environ["TABLE"])
-FIELDS = {"x": float, "z": float, "r": float, "a": int, "e": int, "l": int, "c": int, "w": int, "m": int}
+# ts: reloj del remitente (segundos, módulo 1000) para que cada juego ordene y suavice los movimientos
+FIELDS = {"x": float, "z": float, "r": float, "ts": float, "a": int, "e": int, "l": int, "c": int, "w": int, "m": int}
 # Contador del incidente global (misión en equipo)
 WORLD = "__world__"
 GOAL = 150
 # Salas: cada una es un mundo compartido aparte
 ROOMS = ["nubaria-1", "nubaria-2", "nubaria-3", "nubaria-4"]
-DEFAULT_ROOM = ROOMS[0]
+MAIN = ROOMS[0]
 OK = {"statusCode": 200}
 
 
@@ -22,7 +23,7 @@ def handler(event, context):
     api = boto3.client("apigatewaymanagementapi", endpoint_url="https://%s/%s" % (rc["domainName"], rc["stage"]))
 
     if route == "$connect":
-        table.put_item(Item={"cid": cid, "room": DEFAULT_ROOM, "ttl": int(time.time()) + 7200})
+        table.put_item(Item={"cid": cid, "room": MAIN, "ttl": int(time.time()) + 7200})
         return OK
     if route == "$disconnect":
         room = room_of(cid)
@@ -42,7 +43,7 @@ def handler(event, context):
     room = body.get("room") if body.get("room") in ROOMS else None
     if action == "join":
         # Cambiar de sala: los demás de la sala anterior dejan de verte
-        new_room = room or DEFAULT_ROOM
+        new_room = room or MAIN
         old_room = room_of(cid)
         table.update_item(Key={"cid": cid}, UpdateExpression="SET room = :r", ExpressionAttributeValues={":r": new_room})
         if old_room != new_room:
@@ -100,20 +101,26 @@ def send(api, cid, msg):
     return False
 
 
-def connections():
-    items = table.scan(ProjectionExpression="cid, room").get("Items", [])
-    return [i for i in items if i["cid"] != WORLD]
+# Lista de conexiones guardada un segundo: cada movimiento se reenvía sin leer la tabla otra vez (menos retraso)
+CACHE = [0, []]
+
+
+def connections(fresh=False):
+    if fresh or time.time() - CACHE[0] > 1:
+        items = table.scan(ProjectionExpression="cid, room").get("Items", [])
+        CACHE[:] = [time.time(), [i for i in items if i["cid"] != WORLD]]
+    return CACHE[1]
 
 
 def room_of(cid):
     item = table.get_item(Key={"cid": cid}).get("Item") or {}
-    return item.get("room", DEFAULT_ROOM)
+    return item.get("room", MAIN)
 
 
 def room_counts():
     counts = {r: 0 for r in ROOMS}
-    for item in connections():
-        r = item.get("room", DEFAULT_ROOM)
+    for item in connections(True):
+        r = item.get("room", MAIN)
         if r in counts:
             counts[r] += 1
     return [{"room": r, "players": counts[r]} for r in ROOMS]
@@ -121,7 +128,7 @@ def room_counts():
 
 def announce_count(api, room):
     """Avisa a todos los de la sala cuántos jugadores hay (el juego ajusta la dificultad)."""
-    n = sum(1 for i in connections() if i.get("room", DEFAULT_ROOM) == room)
+    n = sum(1 for i in connections(True) if i.get("room", MAIN) == room)
     broadcast(api, None, {"t": "roomcount", "room": room, "players": n}, room)
 
 
@@ -130,6 +137,6 @@ def broadcast(api, sender, msg, room=None):
     for item in connections():
         if item["cid"] == sender:
             continue
-        if room is not None and item.get("room", DEFAULT_ROOM) != room:
+        if room is not None and item.get("room", MAIN) != room:
             continue
         send(api, item["cid"], msg)

@@ -11,6 +11,17 @@ public class DayNight : MonoBehaviour
     public static float Doom;                   // 0 a 1: cielo de tormenta roja (Lord Downtime)
     const float DayMinutes = 8f;                // minutos reales por día completo
 
+    /// <summary>Hora del día que comparten todos los jugadores: sale del reloj mundial (UTC), igual en todos los dispositivos.</summary>
+    public static float SharedHour
+    {
+        get
+        {
+            double secs = (System.DateTime.UtcNow - new System.DateTime(2025, 1, 1, 0, 0, 0, System.DateTimeKind.Utc)).TotalSeconds;
+            double day = DayMinutes * 60.0;
+            return (float)(secs % day / day * 24.0);
+        }
+    }
+
     Light sun;
     Material sky;
     Color top0, hor0, cloud0, ambSky0, ambEq0, ambGround0, fog0, sunColor0;
@@ -44,6 +55,13 @@ public class DayNight : MonoBehaviour
         if (!ready) { Capture(); return; }
         var g = Game.I;
         if (g != null && !g.CinematicActive && !g.Paused) Hour = Mathf.Repeat(Hour + Time.deltaTime * 24f / (DayMinutes * 60f), 24f);
+        // Con más jugadores en la sala, la hora es la misma para todos: sale del reloj mundial, no del de cada partida
+        if (g != null && !g.CinematicActive && Net.I != null && Net.I.InCompany)
+        {
+            float shared = SharedHour;
+            float diff = Mathf.DeltaAngle(Hour * 15f, shared * 15f) / 15f;
+            Hour = Mathf.Abs(diff) < 0.02f ? shared : Mathf.Repeat(Hour + Mathf.Sign(diff) * Mathf.Min(Mathf.Abs(diff), Time.unscaledDeltaTime * 2.5f), 24f);
+        }
         if (g != null && g.CinematicActive) Hour = CinematicHour;
         else if (g != null && g.player != null)
         {
