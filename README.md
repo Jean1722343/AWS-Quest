@@ -36,9 +36,12 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 ## Características
 
 - **Historia de origen cinemática**: el reino flotante visto desde lejos, los cinco Núcleos de Servicio, Lord Downtime surgiendo del abismo y sus generales, narrada con voz.
-- **Lecciones animadas**: cada servicio se explica flecha a flecha sobre su diagrama y termina con una pregunta que se responde tocando el nodo correcto.
+- **Lecciones animadas**: cada servicio se explica flecha a flecha sobre su diagrama y termina con una pregunta que se responde tocando el nodo correcto; un rótulo lo indica, las cajas laten y al segundo fallo aparece una pista.
+- **«¿Qué hago ahora?»**: al tocar el panel de misión se abre una guía con los pasos concretos de la misión que sigues, y si pasas un rato sin acercarte al objetivo, un aviso te recuerda hacia dónde ir.
+- **Aspectos de Cody**: ocho colores para elegir en Ajustes; los demás jugadores te ven con el tuyo.
+- **Diálogos con retrato en vivo**: junto al texto se ve la cara de quien habla, tomada del propio personaje del mundo.
 - **Biblioteca de AWS**: 22 fichas de servicios para estudiar, con tarjetas de repaso que dan experiencia y créditos, y «Así se hizo este juego», que explica la arquitectura real del proyecto.
-- **Chat de voz por proximidad**: habla con los Codys que tengas cerca; al alejarte, la voz se va perdiendo.
+- **Chat de voz por proximidad**: habla con los Codys que tengas cerca; al alejarte, la voz se va perdiendo. El micrófono puede ir «Seguido» (audio continuo) o «Por voz» (solo se envía cuando hablas).
 - **Coliseo de duelos**: reta a otro jugador de tu sala y apuesta créditos; quien pierde le paga al ganador.
 - **Chat rápido y señales**: seis frases que ven los jugadores de tu sala; «¡Vengan aquí!» y «¡Necesito ayuda!» marcan tu posición en su mapa.
 - **Lord Downtime, un jefe final que no se queda quieto**: persigue a Cody a zancadas con pisadas que hacen temblar la cámara, lo rodea, encadena tajos de espada, embiste y cae encima de un salto aplastante.
@@ -97,13 +100,14 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 - **Códex**: todos los diagramas desbloqueados, más el de la arquitectura del propio juego.
 - **Minimapa** que gira con la cámara y **mapa del reino** interactivo: toca cualquier icono para ver qué es y a qué distancia está, y viaja a las torres activadas desde el propio mapa.
 - **Cámara en tercera persona pulida**: choca con el terreno sin atravesarlo (se acerca al instante y se aleja despacio), encuadra a Cody y al jefe a la vez, tiene zoom con dos dedos y **se queda quieta mientras actúas**: pegar, saltar, rodar o lanzar un hechizo no la sacude, no la hace girar sola ni la sube con el salto, y un toque corto junto a un botón no cuenta como giro.
-- **Tutorial guiado**: consejos que aparecen en el momento justo (primer cofre, primer combate, primer jefe, poca vida...).
+- **Tutorial guiado**: consejos que aparecen en el momento justo (primer cofre, primer combate, primer jefe, poca vida...). En el entrenamiento, el botón que toca pulsar lleva un aro y el rótulo «TOCA AQUÍ»; si un paso se resiste sale una pista y después «Saltar paso».
+- **Ajustes por secciones**: aspecto, sonido y voz, cámara, gráficos y fluidez (30, 60 o máxima) y juego, cada opción con su explicación.
 - **Controles táctiles, teclado y mandos de Xbox y PlayStation**.
 - **Multijugador en tiempo real**: ves a otros Codys con su pañuelo de color, sus emotes y sus hazañas, con movimiento suavizado por interpolación y la misma hora del día para toda la sala.
 - **Enemigos compartidos**: los jugadores de una sala ven a los mismos enemigos en el mismo sitio, con la misma vida, atacando y muriendo a la vez; se pueden derrotar entre varios y todos los que están cerca cobran la experiencia.
 - **Ranking mundial** servido por AWS.
 - **Estilo anime**: shaders propios de cel shading con contorno, cielo con nubes animadas, agua, niebla atmosférica y efectos de partículas.
-- **Música** de exploración, de pueblo, de jefe y de jefe final, y efectos de sonido; todo sintetizado por código.
+- **Música por regiones**: cada zona del mapa (villa, bosque, lago, picos, ciudadela y fortaleza) tiene su tema, que cambia a uno de batalla cuando te atacan y a los de jefe y jefe final; con los efectos de sonido, todo sintetizado por código.
 
 | | |
 |---|---|
