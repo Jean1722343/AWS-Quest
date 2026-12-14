@@ -494,6 +494,99 @@ public class GameUI : MonoBehaviour
 
     public void HurtFlash() { hurtAlpha = 0.55f; }
 
+    // ------------------------------------------------------------------ Cinemática de introducción
+    GameObject cinematicRoot;
+
+    public void Cinematic(string[] lines, float perLine, Action onSkip)
+    {
+        cinematicRoot = UIFactory.Rect(overlay.transform, "Cinematica").gameObject;
+        UIFactory.Stretch((RectTransform)cinematicRoot.transform);
+        UIFactory.Area(cinematicRoot.transform, "Franja", Color.black, 0f, 0.88f, 1f, 1f);
+        UIFactory.Area(cinematicRoot.transform, "Franja", Color.black, 0f, 0f, 1f, 0.15f);
+        var sub = Txt(cinematicRoot.transform, "", 38, TextAnchor.MiddleCenter, Color.white, 0.1f, 0.015f, 0.9f, 0.135f);
+        sub.gameObject.AddComponent<Shadow>().effectColor = Color.black;
+        var title = Txt(cinematicRoot.transform, "NUBARIA", 30, TextAnchor.MiddleLeft, new Color(1f, 0.8f, 0.4f), 0.04f, 0.895f, 0.5f, 0.985f, true);
+        title.gameObject.AddComponent<Shadow>();
+        var skip = AddButton((RectTransform)cinematicRoot.transform, "Saltar  >>", new Color(1f, 1f, 1f, 0.18f), 0.84f, 0.9f, 0.98f, 0.975f, () => onSkip(), 26);
+        StartCoroutine(Subtitles(sub, lines, perLine));
+    }
+
+    System.Collections.IEnumerator Subtitles(Text sub, string[] lines, float perLine)
+    {
+        foreach (var l in lines)
+        {
+            if (sub == null) yield break;
+            sub.text = l;
+            float t = 0f;
+            var cg = sub.GetComponent<CanvasGroup>() ?? sub.gameObject.AddComponent<CanvasGroup>();
+            while (t < perLine && sub != null)
+            {
+                t += Time.unscaledDeltaTime;
+                cg.alpha = Mathf.Clamp01(Mathf.Min(t / 0.5f, (perLine - t) / 0.5f));
+                yield return null;
+            }
+        }
+    }
+
+    public void EndCinematic()
+    {
+        if (cinematicRoot != null) Destroy(cinematicRoot);
+    }
+
+    // ------------------------------------------------------------------ Vista previa 3D de Cody (inventario)
+    static Camera previewCam;
+    static RenderTexture previewRT;
+    static readonly Vector3 Stage = new Vector3(0, -400f, 0);
+
+    Texture CodyPreview()
+    {
+        if (previewCam == null)
+        {
+            previewRT = new RenderTexture(512, 640, 16);
+            var stage = new GameObject("Escenario inventario");
+            stage.transform.position = Stage;
+            var model = new GameObject("Cody vista previa");
+            model.transform.position = Stage;
+            model.transform.rotation = Quaternion.Euler(0, 180f, 0);
+            var rig = Cody.Build(model.transform, Story.Class(game.save.playerClass).color);
+            rig.PlayEmote(2);
+            model.AddComponent<Spinner>().speed = new Vector3(0, 30, 0);
+            Geo.Cyl(stage.transform, new Vector3(0, -0.05f, 0), new Vector3(3f, 0.05f, 3f), Mat.Toon(new Color(0.3f, 0.32f, 0.42f)));
+            foreach (var t in stage.GetComponentsInChildren<Transform>()) t.gameObject.layer = 29;
+            foreach (var t in model.GetComponentsInChildren<Transform>()) t.gameObject.layer = 29;
+            var go = new GameObject("Camara inventario");
+            previewCam = go.AddComponent<Camera>();
+            previewCam.clearFlags = CameraClearFlags.SolidColor;
+            previewCam.backgroundColor = new Color(0.1f, 0.12f, 0.2f, 1f);
+            previewCam.cullingMask = 1 << 29;
+            previewCam.fieldOfView = 34f;
+            previewCam.targetTexture = previewRT;
+            go.transform.position = Stage + new Vector3(0, 1.7f, 5.6f);
+            go.transform.LookAt(Stage + new Vector3(0, 1.2f, 0));
+            if (CameraRig.Cam != null) CameraRig.Cam.cullingMask &= ~(1 << 29);
+        }
+        previewCam.enabled = true;
+        return previewRT;
+    }
+
+    void Slot(RectTransform parent, float x0, float y0, float x1, float y1, string label, string count, Color color, bool owned)
+    {
+        var bg = UIFactory.Area(parent, "Casilla", new Color(0.16f, 0.17f, 0.22f, 0.95f), x0, y0, x1, y1);
+        bg.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
+        var inner = UIFactory.Area(bg.transform, "Borde", new Color(1f, 1f, 1f, 0.06f), 0.05f, 0.05f, 0.95f, 0.95f);
+        if (owned)
+        {
+            var item = UIFactory.Area(bg.transform, "Objeto", color, 0.18f, 0.3f, 0.82f, 0.9f);
+            item.sprite = Icons.Rounded;
+            item.type = Image.Type.Sliced;
+            item.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.6f);
+            Txt(item.transform, label.Substring(0, Mathf.Min(3, label.Length)).ToUpperInvariant(), 26, TextAnchor.MiddleCenter, Color.white, 0, 0, 1, 1, true);
+        }
+        Txt(bg.transform, label, 17, TextAnchor.LowerCenter, owned ? Color.white : new Color(1, 1, 1, 0.35f), 0.03f, 0.02f, 0.97f, 0.3f);
+        if (!string.IsNullOrEmpty(count))
+            Txt(bg.transform, count, 24, TextAnchor.UpperRight, Gold, 0.4f, 0.7f, 0.95f, 0.98f, true).gameObject.AddComponent<Outline>().effectColor = Color.black;
+    }
+
     void BuildHintPanel()
     {
         var hint = UIFactory.Box(hudRoot.transform, "Consejo", new Color(0.04f, 0.06f, 0.1f, 0.86f));
@@ -760,6 +853,7 @@ public class GameUI : MonoBehaviour
 
     public void CloseModal()
     {
+        if (previewCam != null) previewCam.enabled = false;
         if (modalPanel != null) Destroy(modalPanel.gameObject);
         modalPanel = null;
         modalRoot.SetActive(false);
@@ -1019,23 +1113,49 @@ public class GameUI : MonoBehaviour
     {
         var s = game.save;
         var p = game.player;
-        string stats = "Nivel " + s.level + "   ·   XP " + s.xp + "/" + SaveData.XpToNext(s.level) + "\n" +
-                       "Vida " + Mathf.RoundToInt(p.MaxHp) + "   ·   Capacidad " + Mathf.RoundToInt(p.MaxCap) + "\n" +
-                       "Defensa " + Mathf.RoundToInt(p.Defense * 100) + " %   ·   Velocidad " + p.Speed.ToString("0.0") + "\n\n" +
-                       "¢ " + s.credits + " créditos AWS\n" + s.ammo + " Objetos S3 (munición)\n" + s.potions + " Snapshots EBS (curación)\n" +
-                       s.chests.Count + "/" + World.ChestSpots.Count + " cofres abiertos\n" + s.Count(s.bosses) + "/6 jefes derrotados\n" +
-                       "Tiempo de juego: " + Mathf.FloorToInt(s.playTime / 60f) + " min";
-        Txt(body, stats, 30, TextAnchor.UpperLeft, Color.white, 0.01f, 0.02f, 0.42f, 1f);
-        var rows = ScrollList(body, 0.44f, 0f, 1f, 1f, Story.Armors.Length, 140);
+        // Personaje en 3D (gira y baila)
+        var frame = UIFactory.Area(body, "Personaje", new Color(0.08f, 0.09f, 0.14f, 1f), 0f, 0f, 0.27f, 1f);
+        frame.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.75f, 0.3f, 0.6f);
+        var raw = new GameObject("Vista", typeof(RectTransform)).AddComponent<RawImage>();
+        raw.transform.SetParent(frame.transform, false);
+        raw.texture = CodyPreview();
+        UIFactory.SetAnchors(raw.rectTransform, 0.02f, 0.14f, 0.98f, 0.98f);
+        var cl = Story.Class(s.playerClass);
+        Txt(frame.transform, "Cody · Nv " + s.level, 28, TextAnchor.MiddleCenter, Color.white, 0f, 0.07f, 1f, 0.14f, true);
+        Txt(frame.transform, cl.name, 22, TextAnchor.MiddleCenter, cl.color + new Color(0.25f, 0.25f, 0.25f), 0f, 0.01f, 1f, 0.07f);
+
+        // Armaduras equipadas (6 casillas)
+        Txt(body, "Equipo de AWS", 28, TextAnchor.MiddleLeft, Gold, 0.29f, 0.92f, 0.6f, 1f, true);
         for (int i = 0; i < Story.Armors.Length; i++)
         {
             var a = Story.Armors[i];
-            bool owned = s.armors.Contains(a.id);
-            var r = Row(rows, i, 140, owned ? new Color(a.color.r, a.color.g, a.color.b, 0.22f) : new Color(1, 1, 1, 0.04f));
-            string extra = a.id == "multiaz" && owned ? (s.multiAzCharged ? "  (cargado)" : "  (descargado)") : "";
-            Txt(r, (owned ? "" : "[Bloqueado] ") + a.name + "  ·  " + a.slot + extra, 30, TextAnchor.MiddleLeft, owned ? Color.white : new Color(1, 1, 1, 0.45f), 0.02f, 0.5f, 0.98f, 0.95f, true);
-            Txt(r, a.description, 24, TextAnchor.MiddleLeft, owned ? new Color(0.85f, 0.9f, 1f) : new Color(1, 1, 1, 0.35f), 0.02f, 0.05f, 0.98f, 0.5f);
+            float x0 = 0.29f + (i % 3) * 0.105f, y1 = 0.9f - (i / 3) * 0.25f;
+            Slot(body, x0, y1 - 0.23f, x0 + 0.1f, y1, a.name.Replace("Armadura ", "").Replace("Amuleto ", ""), "", a.color, s.armors.Contains(a.id));
         }
+        // Objetos
+        Txt(body, "Inventario", 28, TextAnchor.MiddleLeft, Gold, 0.29f, 0.36f, 0.6f, 0.44f, true);
+        Slot(body, 0.29f, 0.12f, 0.39f, 0.35f, "Objetos S3", s.ammo.ToString(), Story.S3Color, true);
+        Slot(body, 0.395f, 0.12f, 0.495f, 0.35f, "Snapshot EBS", s.potions.ToString(), new Color(0.3f, 0.75f, 0.45f), true);
+        Slot(body, 0.5f, 0.12f, 0.6f, 0.35f, "Créditos", s.credits.ToString(), Story.AwsOrange, true);
+        string[] cores = { "S3", "Cómputo", "Datos", "Red", "Seguridad" };
+        Color[] coreColors = { Story.S3Color, Story.EC2Color, Story.DynamoColor, Story.CloudFrontColor, Story.IAMColor };
+        Txt(body, "Núcleos de servicio", 22, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.8f), 0.29f, 0.04f, 0.6f, 0.11f);
+        for (int i = 0; i < 5; i++)
+        {
+            bool got = (s.bosses & (1 << i)) != 0;
+            var core = UIFactory.Area(body, "Núcleo", got ? coreColors[i] : new Color(1, 1, 1, 0.08f), 0.29f + i * 0.062f, 0f, 0.29f + i * 0.062f + 0.05f, 0.045f);
+            core.sprite = Icons.RoundedSmall;
+            core.type = Image.Type.Sliced;
+        }
+
+        // Estadísticas
+        string stats = "Vida  " + Mathf.RoundToInt(p.MaxHp) + "\nCapacidad  " + Mathf.RoundToInt(p.MaxCap) + "\nDefensa  " + Mathf.RoundToInt(p.Defense * 100) + " %\n" +
+                       "Velocidad  " + p.Speed.ToString("0.0") + "\nXP  " + s.xp + "/" + SaveData.XpToNext(s.level) + "\n\n" +
+                       s.chests.Count + "/" + World.ChestSpots.Count + " cofres\n" + s.Count(s.bosses) + "/6 jefes\n" +
+                       Mathf.RoundToInt(MapUI.ExploredPercent()) + " % del mapa\n" + Mathf.FloorToInt(s.playTime / 60f) + " min jugados";
+        var statBox = UIFactory.Area(body, "Estadísticas", new Color(1, 1, 1, 0.04f), 0.63f, 0f, 1f, 1f);
+        Txt(statBox.transform, "Estadísticas", 28, TextAnchor.MiddleLeft, Gold, 0.06f, 0.9f, 0.94f, 0.99f, true);
+        Txt(statBox.transform, stats, 26, TextAnchor.UpperLeft, Color.white, 0.06f, 0.02f, 0.94f, 0.88f);
     }
 
     void SpellsTab(RectTransform body)
@@ -1202,7 +1322,7 @@ public class GameUI : MonoBehaviour
             Txt(card.transform, cl.description, 22, TextAnchor.UpperCenter, new Color(0.9f, 0.92f, 1f), 0.06f, 0.48f, 0.94f, 0.62f);
             for (int s = 0; s < 5; s++)
             {
-                float sy = 0.4f - s * 0.055f;
+                float sy = 0.445f - s * 0.05f;
                 Txt(card.transform, Story.StatNames[s], 22, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.85f), 0.07f, sy, 0.4f, sy + 0.045f);
                 for (int k = 0; k < 5; k++)
                 {
@@ -1212,7 +1332,7 @@ public class GameUI : MonoBehaviour
                     pip.type = Image.Type.Sliced;
                 }
             }
-            Txt(card.transform, cl.perks, 20, TextAnchor.MiddleCenter, Gold, 0.05f, 0.11f, 0.95f, 0.2f);
+            Txt(card.transform, cl.perks, 18, TextAnchor.MiddleCenter, Gold, 0.05f, 0.11f, 0.95f, 0.2f);
             string id = cl.id;
             var pick = AddButton((RectTransform)card.transform, "Elegir", cl.color, 0.15f, 0.02f, 0.85f, 0.1f, () => { CloseModal(); done(id); }, 30);
             pick.gameObject.AddComponent<Outline>().effectColor = new Color(1, 1, 1, 0.5f);

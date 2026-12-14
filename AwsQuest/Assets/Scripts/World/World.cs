@@ -480,12 +480,20 @@ public static class World
             var p0 = cit + new Vector2(Mathf.Sin(a0), Mathf.Cos(a0)) * 21f;
             var p1 = cit + new Vector2(Mathf.Sin(a1), Mathf.Cos(a1)) * 21f;
             var mid = (p0 + p1) / 2f;
-            var w = Place("Muralla", mid, Mathf.Atan2(p1.x - p0.x, p1.y - p0.y) * Mathf.Rad2Deg);
-            Solid(Geo.Box(w, new Vector3(0, 2.5f, 0), new Vector3(1.6f, 5f, Vector2.Distance(p0, p1) + 0.8f), stone));
-            Geo.Box(w, new Vector3(0, 5.2f, 0), new Vector3(1.9f, 0.5f, Vector2.Distance(p0, p1) + 1f), red);
-            var tw = Place("Torre", p0);
-            Solid(Geo.Cyl(tw, new Vector3(0, 4f, 0), new Vector3(3f, 4f, 3f), stone));
-            Geo.ConeObj(tw, new Vector3(0, 8f, 0), new Vector3(3.8f, 3.5f, 3.8f), red);
+            var wall = Props.Span("Castle/wall", StaticRoot, Ground(p0), Ground(p1), 6f, 2.2f);
+            if (wall != null) Props.Solid(wall);
+            else
+            {
+                var w = Place("Muralla", mid, Mathf.Atan2(p1.x - p0.x, p1.y - p0.y) * Mathf.Rad2Deg);
+                Solid(Geo.Box(w, new Vector3(0, 2.5f, 0), new Vector3(1.6f, 5f, Vector2.Distance(p0, p1) + 0.8f), stone));
+            }
+            Props.Tower(StaticRoot, Ground(p0), 4.5f, new[] { "Castle/tower-hexagon-base", "Castle/tower-hexagon-mid", "Castle/tower-hexagon-roof" });
+            var flag = Props.Spawn("Castle/flag", StaticRoot, Ground(p0), 0, 1f);
+            if (flag != null)
+            {
+                flag.transform.localScale = Vector3.one * 3f;
+                Props.Settle(flag, Ground(p0) + Vector3.up * 13f);
+            }
         }
         House(cit + new Vector2(-6, 4), 140f, Story.IAMColor, 0.8f);
         House(cit + new Vector2(8, -4), 260f, Story.IAMColor, 0.8f);
@@ -591,8 +599,36 @@ public static class World
 
     // ------------------------------------------------------------------ Fortaleza de Lord Downtime
 
+    /// <summary>Oscurece y tiñe de rojo las piezas de la fortaleza del villano.</summary>
+    static void TintDark(GameObject go)
+    {
+        foreach (var r in go.GetComponentsInChildren<Renderer>())
+        {
+            var mats = r.sharedMaterials;
+            for (int k = 0; k < mats.Length; k++)
+            {
+                var m = new Material(mats[k]);
+                m.SetColor("_Color", new Color(0.55f, 0.45f, 0.6f));
+                mats[k] = m;
+            }
+            r.sharedMaterials = mats;
+        }
+    }
+
     static void BuildFortress()
     {
+        // Máquinas de asedio destruidas en el camino: la batalla ya empezó
+        string[] siege = { "Castle/siege-catapult-demolished", "Castle/siege-trebuchet-demolished", "Castle/siege-tower-demolished", "Castle/siege-ballista-demolished" };
+        Vector2[] siegePos = { new Vector2(-18, 112), new Vector2(16, 108), new Vector2(-10, 96), new Vector2(24, 96) };
+        for (int k = 0; k < siege.Length; k++)
+        {
+            var sg = Props.Spawn(siege[k], StaticRoot, Ground(siegePos[k]), k * 70f, 1f);
+            if (sg == null) continue;
+            var size = Props.WorldBounds(sg).size;
+            sg.transform.localScale = Vector3.one * (7f / Mathf.Max(size.x, size.z, 0.1f));
+            Props.Settle(sg, Ground(siegePos[k]));
+            Props.Solid(sg, 0.8f);
+        }
         var c = new Vector2(0, 155);
         Material dark = Mat.Toon(new Color(0.28f, 0.25f, 0.32f));
         Material trim = Mat.Toon(new Color(0.5f, 0.1f, 0.15f), 0, new Color(0.35f, 0.02f, 0.05f));
@@ -605,13 +641,21 @@ public static class World
             var p1 = c + new Vector2(Mathf.Sin(a1), Mathf.Cos(a1)) * R;
             if (i == 15) continue; // hueco de la puerta (sur)
             var mid = (p0 + p1) / 2f;
-            var w = Place("Muro", mid, Mathf.Atan2(p1.x - p0.x, p1.y - p0.y) * Mathf.Rad2Deg);
-            Solid(Geo.Box(w, new Vector3(0, 4f, 0), new Vector3(2.2f, 8f, Vector2.Distance(p0, p1) + 1f), dark));
-            Geo.Box(w, new Vector3(0, 8.3f, 0), new Vector3(2.6f, 0.6f, Vector2.Distance(p0, p1) + 1.2f), trim);
-            var tw = Place("Torreón", p0);
-            Solid(Geo.Cyl(tw, new Vector3(0, 6f, 0), new Vector3(3.6f, 6f, 3.6f), dark));
-            Geo.ConeObj(tw, new Vector3(0, 12f, 0), new Vector3(4.4f, 6f, 4.4f), Mat.Toon(new Color(0.18f, 0.16f, 0.22f)));
-            Geo.Ball(tw, new Vector3(0, 18.4f, 0), Vector3.one * 0.8f, Mat.Toon(new Color(1f, 0.2f, 0.2f), 0, new Color(1f, 0.1f, 0.1f)));
+            var wall = Props.Span("Castle/wall", StaticRoot, Ground(p0), Ground(p1), 9f, 3f);
+            if (wall != null) { Props.Solid(wall); TintDark(wall); }
+            else
+            {
+                var w = Place("Muro", mid, Mathf.Atan2(p1.x - p0.x, p1.y - p0.y) * Mathf.Rad2Deg);
+                Solid(Geo.Box(w, new Vector3(0, 4f, 0), new Vector3(2.2f, 8f, Vector2.Distance(p0, p1) + 1f), dark));
+            }
+            var tower = Props.Tower(StaticRoot, Ground(p0), 6.5f, new[] { "Castle/tower-square-base", "Castle/tower-square-mid-windows", "Castle/tower-square-mid", "Castle/tower-square-top-roof-high" });
+            TintDark(tower.gameObject);
+            Geo.Ball(StaticRoot, Ground(p0) + Vector3.up * 26f, Vector3.one * 0.9f, Mat.Toon(new Color(1f, 0.2f, 0.2f), 0, new Color(1f, 0.1f, 0.1f)));
+            if (i % 3 == 0)
+            {
+                var flag = Props.Spawn("Castle/flag-banner-long", StaticRoot, Ground(mid), Mathf.Atan2(p1.x - p0.x, p1.y - p0.y) * Mathf.Rad2Deg, 5f);
+                if (flag != null) Props.Settle(flag, Ground(mid) + Vector3.up * 2f);
+            }
         }
         // Trono
         var throne = Place("Trono", c + new Vector2(0, 22));

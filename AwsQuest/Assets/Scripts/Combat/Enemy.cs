@@ -19,6 +19,7 @@ public class Enemy : Unit
     float anim;
     bool ranged;
     Color color;
+    MonsterModel monster;
 
     public static Enemy Create(SpawnDef def, Vector3 pos, int levelOverride = -1)
     {
@@ -59,6 +60,18 @@ public class Enemy : Unit
         Material eyeW = Mat.Character(Color.white, 0.01f);
         Material eyeB = Mat.Character(new Color(0.8f, 0.05f, 0.1f), 0f, new Color(0.6f, 0f, 0f));
         legs = new Transform[0];
+        string modelName = kind == EnemyKind.Slime ? "Slime" : kind == EnemyKind.Drone ? "Bat" : kind == EnemyKind.Wraith ? "Skeleton" : null;
+        if (modelName != null)
+        {
+            monster = MonsterModel.Spawn(modelName, model, kind == EnemyKind.Slime ? 1.5f : kind == EnemyKind.Drone ? 1.6f : 2.4f, color);
+            if (monster != null)
+            {
+                if (kind == EnemyKind.Drone) monster.transform.localPosition = new Vector3(0, 1.2f, 0);
+                var sh = Geo.Mesh(Geo.FlatQuad, transform, "Sombra", new Vector3(0, 0.08f, 0), Vector3.one * radius * 2.4f, Mat.DecalInstance(new Color(0, 0, 0, 0.35f), Mat.SoftDot));
+                sh.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                return;
+            }
+        }
         switch (kind)
         {
             case EnemyKind.Bug:
@@ -199,6 +212,7 @@ public class Enemy : Unit
                 if (timer <= 0f)
                 {
                     model.localScale = Vector3.one;
+                    if (monster != null) monster.Attack();
                     ai = AI.Attack;
                     timer = ranged ? 0.2f : 0.3f;
                     if (ranged)
@@ -273,6 +287,12 @@ public class Enemy : Unit
     void Animate(float dt)
     {
         float t = Time.time;
+        if (monster != null)
+        {
+            monster.Moving(ai == AI.Chase || ai == AI.Wander);
+            if (kind == EnemyKind.Drone) model.localPosition = new Vector3(0, Mathf.Sin(t * 2.2f + home.x) * 0.3f, 0);
+            return;
+        }
         switch (kind)
         {
             case EnemyKind.Bug:

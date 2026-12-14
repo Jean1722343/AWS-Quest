@@ -27,7 +27,7 @@ public class Game : MonoBehaviour
 
     float hitStop, tick, saveTimer, downTimer = -1f;
     int lastRegion = -2;
-    bool titleOpen;
+    bool titleOpen, introStarted;
     string lastTip = "";
 
     // Mazmorra en curso
@@ -81,6 +81,7 @@ public class Game : MonoBehaviour
 
         PopulateWorld();
         Ambience.Create();
+        MapUI.Reveal(player.transform.position);
         ui = gameObject.AddComponent<GameUI>();
         ui.Build(this);
         gameObject.AddComponent<Net>();
@@ -161,8 +162,60 @@ public class Game : MonoBehaviour
         if (Story.Main[save.mainStage].kind == QuestKind.Boss) SpawnBossFor(Story.Main[save.mainStage].arg);
     }
 
+    public bool CinematicActive { get; private set; }
+
+    /// <summary>Cinemática de introducción: vuelo de cámara por Nubaria con la narración.</summary>
+    System.Collections.IEnumerator Intro(Action done)
+    {
+        CinematicActive = true;
+        cam.cinematic = true;
+        ui.ShowHud(false);
+        var shots = new[]
+        {
+            new[] { new Vector3(40, 55, -70), new Vector3(150, 40, -10), new Vector3(112, 0, 18) },
+            new[] { new Vector3(-40, 60, 40), new Vector3(-70, 50, 70), new Vector3(-108, 28, 118) },
+            new[] { new Vector3(60, 35, 60), new Vector3(80, 30, 75), new Vector3(100, 6, 112) },
+            new[] { new Vector3(-25, 30, 95), new Vector3(20, 24, 105), new Vector3(0, 14, 158) },
+            new[] { new Vector3(20, 30, -50), new Vector3(3, 4.5f, -82), new Vector3(0, 1.6f, -88) },
+        };
+        float per = 6.6f;
+        bool skipped = false;
+        ui.Cinematic(Story.Prologue, per, () => skipped = true);
+        AudioFx.Voice("prologo_0");
+        AudioFx.Music("explore");
+        for (int s = 0; s < shots.Length && !skipped; s++)
+        {
+            Vector3 from = shots[s][0], to = shots[s][1], look = shots[s][2];
+            float t = 0f;
+            while (t < 1f && !skipped)
+            {
+                t += Time.unscaledDeltaTime / per;
+                float e = t * t * (3f - 2f * t);
+                Vector3 pos = Vector3.Lerp(from, to, e);
+                cam.transform.position = pos;
+                cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, Quaternion.LookRotation(look - pos), s == 0 && t < 0.05f ? 1f : Time.unscaledDeltaTime * 3f);
+                yield return null;
+            }
+        }
+        AudioFx.StopVoice();
+        ui.EndCinematic();
+        cam.cinematic = false;
+        cam.SnapBehind();
+        CinematicActive = false;
+        done();
+    }
+
     void BeginPlay()
     {
+        if (!save.prologueSeen)
+        {
+            save.prologueSeen = true;
+            if (!GameUI.Autopilot)
+            {
+                StartCoroutine(Intro(BeginPlay));
+                return;
+            }
+        }
         if (string.IsNullOrEmpty(save.playerClass))
         {
             ui.ShowClassSelect(id =>
@@ -176,18 +229,17 @@ public class Game : MonoBehaviour
             return;
         }
         ui.ShowHud(true);
-        if (!save.prologueSeen)
+        if (save.mainStage == 0 && !introStarted)
         {
-            save.prologueSeen = true;
-            AudioFx.Music("explore");
-            ui.Dialogue("Nubaria", new Color(0.4f, 0.5f, 0.85f), Story.Prologue, () =>
+            introStarted = true;
             {
                 StartStage();
                 ui.Hint(0, "Moverse", "Usa el joystick de la izquierda para caminar y arrastra el dedo en la mitad derecha para girar la cámara. Sigue la flecha dorada de la misión y el punto dorado del minimapa.");
-            }, "prologo");
+            }
         }
         else if (save.mainStage == 0) StartStage();
         lastRegion = -2;
+        AudioFx.Music("village");
     }
 
     void NewGame()

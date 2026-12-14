@@ -49,6 +49,7 @@ public class Ambience : MonoBehaviour
         noise.frequency = 0.3f;
         go.GetComponent<ParticleSystemRenderer>().sharedMaterial = Mat.FX(Color.white);
         motes.Play();
+        BuildQuestMarker();
 
         // Anillo bajo el enemigo fijado (al que van los ataques a distancia y los hechizos)
         var ring = Geo.Mesh(Geo.FlatQuad, transform, "Objetivo", Vector3.zero, Vector3.one * 2.6f, Mat.DecalInstance(new Color(1f, 0.75f, 0.2f, 0.9f), Mat.Ring));
@@ -66,8 +67,57 @@ public class Ambience : MonoBehaviour
                 villagers.Add(Villager.Create(v, shirts[rng.Next(shirts.Length)], rng.Next()));
     }
 
+    Transform beacon, beaconGem, arrow;
+    Material arrowMat;
+
+    void BuildQuestMarker()
+    {
+        beacon = new GameObject("Baliza de misión").transform;
+        beacon.SetParent(transform, false);
+        var beam = Geo.Mesh(Geo.Primitive(PrimitiveType.Cylinder), beacon, "Haz", new Vector3(0, 25f, 0), new Vector3(1.6f, 25f, 1.6f),
+                            Mat.FXInstance(new Color(1f, 0.8f, 0.3f, 0.35f), Mat.Solid));
+        beam.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        beaconGem = new GameObject("Gema").transform;
+        beaconGem.SetParent(beacon, false);
+        Geo.PyramidObj(beaconGem, new Vector3(0, 0, 0), new Vector3(1.6f, 1.4f, 1.6f), Mat.Toon(new Color(1f, 0.85f, 0.3f), 0, new Color(0.8f, 0.5f, 0f)));
+        Geo.PyramidObj(beaconGem, new Vector3(0, 0, 0), new Vector3(1.6f, 1.4f, 1.6f), Mat.Toon(new Color(1f, 0.85f, 0.3f), 0, new Color(0.8f, 0.5f, 0f)), new Vector3(180, 0, 0));
+        VFX.Glow(beaconGem, new Color(1f, 0.8f, 0.3f, 0.8f), 5f);
+        beaconGem.gameObject.AddComponent<Spinner>().speed = new Vector3(0, 120, 0);
+        arrowMat = Mat.DecalInstance(new Color(1f, 0.82f, 0.25f, 0.95f), Icons.Get("arrow").texture);
+        var a = Geo.Mesh(Geo.FlatQuad, transform, "Flecha", Vector3.zero, Vector3.one * 1.8f, arrowMat);
+        a.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        arrow = a.transform;
+    }
+
+    void UpdateQuestMarker()
+    {
+        var g = Game.I;
+        if (g == null || g.player == null || beacon == null) return;
+        Vector3 target = World.Ground(g.Quest.target);
+        Vector3 p = g.player.transform.position;
+        Vector3 d = target - p;
+        d.y = 0;
+        float dist = d.magnitude;
+        bool done = g.Quest.kind == QuestKind.Done;
+        beacon.gameObject.SetActive(!done && dist > 9f);
+        beacon.position = target;
+        beaconGem.localPosition = new Vector3(0, 6f + Mathf.Sin(Time.time * 2f) * 0.6f, 0);
+        arrow.gameObject.SetActive(!done && dist > 6f && !g.Paused);
+        if (dist > 0.1f)
+        {
+            Vector3 dir = d / dist;
+            Vector3 pos = p + dir * 2.4f;
+            arrow.position = new Vector3(pos.x, World.Height(pos.x, pos.z) + 0.18f, pos.z);
+            arrow.rotation = Quaternion.LookRotation(dir);
+            var c = arrowMat.GetColor("_Color");
+            c.a = 0.55f + Mathf.Sin(Time.time * 4f) * 0.35f;
+            arrowMat.SetColor("_Color", c);
+        }
+    }
+
     void LateUpdate()
     {
+        UpdateQuestMarker();
         var cam = CameraRig.Cam;
         if (cam != null)
         {

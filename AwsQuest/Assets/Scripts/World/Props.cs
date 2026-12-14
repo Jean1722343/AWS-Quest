@@ -17,7 +17,7 @@ public static class Props
         GameObject g;
         if (!prefabs.TryGetValue(path, out g))
         {
-            g = Resources.Load<GameObject>("Kenney/" + path);
+            g = Resources.Load<GameObject>(path.StartsWith("Monsters/") ? path : "Kenney/" + path);
             prefabs[path] = g;
         }
         return g;
@@ -140,6 +140,68 @@ public static class Props
             }
         }
         return rig;
+    }
+
+    // ------------------------------------------------------------------ Ajuste automático de piezas
+
+    public static Bounds WorldBounds(GameObject go)
+    {
+        var rs = go.GetComponentsInChildren<Renderer>();
+        var b = rs.Length > 0 ? rs[0].bounds : new Bounds(go.transform.position, Vector3.zero);
+        foreach (var r in rs) b.Encapsulate(r.bounds);
+        return b;
+    }
+
+    /// <summary>Coloca un modelo de modo que su base quede en el suelo y su centro sobre (x, z).</summary>
+    public static void Settle(GameObject go, Vector3 center)
+    {
+        var b = WorldBounds(go);
+        go.transform.position += new Vector3(center.x - b.center.x, center.y - b.min.y, center.z - b.center.z);
+    }
+
+    /// <summary>Tramo de muralla de a a b: estira el modelo a lo largo y le da la altura indicada.</summary>
+    public static GameObject Span(string path, Transform parent, Vector3 a, Vector3 b, float height, float thickness)
+    {
+        var go = Spawn(path, parent, a, 0, 1f);
+        if (go == null) return null;
+        var size = WorldBounds(go).size;
+        Vector3 d = b - a;
+        d.y = 0;
+        bool alongX = size.x >= size.z;
+        float yaw = alongX ? Mathf.Atan2(-d.z, d.x) * Mathf.Rad2Deg : Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+        float along = d.magnitude / Mathf.Max(0.01f, alongX ? size.x : size.z);
+        float across = thickness / Mathf.Max(0.01f, alongX ? size.z : size.x);
+        float up = height / Mathf.Max(0.01f, size.y);
+        go.transform.rotation = Quaternion.Euler(0, yaw, 0);
+        go.transform.localScale = alongX ? new Vector3(along, up, across) : new Vector3(across, up, along);
+        Vector3 mid = (a + b) / 2f;
+        mid.y = Mathf.Min(a.y, b.y) - 0.3f;
+        Settle(go, mid);
+        return go;
+    }
+
+    /// <summary>Torre apilando piezas (base, cuerpo y tejado) del Castle Kit.</summary>
+    public static Transform Tower(Transform parent, Vector3 pos, float width, string[] pieces)
+    {
+        var root = new GameObject("Torre").transform;
+        root.SetParent(parent, false);
+        root.position = pos;
+        float y = pos.y - 0.3f;
+        foreach (var p in pieces)
+        {
+            var go = Spawn(p, root, pos, 0, 1f);
+            if (go == null) continue;
+            var size = WorldBounds(go).size;
+            float s = width / Mathf.Max(0.01f, Mathf.Max(size.x, size.z));
+            go.transform.localScale = Vector3.one * s;
+            Settle(go, new Vector3(pos.x, y, pos.z));
+            y = WorldBounds(go).max.y - 0.05f;
+        }
+        var col = root.gameObject.AddComponent<CapsuleCollider>();
+        col.radius = width * 0.45f;
+        col.height = y - pos.y;
+        col.center = new Vector3(0, (y - pos.y) / 2f, 0);
+        return root;
     }
 
     // ------------------------------------------------------------------ Casas modulares

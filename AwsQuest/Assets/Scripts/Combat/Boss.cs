@@ -20,6 +20,7 @@ public class Boss : Unit
     int summonCount;
     GameObject aura;
     float hoverBase;
+    MonsterModel monster;
 
     public static Boss Create(BossDef def, int playerLevel)
     {
@@ -45,8 +46,24 @@ public class Boss : Unit
             case "golem": BuildGolem(); radius = 2.6f; break;
             case "hidra": BuildHydra(); radius = 2.8f; break;
             case "leviatan": BuildLeviathan(); radius = 3f; break;
-            case "dragon": BuildDragon(); radius = 3f; hoverBase = 3f; break;
-            case "sombra": BuildShadow(); radius = 1.8f; speed = 4.5f; break;
+            case "dragon":
+                monster = MonsterModel.Spawn("Dragon", model, 9f, new Color(0.85f, 0.15f, 0.2f));
+                if (monster == null) BuildDragon();
+                else
+                {
+                    Geo.Label(model, "1M req/s", new Vector3(0, 10f, 0), 0.14f, new Color(1f, 0.4f, 0.3f)).fontStyle = FontStyle.Bold;
+                    VFX.Glow(model, new Color(1f, 0.4f, 0.1f, 0.4f), 10f, new Vector3(0, 4f, 0));
+                }
+                radius = 3f; hoverBase = 2f; break;
+            case "sombra":
+                monster = MonsterModel.Spawn("Skeleton", model, 6.5f, new Color(0.45f, 0.2f, 0.75f));
+                if (monster == null) BuildShadow();
+                else
+                {
+                    aura = VFX.Glow(model, new Color(0.6f, 0.2f, 0.9f, 0.45f), 9f, new Vector3(0, 3f, 0));
+                    Geo.Label(model, "root", new Vector3(0, 7.5f, 0), 0.14f, new Color(0.75f, 0.35f, 1f)).fontStyle = FontStyle.Bold;
+                }
+                radius = 1.8f; speed = 4.5f; break;
             default: BuildLord(); radius = 2.4f; speed = 3.8f; break;
         }
         var shadow = Geo.Mesh(Geo.FlatQuad, transform, "Sombra", new Vector3(0, 0.1f, 0), Vector3.one * radius * 3f,
@@ -328,6 +345,7 @@ public class Boss : Unit
 
     void DoAttack(Pattern p, Vector3 target)
     {
+        if (monster != null) monster.Attack();
         Color danger = new Color(1f, 0.2f, 0.15f);
         switch (p)
         {

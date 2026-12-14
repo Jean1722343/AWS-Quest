@@ -11,6 +11,7 @@ public class CameraRig : MonoBehaviour
     public Vector2 dragInput;     // grados por fotograma desde el HUD
     public Transform focus;       // jefe activo (encuadre)
     public bool titleMode;        // pantalla de título: la cámara presenta a Cody
+    public bool cinematic;        // la mueve la cinemática de introducción
     float autoTimer, currentDist;
     Vector3 smoothTarget;
 
@@ -39,7 +40,7 @@ public class CameraRig : MonoBehaviour
 
     void LateUpdate()
     {
-        if (target == null) return;
+        if (target == null || cinematic) return;
         float dt = Time.unscaledDeltaTime;
         if (titleMode)
         {

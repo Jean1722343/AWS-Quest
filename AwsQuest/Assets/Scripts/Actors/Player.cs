@@ -142,7 +142,7 @@ public class Player : MonoBehaviour
         UpdateOrbs(dt);
 
         Vector3 move = Vector3.zero;
-        bool canMove = !Game.I.Paused && !Game.I.InDialogue;
+        bool canMove = !Game.I.Paused && !Game.I.InDialogue && !Game.I.CinematicActive;
         if (dodgeTime > 0f)
         {
             dodgeTime -= dt;
