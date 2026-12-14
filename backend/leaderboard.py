@@ -9,7 +9,7 @@ from botocore.exceptions import ClientError
 
 table = boto3.resource("dynamodb").Table(os.environ["TABLE"])
 BOARD = "global"
-MAX_SCORE = 2000  # máximo alcanzable en una partida: unos 1630 puntos
+MAX_SCORE = 100000
 
 
 def resp(code, body):
