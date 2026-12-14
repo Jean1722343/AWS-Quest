@@ -166,6 +166,7 @@ public static class World
         BuildFortress();
         BuildDungeons();
         BuildNature();
+        BuildGrass();
         PlaceChests();
         BuildServiceSigns();
 
@@ -287,6 +288,37 @@ public static class World
         go.AddComponent<MeshRenderer>().sharedMaterial = Mat.Terrain();
         go.AddComponent<MeshCollider>().sharedMesh = mesh;
         go.layer = 0;
+    }
+
+    // ------------------------------------------------------------------ Césped
+
+    /// <summary>Matas de hierba por las praderas (se mecen con el viento).</summary>
+    static void BuildGrass()
+    {
+        var rng = new System.Random(4321);
+        string[] kinds = { "Grass", "Grass_2", "Grass_Short", "Grass_Short", "Grass" };
+        int placed = 0, attempts = 0;
+        while (placed < 1100 && attempts++ < 9000)
+        {
+            var p = new Vector2((float)rng.NextDouble() * 360f - 180f, (float)rng.NextDouble() * 360f - 180f);
+            float h = Height(p.x, p.y);
+            if (h < 1f || h > 20f || Slope(p.x, p.y) > 0.4f || DistToPaths(p) < 2.5f) continue;
+            if (Vector2.Distance(p, new Vector2(0, 150)) < 45f) continue;
+            if (NearFlat(p, -2f) && Vector2.Distance(p, new Vector2(0, -100)) < 16f) continue;
+            // Matorrales agrupados: 3 a 5 matas juntas
+            int n = 3 + rng.Next(3);
+            for (int k = 0; k < n; k++)
+            {
+                var o = new Vector2((float)rng.NextDouble() * 3f - 1.5f, (float)rng.NextDouble() * 3f - 1.5f);
+                Vector3 g = Ground(p + o);
+                var go = Props.Spawn("Quaternius/Nature/" + kinds[rng.Next(kinds.Length)], StaticRoot, g - Vector3.up * 0.05f, (float)rng.NextDouble() * 360f, 1f);
+                if (go == null) return;
+                var b = Props.WorldBounds(go);
+                go.transform.localScale *= (0.5f + (float)rng.NextDouble() * 0.5f) / Mathf.Max(0.01f, b.size.y);
+                foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                placed++;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ Carteles holográficos de servicio
