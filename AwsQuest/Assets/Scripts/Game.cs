@@ -222,7 +222,7 @@ public class Game : MonoBehaviour
         Vector3 cody = player.transform.position, f = player.transform.forward, side = Vector3.Cross(Vector3.up, f);
         var shots = new[]
         {
-            new[] { new Vector3(-620, 110, -560), new Vector3(-470, 50, -600), new Vector3(0, -40, 0) },
+            new[] { new Vector3(-640, 270, -560), new Vector3(-480, 210, -600), new Vector3(0, -20, 0) },
             new[] { new Vector3(90, 80, -170), new Vector3(-90, 90, -140), new Vector3(0, 10, 10) },
             new[] { new Vector3(30, 16, -64), new Vector3(10, 9, -80), new Vector3(0, 3, -100) },
             new[] { new Vector3(140, 10, 470), new Vector3(70, 40, 440), new Vector3(0, 40, 300) },
@@ -685,7 +685,7 @@ public class Game : MonoBehaviour
             ui.Hint(9, "Gremios y mazmorras", "En la Villa Bucket, la Maestra Certa te une a un gremio con contratos y rangos de certificación. Busca también los portales de mazmorra en el mapa.");
     }
 
-    public void Toast(string msg) { if (ui != null && !titleOpen) ui.Toast(msg); }
+    public void Toast(string msg) { if (ui != null && !titleOpen && !CinematicActive) ui.Toast(msg); }
 
     public void SaveNow()
     {

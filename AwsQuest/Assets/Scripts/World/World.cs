@@ -38,7 +38,11 @@ public static class World
         // Picos del Borde (noroeste)
         float dp = Vector2.Distance(new Vector2(x, z), new Vector2(-108, 118));
         float peak = Mathf.Pow(Mathf.Clamp01(1f - dp / 78f), 1.4f);
-        h += peak * (24f + 12f * Mathf.PerlinNoise(x * 0.05f, z * 0.05f));
+        float r1 = 1f - Mathf.Abs(Mathf.PerlinNoise(x * 0.018f + 300f, z * 0.018f + 300f) * 2f - 1f);
+        float r2 = 1f - Mathf.Abs(Mathf.PerlinNoise(x * 0.047f + 500f, z * 0.047f + 500f) * 2f - 1f);
+        float ridge = r1 * r1 * 0.7f + r2 * r2 * 0.3f;   // crestas afiladas (ruido "ridged")
+        h += peak * (20f + 30f * ridge);
+        h += Mathf.PerlinNoise(x * 0.11f + 900f, z * 0.11f + 900f) * 1.2f;
 
         // Lago de Datos
         float dl = Vector2.Distance(new Vector2(x, z), Story.LakeCenter);
@@ -47,7 +51,7 @@ public static class World
 
         // Montañas que cierran el mundo
         float e = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z));
-        h += S(162f, 196f, e) * 55f * (0.7f + 0.6f * n2);
+        h += S(150f, 196f, e) * (28f + 72f * ridge);
         return h;
     }
 
@@ -430,8 +434,6 @@ public static class World
                 puff.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
         }
-        var sea = Geo.Cyl(clouds, new Vector3(0, -150f, 0), new Vector3(2600f, 1f, 2600f), Mat.Toon(new Color(0.62f, 0.74f, 0.92f), 0, new Color(0.1f, 0.14f, 0.22f)));
-        sea.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
     static Vector3 V(int i, int j) { return new Vector3(-Size / 2f + i * Cell, heights[i + j * N], -Size / 2f + j * Cell); }
@@ -551,7 +553,7 @@ public static class World
         if (house != null)
         {
             var b = Props.WorldBounds(house);
-            house.transform.localScale *= 9.5f * scale / Mathf.Max(b.size.x, b.size.z);
+            house.transform.localScale *= 13f * scale / Mathf.Max(b.size.x, b.size.z);
             Props.Settle(house, g - Vector3.up * 0.25f);
             b = Props.WorldBounds(house);
             Props.Solid(house, 0.92f);
