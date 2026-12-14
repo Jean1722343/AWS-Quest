@@ -24,8 +24,21 @@ HERE = Path(__file__).resolve().parent
 CONFIG_FILE = HERE.parent / "AwsQuest" / "Assets" / "Resources" / "aws_config.json"
 
 
+def compact(code):
+    """Reduce el código para que quepa en línea en CloudFormation (4096 bytes): quita comentarios de
+    línea completa, docstrings de una línea y líneas vacías, y usa un espacio por nivel de sangría."""
+    out = []
+    for line in code.splitlines():
+        text = line.strip()
+        if not text or text.startswith("#") or (text.startswith('"""') and text.endswith('"""') and len(text) > 5):
+            continue
+        depth = (len(line) - len(line.lstrip(" "))) // 4
+        out.append(" " * depth + text)
+    return "\n".join(out) + "\n"
+
+
 def inline(template, marker, source):
-    code = (HERE / source).read_text(encoding="utf-8")
+    code = compact((HERE / source).read_text(encoding="utf-8"))
     if len(code.encode("utf-8")) > 4096:
         sys.exit(source + " supera los 4096 bytes permitidos para código en línea.")
     line = next(l for l in template.splitlines() if marker in l and not l.lstrip().startswith("#"))
