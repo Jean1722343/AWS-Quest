@@ -48,6 +48,8 @@ public class Duel : MonoBehaviour
     }
 
     static string F(float v) { return v.ToString("0.#", CultureInfo.InvariantCulture); }
+    /// <summary>Nombre tal como viaja por la red (el servidor lo recorta a 16 letras).</summary>
+    static string Key(string n) { n = (n ?? "").Trim(); return n.Length > 16 ? n.Substring(0, 16) : n; }
     static float P(string s) { float v; return float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) ? v : 0f; }
 
     // ------------------------------------------------------------------ Retar y aceptar
@@ -76,7 +78,7 @@ public class Duel : MonoBehaviour
         nonce = Random.Range(1000, 9999).ToString();
         phase = Phase.Asking;
         timer = 25f;
-        Net.I.SendCode(Challenge, nonce + "|" + amount + "|" + rp.PlayerName);
+        Net.I.SendCode(Challenge, nonce + "|" + amount + "|" + Key(rp.PlayerName));
         Game.I.Toast("Reto enviado a " + rivalName + " por " + amount + " créditos. Esperando su respuesta...");
     }
 
@@ -84,13 +86,31 @@ public class Duel : MonoBehaviour
     {
         var g = Game.I;
         if (from == null || g == null || g.player == null || string.IsNullOrEmpty(msg)) return;
-        string[] p = msg.Split('|');
+        string[] p = msg.Split(new[] { '|' }, 3);
         if (code == Challenge)
         {
-            if (p.Length < 3 || p[2] != LeaderboardUI.PlayerName) return;   // el reto es para otro jugador
+            if (p.Length < 3 || Key(p[2]) != Key(LeaderboardUI.PlayerName)) return;   // el reto es para otro jugador
             int amount;
             if (!int.TryParse(p[1], out amount) || amount <= 0 || amount > 1000) return;
-            int no = Busy || g.Paused || g.CinematicActive || !g.player.Alive ? 1 : !InArena(g.player.transform.position, 3f) ? 2 : g.save.credits < amount ? 3 : 0;
+            // Los dos se retaron a la vez: vale el reto de número más bajo y el otro lo da por aceptado
+            if (phase == Phase.Asking && from == rival)
+            {
+                int mine, theirs;
+                int.TryParse(nonce, out mine);
+                int.TryParse(p[0], out theirs);
+                if (mine <= theirs) return;
+                if (g.save.credits < amount) { Net.I.SendCode(Decline, p[0] + "|3"); return; }
+                stake = amount;
+                challenger = false;
+                nonce = p[0];
+                Net.I.SendCode(Accept, nonce);
+                Begin();
+                return;
+            }
+            // Ocupado de verdad (otro duelo, diálogo, examen, cinemática, caído). Un menú normal abierto no cuenta:
+            // el aviso del reto lo sustituye (antes, con la lista del coliseo abierta en los dos móviles, ningún reto llegaba).
+            bool busy = Busy || g.CinematicActive || !g.player.Alive || g.ui.DialogueActive || (g.ui.ModalOpen ? !g.ui.ModalClosable : g.Paused);
+            int no = busy ? 1 : !InArena(g.player.transform.position, 3f) ? 2 : g.save.credits < amount ? 3 : 0;
             if (no != 0) { Net.I.SendCode(Decline, p[0] + "|" + no); return; }
             rival = from;
             rivalName = from.PlayerName;
@@ -309,6 +329,8 @@ public class Duel : MonoBehaviour
                 g.Toast(phase == Phase.Asking ? rivalName + " no respondió al reto." : "El reto de " + rivalName + " caducó.");
                 Clear();
             }
+            else if (phase == Phase.Asking)
+                g.ui.DuelHud(true, LeaderboardUI.PlayerName, rivalName, 1f, 1f, "Esperando\n" + Mathf.CeilToInt(timer) + " s");
             return;
         }
 

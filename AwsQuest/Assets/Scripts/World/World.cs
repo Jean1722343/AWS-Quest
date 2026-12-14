@@ -949,7 +949,7 @@ public static class World
         Geo.Box(altar, new Vector3(0, 2.2f, 0), new Vector3(0.2f, 2.4f, 0.12f), Mat.Toon(new Color(0.85f, 0.88f, 0.95f)), new Vector3(0, 0, 35));
         Geo.Box(altar, new Vector3(0, 2.2f, 0), new Vector3(0.2f, 2.4f, 0.12f), Mat.Toon(new Color(0.85f, 0.88f, 0.95f)), new Vector3(0, 0, -35));
         Geo.Box(altar, new Vector3(0, 2.2f, 0.02f), new Vector3(0.7f, 0.7f, 0.1f), cloth, new Vector3(0, 0, 45));
-        altar.gameObject.AddComponent<ColiseumPoint>().range = 4.5f;
+        altar.gameObject.AddComponent<ColiseumPoint>().range = 12f;   // se puede retar desde casi cualquier punto de la arena
 
         Lantern(c + new Vector2(-(R + 9f), -3.6f));
         Lantern(c + new Vector2(-(R + 9f), 3.6f));
