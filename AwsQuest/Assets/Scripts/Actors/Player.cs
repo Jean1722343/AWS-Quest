@@ -78,6 +78,39 @@ public class Player : MonoBehaviour
         }
     }
 
+    // ------------------------------------------------------------------ Habilidad definitiva
+    float ultCharge;
+    public float Ultimate01 { get { return Mathf.Clamp01(ultCharge / 100f); } }
+    public bool UltimateReady { get { return ultCharge >= 100f; } }
+    public void ChargeUltimate(float amount) { ultCharge = Mathf.Min(100f, ultCharge + amount); }
+
+    /// <summary>Despliegue Multi-Región: todas las regiones a la vez golpean alrededor de Cody.</summary>
+    public void Ultimate()
+    {
+        if (!Alive || !UltimateReady || Game.I.Paused) return;
+        ultCharge = 0f;
+        invuln = 1.6f;
+        rig.PlayEmote(4);
+        Game.I.HitStop(0.12f);
+        CameraRig.Shake(0.9f);
+        AudioFx.Play("combo", 1f);
+        AudioFx.Play("slam", 1f);
+        Color[] colors = { Story.S3Color, Story.EC2Color, Story.LambdaColor, Story.DynamoColor, Story.CloudFrontColor, Story.IAMColor };
+        for (int i = 0; i < 6; i++)
+        {
+            float a = i * 60f * Mathf.Deg2Rad;
+            var p = transform.position + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * 6f;
+            VFX.Pillar(World.Ground(p.x, p.z), colors[i], 16f);
+        }
+        VFX.Ring(transform.position, new Color(1f, 0.85f, 0.4f), 15f, 0.7f);
+        VFX.Ring(transform.position, new Color(0.7f, 0.5f, 1f), 10f, 0.5f);
+        VFX.Burst(transform.position + Vector3.up * 2f, new Color(1f, 0.9f, 0.5f), 80, 16f, 0.9f, 1.2f, 0.3f);
+        float dmg = (90f + S.level * 16f) * Power;
+        foreach (var u in Unit.All.ToArray())
+            if (u.Alive && Vector3.Distance(u.transform.position, transform.position) < 15f + u.radius) u.Hit(dmg, transform.position, 10f, true);
+        Game.I.ui.BigText("¡Despliegue Multi-Región!", "Seis servicios atacan a la vez");
+    }
+
     public float Cooldown01(int spell)
     {
         var def = Story.Spells[spell];
@@ -223,8 +256,19 @@ public class Player : MonoBehaviour
                 any = true;
             }
         }
+        // Estelas de corte de cada golpe del combo
+        Vector3 center = transform.position + Vector3.up * 1.1f;
+        Color slashColor = Story.Class(S.playerClass).color + new Color(0.35f, 0.35f, 0.35f);
+        if (comboStep == 0) VFX.Slash(center + transform.forward * 0.4f, transform.rotation * Quaternion.Euler(0, 0, 20), 2.8f, slashColor);
+        else if (comboStep == 1) VFX.Slash(center + transform.forward * 0.6f, transform.rotation * Quaternion.Euler(0, 180, -25), 2.6f, slashColor);
+        else
+        {
+            VFX.Slash(center, transform.rotation, 3.6f, slashColor);
+            VFX.Slash(center, transform.rotation * Quaternion.Euler(0, 180, 0), 3.6f, slashColor);
+        }
         if (any)
         {
+            ChargeUltimate(comboStep == 2 ? 6f : 3.5f);
             CameraRig.Shake(comboStep == 2 ? 0.25f : 0.12f);
             Game.I.HitStop(comboStep == 2 ? 0.07f : 0.04f);
         }
@@ -296,6 +340,7 @@ public class Player : MonoBehaviour
         }
 
         if (spell != 0) rig.PlayCast();
+        ChargeUltimate(4f);
         float power = Power;
         switch (def.id)
         {

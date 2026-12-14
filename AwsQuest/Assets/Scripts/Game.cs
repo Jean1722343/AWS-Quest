@@ -27,7 +27,7 @@ public class Game : MonoBehaviour
 
     float hitStop, tick, saveTimer, downTimer = -1f;
     int lastRegion = -2;
-    bool titleOpen, introStarted;
+    bool titleOpen, introStarted, purposeShown;
     string lastTip = "";
 
     // Mazmorra en curso
@@ -183,15 +183,34 @@ public class Game : MonoBehaviour
         ui.Cinematic(Story.Prologue, per, () => skipped = true);
         AudioFx.Voice("prologo_0");
         AudioFx.Music("explore");
+        Color[] svc = { Story.S3Color, Story.EC2Color, Story.LambdaColor, Story.DynamoColor, Story.CloudFrontColor, Story.IAMColor };
         for (int s = 0; s < shots.Length && !skipped; s++)
         {
             Vector3 from = shots[s][0], to = shots[s][1], look = shots[s][2];
-            float t = 0f;
+            float t = 0f, fx = 0f;
+            if (s == 0)
+                for (int k = 0; k < 6; k++) VFX.Pillar(World.Ground(Story.Regions[k].center), svc[k], 40f);
+            if (s == 3) { AudioFx.Play("roar", 1f); CameraRig.Shake(0.6f); }
             while (t < 1f && !skipped)
             {
                 t += Time.unscaledDeltaTime / per;
                 float e = t * t * (3f - 2f * t);
                 Vector3 pos = Vector3.Lerp(from, to, e);
+                fx -= Time.unscaledDeltaTime;
+                if (fx <= 0f)
+                {
+                    fx = s == 3 ? 0.25f : 0.9f;
+                    if (s == 3 || s == 2)
+                    {
+                        // Lord Downtime ataca: rayos rojos sobre las regiones
+                        var o = UnityEngine.Random.insideUnitCircle * 30f;
+                        Vector3 hit = World.Ground(look.x + o.x, look.z + o.y);
+                        VFX.Lightning(hit + Vector3.up * 70f, hit, new Color(1f, 0.15f, 0.2f), 1.2f);
+                        VFX.Burst(hit, new Color(1f, 0.3f, 0.2f), 20, 10f, 1f, 0.8f);
+                        if (s == 3) AudioFx.Play("zap", 0.5f);
+                    }
+                    else if (s == 4) VFX.Pillar(World.Ground(Story.StartPos), Story.AwsOrange, 12f);
+                }
                 cam.transform.position = pos;
                 cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, Quaternion.LookRotation(look - pos), s == 0 && t < 0.05f ? 1f : Time.unscaledDeltaTime * 3f);
                 yield return null;
@@ -215,6 +234,12 @@ public class Game : MonoBehaviour
                 StartCoroutine(Intro(BeginPlay));
                 return;
             }
+        }
+        if (string.IsNullOrEmpty(save.playerClass) && !purposeShown && !GameUI.Autopilot)
+        {
+            purposeShown = true;
+            ui.Dialogue("Nubaria", new Color(0.4f, 0.5f, 0.85f), Story.Purpose, BeginPlay);
+            return;
         }
         if (string.IsNullOrEmpty(save.playerClass))
         {
@@ -343,6 +368,7 @@ public class Game : MonoBehaviour
             if (gp.dpad.left.wasPressedThisFrame) { player.Emote(0); any = true; }
             if (gp.dpad.right.wasPressedThisFrame) { player.Emote(2); any = true; }
             if (gp.selectButton.wasPressedThisFrame) { ui.ToggleEmotes(); any = true; }
+            if (gp.rightStickButton.wasPressedThisFrame || gp.leftStickButton.wasPressedThisFrame) { player.Ultimate(); any = true; }
         }
         if (any)
         {
@@ -369,6 +395,7 @@ public class Game : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.L)) player.Cast(0);
         for (int i = 1; i <= 5; i++) if (Input.GetKeyDown(KeyCode.Alpha0 + i)) player.Cast(i);
         if (Input.GetKeyDown(KeyCode.Q)) player.UsePotion();
+        if (Input.GetKeyDown(KeyCode.R)) player.Ultimate();
         if (Input.GetKeyDown(KeyCode.E) && ui.CurrentInteract != null) ui.CurrentInteract.Use();
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Tab)) ui.OpenMenu(0);
 #endif
@@ -829,6 +856,7 @@ public class Game : MonoBehaviour
     public void OnEnemyKilled(Enemy e)
     {
         save.kills++;
+        player.ChargeUltimate(e == dungeonElite ? 30f : 8f);
         lastContribution = Time.unscaledTime;
         if (Net.I != null) Net.I.SendKill();
         int xp = 10 + e.level * 6;

@@ -134,6 +134,18 @@ public class GameUI : MonoBehaviour
         arrowImg.rectTransform.localScale = new Vector3(0.6f, 1f, 1f);
         questDist = Txt(quest, "", 20, TextAnchor.MiddleCenter, Color.white, 0f, -0.3f, 0.16f, 0f);
 
+        // Propósito: disponibilidad de la nube de Nubaria
+        var avail = UIFactory.Rect(hudRoot.transform, "Disponibilidad");
+        UIFactory.Place(avail, new Vector2(0, 1), new Vector2(24, -440), new Vector2(420, 54));
+        var abg = UIFactory.Box(avail, "Fondo", new Color(0.02f, 0.03f, 0.06f, 0.42f));
+        abg.sprite = Icons.Rounded;
+        abg.type = Image.Type.Sliced;
+        UIFactory.Stretch(abg.rectTransform);
+        availText = Txt(avail, "", 21, TextAnchor.MiddleLeft, new Color(0.65f, 1f, 0.75f), 0.05f, 0.42f, 0.98f, 0.98f, true);
+        RectTransform availBar;
+        availFill = UIFactory.Bar(avail, new Color(0, 0, 0, 0.5f), new Color(0.35f, 1f, 0.55f), out availBar);
+        UIFactory.SetAnchors(availBar, 0.05f, 0.14f, 0.95f, 0.34f);
+
         dungeonText = Txt(hudRoot.transform, "", 30, TextAnchor.MiddleCenter, new Color(1f, 0.6f, 0.5f), 0.3f, 0.8f, 0.7f, 0.86f, true);
         dungeonText.gameObject.AddComponent<Outline>().effectColor = Color.black;
 
@@ -149,48 +161,45 @@ public class GameUI : MonoBehaviour
         creditsText.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
         BuildEmotePanel();
 
-        // Vida (corazones), capacidad (orbes) y experiencia al estilo de los clásicos de bloques
+        // Vida, capacidad y experiencia: barras finas y elegantes abajo al centro
         var vitals = UIFactory.Rect(hudRoot.transform, "Vitals");
-        UIFactory.Place(vitals, new Vector2(0.5f, 0), new Vector2(-40, 26), new Vector2(900, 120));
+        UIFactory.Place(vitals, new Vector2(0.5f, 0), new Vector2(-60, 30), new Vector2(640, 96));
         vitals.pivot = new Vector2(0.5f, 0);
-        for (int i = 0; i < 10; i++)
-        {
-            var bg = UIFactory.Box(vitals, "HeartBg", new Color(0.1f, 0.02f, 0.03f, 0.75f));
-            bg.sprite = Icons.Get("heart");
-            bg.raycastTarget = false;
-            UIFactory.Place(bg.rectTransform, new Vector2(0, 1), new Vector2(i * 42, 0), new Vector2(40, 40));
-            var h = UIFactory.Box(bg.transform, "Heart", new Color(1f, 0.22f, 0.28f));
-            h.sprite = Icons.Get("heart");
-            h.type = Image.Type.Filled;
-            h.fillMethod = Image.FillMethod.Horizontal;
-            h.raycastTarget = false;
-            UIFactory.Stretch(h.rectTransform, 3f);
-            h.gameObject.AddComponent<Shadow>().effectColor = new Color(0.4f, 0f, 0.05f, 0.9f);
-            hearts[i] = h;
-
-            var obg = UIFactory.Box(vitals, "OrbBg", new Color(0.02f, 0.05f, 0.12f, 0.75f));
-            obg.sprite = UIFactory.Circle;
-            obg.raycastTarget = false;
-            UIFactory.Place(obg.rectTransform, new Vector2(1, 1), new Vector2(-i * 42, 0), new Vector2(36, 36));
-            var o = UIFactory.Box(obg.transform, "Orb", new Color(0.35f, 0.75f, 1f));
-            o.sprite = UIFactory.Circle;
-            o.type = Image.Type.Filled;
-            o.fillMethod = Image.FillMethod.Vertical;
-            o.raycastTarget = false;
-            UIFactory.Stretch(o.rectTransform, 4f);
-            orbs[i] = o;
-        }
+        var lvl = UIFactory.Box(vitals, "Nivel", new Color(0.05f, 0.07f, 0.12f, 0.75f));
+        lvl.sprite = UIFactory.Circle;
+        UIFactory.Place(lvl.rectTransform, new Vector2(0, 0.5f), new Vector2(-8, 0), new Vector2(78, 78));
+        lvl.rectTransform.pivot = new Vector2(1f, 0.5f);
+        lvl.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.8f, 0.35f, 0.9f);
+        levelText = Txt(lvl.transform, "", 34, TextAnchor.MiddleCenter, Gold, 0.05f, 0.05f, 0.95f, 0.95f, true);
         RectTransform bar;
-        xpFill = UIFactory.Bar(vitals, new Color(0f, 0f, 0f, 0.65f), new Color(0.45f, 1f, 0.3f), out bar);
-        UIFactory.SetAnchors(bar, 0f, 0.08f, 1f, 0.2f);
+        hpTrail = UIFactory.Bar(vitals, new Color(0f, 0f, 0f, 0.6f), new Color(1f, 1f, 1f, 0.85f), out bar);
+        UIFactory.SetAnchors(bar, 0f, 0.5f, 1f, 0.78f);
         bar.GetComponent<Image>().sprite = Icons.RoundedSmall;
         bar.GetComponent<Image>().type = Image.Type.Sliced;
-        levelText = Txt(vitals, "", 34, TextAnchor.MiddleCenter, new Color(0.6f, 1f, 0.4f), 0.4f, 0.18f, 0.6f, 0.48f, true);
-        levelText.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0.15f, 0, 1f);
-        hpText = Txt(vitals, "", 20, TextAnchor.MiddleLeft, new Color(1f, 0.8f, 0.8f), 0f, 0.2f, 0.3f, 0.45f, true);
-        capText = Txt(vitals, "", 20, TextAnchor.MiddleRight, new Color(0.7f, 0.85f, 1f), 0.7f, 0.2f, 1f, 0.45f, true);
-        hpText.gameObject.AddComponent<Shadow>();
-        capText.gameObject.AddComponent<Shadow>();
+        bar.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.6f);
+        hpTrail.GetComponent<Image>().sprite = Icons.RoundedSmall;
+        hpTrail.GetComponent<Image>().type = Image.Type.Sliced;
+        hpFillBar = UIFactory.Box(bar, "Vida", new Color(0.45f, 0.95f, 0.45f)).rectTransform;
+        hpFillBar.GetComponent<Image>().sprite = Icons.RoundedSmall;
+        hpFillBar.GetComponent<Image>().type = Image.Type.Sliced;
+        UIFactory.Stretch(hpFillBar);
+        var shine = UIFactory.Box(hpFillBar, "Brillo", new Color(1f, 1f, 1f, 0.25f));
+        UIFactory.SetAnchors(shine.rectTransform, 0f, 0.55f, 1f, 0.9f);
+        shine.raycastTarget = false;
+        hpText = Txt(bar, "", 22, TextAnchor.MiddleCenter, Color.white, 0f, -0.1f, 1f, 1.1f, true);
+        hpText.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
+        capFill = UIFactory.Bar(vitals, new Color(0f, 0f, 0f, 0.6f), new Color(0.35f, 0.7f, 1f), out bar);
+        UIFactory.SetAnchors(bar, 0f, 0.28f, 0.7f, 0.44f);
+        bar.GetComponent<Image>().sprite = Icons.RoundedSmall;
+        bar.GetComponent<Image>().type = Image.Type.Sliced;
+        capFill.GetComponent<Image>().sprite = Icons.RoundedSmall;
+        capFill.GetComponent<Image>().type = Image.Type.Sliced;
+        capText = Txt(vitals, "", 20, TextAnchor.MiddleLeft, new Color(0.7f, 0.88f, 1f), 0.72f, 0.24f, 1f, 0.48f, true);
+        xpFill = UIFactory.Bar(vitals, new Color(0f, 0f, 0f, 0.5f), new Color(1f, 0.78f, 0.3f), out bar);
+        UIFactory.SetAnchors(bar, 0f, 0.08f, 1f, 0.16f);
+        // Medidor de habilidad definitiva
+        ultFill = UIFactory.Bar(vitals, new Color(0f, 0f, 0f, 0.5f), new Color(0.85f, 0.45f, 1f), out bar);
+        UIFactory.SetAnchors(bar, 0f, 0.9f, 1f, 0.98f);
 
         // Controles táctiles (se pueden mover, escalar y cambiar de opacidad)
         controls = UIFactory.Rect(hudRoot.transform, "Controls").gameObject;
@@ -207,6 +216,9 @@ public class GameUI : MonoBehaviour
         var br = new Vector2(1, 0);
         var attack = ActionButton("attack", Story.AwsOrange, br, new Vector2(-80, 80), 210, () => game.player.Attack());
         ControlLayout.Register(attack.GetComponent<RectTransform>(), "attack");
+        var ult = ActionButton("burst", new Color(0.85f, 0.45f, 1f), br, new Vector2(-95, 330), 112, () => game.player.Ultimate());
+        ultButton = ult.GetComponent<Image>();
+        ControlLayout.Register(ult.GetComponent<RectTransform>(), "ultimate");
         var dodge = ActionButton("dodge", new Color(0.35f, 0.7f, 1f), br, new Vector2(-310, 50), 128, () => game.player.Dodge());
         ControlLayout.Register(dodge.GetComponent<RectTransform>(), "dodge");
         var potion = ActionButton("potion", new Color(0.35f, 0.85f, 0.5f), br, new Vector2(-450, 50), 108, () => game.player.UsePotion());
@@ -263,6 +275,16 @@ public class GameUI : MonoBehaviour
         bar.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.8f, 0.4f, 0.8f);
         bossPanel.SetActive(false);
 
+        // Flecha en el borde de la pantalla que apunta al objetivo cuando no se ve
+        edgeArrow = UIFactory.Box(hudRoot.transform, "Indicador", Gold);
+        edgeArrow.sprite = Icons.Get("arrow");
+        edgeArrow.raycastTarget = false;
+        UIFactory.Place(edgeArrow.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(64, 64));
+        edgeArrow.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        edgeArrow.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.7f);
+        edgeDist = Txt(edgeArrow.transform, "", 22, TextAnchor.MiddleCenter, Color.white, -0.5f, -0.7f, 1.5f, -0.1f, true);
+        edgeDist.gameObject.AddComponent<Outline>().effectColor = Color.black;
+
         // Viñeta roja al recibir daño
         hurtVignette = UIFactory.Box(hudRoot.transform, "Hurt", new Color(1, 0, 0, 0));
         hurtVignette.sprite = Sprite.Create(Vignette(), new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f));
@@ -270,8 +292,12 @@ public class GameUI : MonoBehaviour
         UIFactory.Stretch(hurtVignette.rectTransform);
     }
 
-    readonly Image[] hearts = new Image[10];
-    readonly Image[] orbs = new Image[10];
+    RectTransform hpFillBar, hpTrail, capFill, ultFill, availFill;
+    Text availText;
+    Image edgeArrow;
+    Text edgeDist;
+    Image ultButton;
+    float trailValue = 1f;
     readonly Image[] spellIcon = new Image[6];
     Text levelText;
     CanvasGroup controlsGroup;
@@ -381,18 +407,17 @@ public class GameUI : MonoBehaviour
         if (game == null || game.player == null) return;
         var s = game.save;
         var p = game.player;
-        float hp01 = Mathf.Clamp01(p.hp / p.MaxHp) * 10f;
-        float cap01 = Mathf.Clamp01(p.cap / p.MaxCap) * 10f;
-        for (int i = 0; i < 10; i++)
-        {
-            hearts[i].fillAmount = Mathf.Clamp01(hp01 - i) >= 0.5f && Mathf.Clamp01(hp01 - i) < 1f ? 0.5f : Mathf.Clamp01(hp01 - i) >= 1f ? 1f : (hp01 - i > 0.05f ? 0.5f : 0f);
-            orbs[i].fillAmount = Mathf.Clamp01(cap01 - i);
-        }
-        if (p.hp / p.MaxHp < 0.3f && p.Alive)
-        {
-            float shake = Mathf.Sin(Time.unscaledTime * 30f) * 2f;
-            for (int i = 0; i < 10; i++) hearts[i].transform.parent.localPosition = new Vector3(hearts[i].transform.parent.localPosition.x, (i % 2 == 0 ? shake : -shake), 0);
-        }
+        float hp01 = Mathf.Clamp01(p.hp / p.MaxHp);
+        trailValue = Mathf.MoveTowards(Mathf.Max(trailValue, hp01), hp01, Time.unscaledDeltaTime * 0.35f);
+        UIFactory.SetBar(hpFillBar, hp01);
+        UIFactory.SetBar(hpTrail, trailValue);
+        hpFillBar.GetComponent<Image>().color = hp01 < 0.3f ? new Color(1f, 0.35f, 0.3f) : hp01 < 0.6f ? new Color(1f, 0.8f, 0.3f) : new Color(0.45f, 0.95f, 0.45f);
+        UIFactory.SetBar(capFill, Mathf.Clamp01(p.cap / p.MaxCap));
+        UIFactory.SetBar(ultFill, p.Ultimate01);
+        availText.text = "Disponibilidad de Nubaria: " + s.Availability.ToString("0.##") + " %   ·   Núcleos " + s.Count(s.bosses & 31) + "/5";
+        UIFactory.SetBar(availFill, s.Availability / 100f);
+        ultButton.transform.Find("Icon").GetComponent<Image>().color = p.UltimateReady ? Color.white : new Color(1, 1, 1, 0.3f);
+        ultButton.transform.localScale = p.UltimateReady ? Vector3.one * (1f + Mathf.Sin(Time.unscaledTime * 6f) * 0.06f) : Vector3.one;
         levelText.text = s.level.ToString();
         hpText.text = Mathf.CeilToInt(p.hp) + "/" + Mathf.RoundToInt(p.MaxHp);
         capText.text = Mathf.FloorToInt(p.cap) + "/" + Mathf.RoundToInt(p.MaxCap);
@@ -427,6 +452,8 @@ public class GameUI : MonoBehaviour
             compass.localRotation = Quaternion.Euler(0, 0, -(targetYaw - camYaw));
         }
 
+        UpdateEdgeArrow(target, p.transform.position);
+
         if (trackedBoss != null)
         {
             UIFactory.SetBar(bossFill, trackedBoss.hp / trackedBoss.maxHp);
@@ -446,6 +473,29 @@ public class GameUI : MonoBehaviour
         controls.SetActive((!game.Paused || ControlLayout.Editing) && !game.PadActive);
         padHint.gameObject.SetActive(game.PadActive && !game.Paused);
         SelectForGamepad();
+    }
+
+    void UpdateEdgeArrow(Vector3 target, Vector3 player)
+    {
+        var cam = CameraRig.Cam;
+        bool show = cam != null && game.Quest.kind != QuestKind.Done && !game.Paused && Vector3.Distance(target, player) > 12f;
+        Vector3 sp = show ? cam.WorldToViewportPoint(target + Vector3.up * 3f) : Vector3.zero;
+        bool onScreen = sp.z > 0 && sp.x > 0.08f && sp.x < 0.92f && sp.y > 0.1f && sp.y < 0.9f;
+        edgeArrow.gameObject.SetActive(show && !onScreen);
+        if (!show || onScreen) return;
+        Vector2 dir = new Vector2(sp.x - 0.5f, sp.y - 0.5f);
+        if (sp.z < 0) dir = -dir;
+        if (dir.sqrMagnitude < 0.0001f) dir = Vector2.up;
+        dir.Normalize();
+        var canvas = (RectTransform)hud.transform;
+        Vector2 half = canvas.rect.size / 2f - new Vector2(90, 90);
+        float k = Mathf.Min(half.x / Mathf.Max(0.001f, Mathf.Abs(dir.x)), half.y / Mathf.Max(0.001f, Mathf.Abs(dir.y)));
+        edgeArrow.rectTransform.anchoredPosition = dir * k;
+        edgeArrow.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f);
+        edgeDist.text = Mathf.RoundToInt(Vector3.Distance(target, player)) + " m";
+        edgeDist.transform.rotation = Quaternion.identity;
+        float pulse = 1f + Mathf.Sin(Time.unscaledTime * 5f) * 0.1f;
+        edgeArrow.rectTransform.localScale = Vector3.one * pulse;
     }
 
     /// <summary>Con mando, en los menús siempre hay un botón seleccionado para navegar con la cruceta.</summary>
@@ -770,13 +820,34 @@ public class GameUI : MonoBehaviour
         typeT = 0f;
         currentLine = line;
         dialogText.text = "";
-        if (!AudioFx.Voice(voiceKey != null ? voiceKey + "_" + lineIndex : null)) AudioFx.Play("click", 0.25f);
+        // La narración de la escena es un solo audio: cada línea empieza en su parte proporcional.
+        if (lineIndex == 0 && AudioFx.Voice(voiceKey != null ? voiceKey + "_0" : null))
+        {
+            voiced = true;
+            lineStarts = new float[lines.Length + 1];
+            int total = 0;
+            foreach (var l in lines) total += l.Length;
+            int acc = 0;
+            for (int k = 0; k < lines.Length; k++) { lineStarts[k] = AudioFx.VoiceLength * acc / Mathf.Max(1, total); acc += lines[k].Length; }
+            lineStarts[lines.Length] = AudioFx.VoiceLength;
+        }
+        else if (lineIndex == 0) voiced = false;
+        if (voiced && lineIndex > 0 && AudioFx.VoicePlaying && Mathf.Abs(AudioFx.VoiceTime - lineStarts[lineIndex]) > 0.6f) AudioFx.VoiceTime = lineStarts[lineIndex];
+        if (!voiced) AudioFx.Play("click", 0.25f);
     }
 
     string currentLine = "";
+    bool voiced;
+    float[] lineStarts;
 
     void UpdateDialogue()
     {
+        // Con voz, el texto se escribe al ritmo de la narración y la voz se detiene al final de cada línea hasta que el jugador toque.
+        if (voiced && lineStarts != null && AudioFx.VoicePlaying && lineIndex + 1 < lineStarts.Length)
+        {
+            float end = lineStarts[lineIndex + 1];
+            if (AudioFx.VoiceTime >= end - 0.05f && lineIndex + 1 < lines.Length) AudioFx.PauseVoice(true);
+        }
         if (dialogText.text.Length >= currentLine.Length) return;
         typeT += Time.unscaledDeltaTime * 55f;
         int n = Mathf.Min(currentLine.Length, Mathf.FloorToInt(typeT));
@@ -791,7 +862,12 @@ public class GameUI : MonoBehaviour
             return;
         }
         lineIndex++;
-        if (lineIndex < lines.Length) { ShowLine(); return; }
+        if (lineIndex < lines.Length)
+        {
+            if (voiced) { AudioFx.PauseVoice(false); AudioFx.VoiceTime = lineStarts[lineIndex]; }
+            ShowLine();
+            return;
+        }
         EndDialogue();
     }
 
@@ -1298,44 +1374,72 @@ public class GameUI : MonoBehaviour
         return b;
     }
 
-    /// <summary>Selección de clase con sus estadísticas.</summary>
+    /// <summary>Selección de clase: Cody en 3D con el color de la clase, lista de clases y detalle con estadísticas.</summary>
     public void ShowClassSelect(Action<string> done)
     {
         if (Autopilot) { done("backend"); return; }
+        ShowClassPage(0, done);
+    }
+
+    static Cody previewRig;
+
+    void ShowClassPage(int selected, Action<string> done)
+    {
+        var cl = Story.Classes[selected];
         var c = OpenModal("Elige tu clase", 1800, 980, false);
-        Txt(c, "Cada clase tiene sus propias estadísticas y ventajas. Todas aprenden los mismos servicios de AWS.", 28, TextAnchor.MiddleCenter, new Color(0.85f, 0.9f, 1f), 0f, 0.9f, 1f, 1f);
+        // Personaje
+        var frame = UIFactory.Area(c, "Personaje", new Color(0.07f, 0.08f, 0.13f, 1f), 0f, 0f, 0.3f, 1f);
+        frame.sprite = Icons.Rounded;
+        frame.type = Image.Type.Sliced;
+        frame.gameObject.AddComponent<Outline>().effectColor = new Color(cl.color.r, cl.color.g, cl.color.b, 0.9f);
+        var raw = new GameObject("Vista", typeof(RectTransform)).AddComponent<RawImage>();
+        raw.transform.SetParent(frame.transform, false);
+        raw.texture = CodyPreview();
+        UIFactory.SetAnchors(raw.rectTransform, 0.03f, 0.1f, 0.97f, 0.98f);
+        if (previewRig == null) previewRig = GameObject.Find("Cody vista previa").GetComponent<Cody>();
+        previewRig.SetAccent(cl.color);
+        previewRig.PlayEmote(selected == 0 ? 3 : selected == 1 ? 0 : selected == 2 ? 2 : 5);
+        Txt(frame.transform, "Cody", 34, TextAnchor.MiddleCenter, Color.white, 0f, 0.02f, 1f, 0.1f, true);
+
+        // Lista de clases
         for (int i = 0; i < Story.Classes.Length; i++)
         {
-            var cl = Story.Classes[i];
-            float x0 = i / 4f + 0.008f, x1 = (i + 1) / 4f - 0.008f;
-            var card = UIFactory.Area(c, "Clase", new Color(cl.color.r * 0.22f, cl.color.g * 0.22f, cl.color.b * 0.22f, 0.96f), x0, 0f, x1, 0.88f);
-            card.sprite = Icons.Rounded;
-            card.type = Image.Type.Sliced;
-            card.gameObject.AddComponent<Outline>().effectColor = new Color(cl.color.r, cl.color.g, cl.color.b, 0.8f);
-            var badge = Circle(card.transform, "Insignia", cl.color, new Vector2(0.5f, 1f), new Vector2(0, -20), 110);
-            badge.rectTransform.pivot = new Vector2(0.5f, 1f);
-            var ic = UIFactory.Box(badge.transform, "Icono", Color.white);
-            ic.sprite = Icons.Get(cl.id == "seguridad" ? "iam" : cl.id == "backend" ? "dynamo" : cl.id == "vibecoder" ? "lambda" : "ec2");
-            UIFactory.Stretch(ic.rectTransform, 22f);
-            Txt(card.transform, cl.name, 34, TextAnchor.MiddleCenter, Color.white, 0.04f, 0.68f, 0.96f, 0.78f, true);
-            Txt(card.transform, cl.role, 24, TextAnchor.MiddleCenter, cl.color + new Color(0.3f, 0.3f, 0.3f), 0.04f, 0.63f, 0.96f, 0.69f);
-            Txt(card.transform, cl.description, 22, TextAnchor.UpperCenter, new Color(0.9f, 0.92f, 1f), 0.06f, 0.48f, 0.94f, 0.62f);
-            for (int s = 0; s < 5; s++)
-            {
-                float sy = 0.445f - s * 0.05f;
-                Txt(card.transform, Story.StatNames[s], 22, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.85f), 0.07f, sy, 0.4f, sy + 0.045f);
-                for (int k = 0; k < 5; k++)
-                {
-                    var pip = UIFactory.Area(card.transform, "Pip", k < cl.stats[s] ? cl.color + new Color(0.15f, 0.15f, 0.15f) : new Color(1, 1, 1, 0.12f),
-                                             0.42f + k * 0.105f, sy + 0.008f, 0.42f + k * 0.105f + 0.09f, sy + 0.037f);
-                    pip.sprite = Icons.RoundedSmall;
-                    pip.type = Image.Type.Sliced;
-                }
-            }
-            Txt(card.transform, cl.perks, 18, TextAnchor.MiddleCenter, Gold, 0.05f, 0.11f, 0.95f, 0.2f);
-            string id = cl.id;
-            var pick = AddButton((RectTransform)card.transform, "Elegir", cl.color, 0.15f, 0.02f, 0.85f, 0.1f, () => { CloseModal(); done(id); }, 30);
-            pick.gameObject.AddComponent<Outline>().effectColor = new Color(1, 1, 1, 0.5f);
+            int idx = i;
+            var k = Story.Classes[i];
+            bool on = i == selected;
+            var b = AddButton(c, "", on ? k.color : new Color(k.color.r * 0.35f, k.color.g * 0.35f, k.color.b * 0.35f, 0.95f), 0.32f, 0.78f - i * 0.2f, 0.56f, 0.96f - i * 0.2f,
+                              () => ShowClassPage(idx, done), 30);
+            var ic = UIFactory.Box(b.transform, "Icono", Color.white);
+            ic.sprite = Icons.Get(k.id == "seguridad" ? "iam" : k.id == "backend" ? "dynamo" : k.id == "vibecoder" ? "lambda" : "ec2");
+            ic.raycastTarget = false;
+            UIFactory.SetAnchors(ic.rectTransform, 0.04f, 0.2f, 0.2f, 0.8f);
+            ic.preserveAspect = true;
+            Txt(b.transform, k.name, 30, TextAnchor.MiddleLeft, Color.white, 0.24f, 0.45f, 0.98f, 0.92f, true);
+            Txt(b.transform, k.role, 22, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.8f), 0.24f, 0.08f, 0.98f, 0.45f);
+            if (on) b.gameObject.AddComponent<Outline>().effectColor = new Color(1, 1, 1, 0.9f);
         }
+
+        // Detalle
+        var d = UIFactory.Area(c, "Detalle", new Color(cl.color.r * 0.18f, cl.color.g * 0.18f, cl.color.b * 0.18f, 0.95f), 0.58f, 0f, 1f, 1f);
+        d.sprite = Icons.Rounded;
+        d.type = Image.Type.Sliced;
+        Txt(d.transform, cl.name, 44, TextAnchor.MiddleLeft, cl.color + new Color(0.3f, 0.3f, 0.3f), 0.06f, 0.86f, 0.96f, 0.97f, true);
+        Txt(d.transform, cl.role, 28, TextAnchor.MiddleLeft, Gold, 0.06f, 0.79f, 0.96f, 0.86f);
+        Txt(d.transform, cl.description, 26, TextAnchor.UpperLeft, Color.white, 0.06f, 0.62f, 0.94f, 0.78f);
+        for (int st = 0; st < 5; st++)
+        {
+            float y = 0.54f - st * 0.075f;
+            Txt(d.transform, Story.StatNames[st], 26, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.9f), 0.06f, y, 0.34f, y + 0.06f);
+            var track = UIFactory.Area(d.transform, "Pista", new Color(0, 0, 0, 0.45f), 0.36f, y + 0.012f, 0.94f, y + 0.048f);
+            track.sprite = Icons.RoundedSmall;
+            track.type = Image.Type.Sliced;
+            var fill = UIFactory.Area(track.transform, "Valor", cl.color + new Color(0.15f, 0.15f, 0.15f), 0f, 0f, cl.stats[st] / 5f, 1f);
+            fill.sprite = Icons.RoundedSmall;
+            fill.type = Image.Type.Sliced;
+        }
+        Txt(d.transform, cl.perks, 24, TextAnchor.MiddleLeft, Gold, 0.06f, 0.14f, 0.94f, 0.24f);
+        string id = cl.id;
+        var go = AddButton((RectTransform)d.transform, "Ser " + cl.name, cl.color, 0.06f, 0.02f, 0.94f, 0.12f, () => { CloseModal(); done(id); }, 34);
+        go.gameObject.AddComponent<Outline>().effectColor = new Color(1, 1, 1, 0.7f);
     }
 }

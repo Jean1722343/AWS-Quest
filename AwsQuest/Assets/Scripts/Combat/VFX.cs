@@ -45,6 +45,57 @@ public static class VFX
         Burst(pos + Vector3.up * 0.2f, new Color(0.95f, 0.92f, 0.85f, 0.6f), count, 1.5f, 0.6f, 0.5f, -0.05f);
     }
 
+    static Mesh arc;
+
+    /// <summary>Media luna para las estelas de los golpes.</summary>
+    static Mesh Arc
+    {
+        get
+        {
+            if (arc != null) return arc;
+            const int seg = 24;
+            var verts = new System.Collections.Generic.List<Vector3>();
+            var uvs = new System.Collections.Generic.List<Vector2>();
+            var cols = new System.Collections.Generic.List<Color>();
+            var tris = new System.Collections.Generic.List<int>();
+            for (int i = 0; i <= seg; i++)
+            {
+                float t = (float)i / seg;
+                float a = Mathf.Lerp(-100f, 100f, t) * Mathf.Deg2Rad;
+                float w = Mathf.Sin(t * Mathf.PI);
+                Vector3 dir = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
+                verts.Add(dir * (1f - 0.35f * w));
+                verts.Add(dir * 1.05f);
+                uvs.Add(new Vector2(t, 0)); uvs.Add(new Vector2(t, 1));
+                var c = new Color(1, 1, 1, w * t);
+                cols.Add(c); cols.Add(c);
+                if (i < seg)
+                {
+                    int b = i * 2;
+                    tris.AddRange(new[] { b, b + 1, b + 3, b, b + 3, b + 2 });
+                }
+            }
+            arc = new Mesh();
+            arc.SetVertices(verts);
+            arc.SetUVs(0, uvs);
+            arc.SetColors(cols);
+            arc.SetTriangles(tris, 0);
+            arc.RecalculateBounds();
+            return arc;
+        }
+    }
+
+    /// <summary>Estela de corte (media luna brillante).</summary>
+    public static void Slash(Vector3 pos, Quaternion rot, float size, Color color)
+    {
+        var go = Geo.Mesh(Arc, null, "Slash", pos, Vector3.one * size, Mat.FXInstance(color, Mat.Solid));
+        go.transform.rotation = rot;
+        var f = go.AddComponent<FadeScale>();
+        f.from = size * 0.85f;
+        f.to = size * 1.15f;
+        f.duration = 0.28f;
+    }
+
     /// <summary>Onda que se expande sobre el suelo.</summary>
     public static void Ring(Vector3 pos, Color color, float radius, float duration = 0.45f)
     {

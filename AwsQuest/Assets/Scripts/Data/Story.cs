@@ -432,7 +432,17 @@ public static class Story
         "S3 guardaba los recuerdos del mundo. EC2 y Lambda hacían latir su corazón. DynamoDB recordaba cada detalle.",
         "CloudFront llevaba la luz a cada rincón, e IAM protegía sus puertas.",
         "Hasta que llegó LORD DOWNTIME, el Señor de la Gran Caída...",
-        "Una a una, las regiones se apagaron. Y en la Villa Bucket, un joven cocodrilo despertó con un brillo naranja en la mirada..."
+        "Una a una, las regiones se apagaron. Y en la Villa Bucket, un joven cocodrilo despertó con un brillo naranja en la mirada...",
+    };
+
+    /// <summary>Objetivo que se le explica al jugador tras la cinemática.</summary>
+    public static readonly string[] Purpose =
+    {
+        "La disponibilidad de Nubaria ha caído al 12 %. Si llega a cero, la nube se apagará para siempre.",
+        "Cinco Núcleos de Servicio (Almacenamiento, Cómputo, Datos, Red y Seguridad) mantienen sellada la Fortaleza Downtime.",
+        "Aprende cada servicio, supera su Prueba de Certificación, derrota al jefe de cada región y recupera su núcleo.",
+        "Con los cinco núcleos podrás enfrentarte a Lord Downtime y devolver a Nubaria su 99,99 % de disponibilidad.",
+        "Pero antes... ¿qué clase de arquitecto o arquitecta de la nube eres?"
     };
 
     public static readonly QuestDef[] Main =

@@ -364,6 +364,7 @@ public static class World
         {
             var p = Vector2.Lerp(a, b, (i + 0.5f) / posts);
             var f = Props.Spawn("Town/fence", StaticRoot, Ground(p), yaw - 90f, 2.6f);
+            if (f != null) Props.Solid(f, 1f);
             if (f == null)
             {
                 var t = Place("Valla", p, yaw);
@@ -641,8 +642,8 @@ public static class World
             var p1 = c + new Vector2(Mathf.Sin(a1), Mathf.Cos(a1)) * R;
             if (i == 15) continue; // hueco de la puerta (sur)
             var mid = (p0 + p1) / 2f;
-            var wall = Props.Span("Castle/wall", StaticRoot, Ground(p0), Ground(p1), 9f, 3f);
-            if (wall != null) { Props.Solid(wall); TintDark(wall); }
+            var seg = Props.Span("Castle/wall", StaticRoot, Ground(p0), Ground(p1), 9f, 3f);
+            if (seg != null) { Props.Solid(seg); TintDark(seg); }
             else
             {
                 var w = Place("Muro", mid, Mathf.Atan2(p1.x - p0.x, p1.y - p0.y) * Mathf.Rad2Deg);

@@ -71,7 +71,22 @@ public class AudioFx : MonoBehaviour
         return true;
     }
 
-    public static void StopVoice() { if (I != null) I.voice.Stop(); }
+    public static void StopVoice() { if (I != null) { I.voice.Stop(); voicePaused = false; } }
+    public static bool VoicePlaying { get { return I != null && (I.voice.isPlaying || voicePaused); } }
+    static bool voicePaused;
+
+    public static void PauseVoice(bool pause)
+    {
+        if (I == null || I.voice.clip == null) return;
+        if (pause && I.voice.isPlaying) { I.voice.Pause(); voicePaused = true; }
+        else if (!pause && voicePaused) { I.voice.UnPause(); voicePaused = false; }
+    }
+    public static float VoiceLength { get { return I != null && I.voice.clip != null ? I.voice.clip.length : 0f; } }
+    public static float VoiceTime
+    {
+        get { return I != null && I.voice.clip != null ? I.voice.time : 0f; }
+        set { if (I != null && I.voice.clip != null) I.voice.time = Mathf.Clamp(value, 0f, I.voice.clip.length - 0.05f); }
+    }
 
     AudioClip MakeSfx(string name)
     {

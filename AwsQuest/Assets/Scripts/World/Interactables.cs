@@ -42,7 +42,7 @@ public class Npc : Interactable
         body = Geo.Pivot(transform, "Body", Vector3.zero);
         int index = 0;
         foreach (char ch in def.id) index += ch;
-        person = Props.Person(body, index, 2.4f);
+        person = Folk.Build(body, index, def.color, 2.5f, def.hat);
         if (person != null)
         {
             head = person.head != null ? person.head : body;
@@ -184,6 +184,9 @@ public class Collectible : Interactable
             Geo.Cyl(go.transform, new Vector3(0, 2f, 0), new Vector3(1.2f, 2f, 1.2f), Mat.Toon(new Color(0.55f, 0.5f, 0.6f)));
             var orb = Geo.Ball(go.transform, new Vector3(0, 4.6f, 0), Vector3.one * 1f, Mat.Toon(new Color(0.5f, 0.5f, 0.55f)));
             orb.AddComponent<Bobber>();
+            var beam = Geo.Mesh(Geo.Primitive(PrimitiveType.Cylinder), go.transform, "Columna", new Vector3(0, 16f, 0), new Vector3(0.8f, 12f, 0.8f),
+                                Mat.FXInstance(new Color(0.75f, 0.5f, 1f, 0.28f), Mat.Solid));
+            beam.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             go.AddComponent<CapsuleCollider>().center = new Vector3(0, 2f, 0);
         }
         else
@@ -194,6 +197,10 @@ public class Collectible : Interactable
             holder.gameObject.AddComponent<Bobber>().amplitude = 0.25f;
             VFX.Glow(holder, new Color(color.r, color.g, color.b, 0.7f), 2.6f);
             c.range = 2.6f;
+            // Columna de luz visible desde lejos para encontrar el objeto de la misión
+            var beam = Geo.Mesh(Geo.Primitive(PrimitiveType.Cylinder), go.transform, "Columna", new Vector3(0, 12f, 0), new Vector3(0.7f, 12f, 0.7f),
+                                Mat.FXInstance(new Color(color.r, color.g, color.b, 0.3f), Mat.Solid));
+            beam.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
         return c;
     }

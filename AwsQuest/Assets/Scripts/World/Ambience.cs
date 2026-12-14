@@ -156,7 +156,7 @@ public class Villager : MonoBehaviour
         v.rng = new System.Random(seed);
         go.transform.position = World.Ground(home + new Vector2((float)v.rng.NextDouble() * 12f - 6f, (float)v.rng.NextDouble() * 12f - 6f));
         v.body = Geo.Pivot(go.transform, "Body", Vector3.zero);
-        v.person = Props.Person(v.body, seed, 2.1f + (float)v.rng.NextDouble() * 0.3f);
+        v.person = Folk.Build(v.body, seed, shirt, 2.1f + (float)v.rng.NextDouble() * 0.3f, v.rng.NextDouble() < 0.3 ? 0 : -1);
         if (v.person == null)
         {
             Geo.Caps(v.body, new Vector3(0, 1f, 0), new Vector3(0.7f, 0.55f, 0.6f), Mat.Character(shirt, 0.02f));

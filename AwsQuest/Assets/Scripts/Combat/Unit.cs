@@ -59,7 +59,27 @@ public abstract class Unit : MonoBehaviour
         Mat.SetFlash(rends, block, flash);
     }
 
-    /// <summary>Enemigos vivos más cercanos a un punto.</summary>
+    /// <summary>¿Hay un obstáculo sólido (casa, árbol, muro...) en esa posición? Ignora terreno, disparadores y otros personajes.</summary>
+    public bool Obstructed(Vector3 p, float r)
+    {
+        foreach (var c in Physics.OverlapSphere(p + Vector3.up * (r + 0.3f), r, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (c is MeshCollider || c is CharacterController) continue;
+            if (c.transform.IsChildOf(transform) || c.GetComponentInParent<Unit>() != null) continue;
+            return true;
+        }
+        return false;
+    }
+
+    protected void AddBodyCollider(float r, float h)
+    {
+        var col = gameObject.AddComponent<CapsuleCollider>();
+        col.radius = r;
+        col.height = h;
+        col.center = new Vector3(0, h / 2f, 0);
+    }
+
+    /// <summary>Enemigo vivo más cercano a un punto.</summary>
     public static Unit Nearest(Vector3 p, float range, Unit except = null)
     {
         Unit best = null;

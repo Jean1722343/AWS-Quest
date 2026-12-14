@@ -69,6 +69,7 @@ public class Boss : Unit
         var shadow = Geo.Mesh(Geo.FlatQuad, transform, "Sombra", new Vector3(0, 0.1f, 0), Vector3.one * radius * 3f,
                               Mat.DecalInstance(new Color(0, 0, 0, 0.4f), Mat.SoftDot));
         shadow.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        AddBodyCollider(radius * 0.6f, radius * 2.2f);
         CacheRenderers();
         VFX.Pillar(transform.position, def.color + new Color(0.3f, 0.2f, 0.3f), 14f);
     }
@@ -311,6 +312,7 @@ public class Boss : Unit
     void Walk(Vector3 delta)
     {
         Vector3 np = transform.position + delta;
+        if (Obstructed(np, radius * 0.5f)) return;
         if (Vector3.Distance(new Vector3(np.x, 0, np.z), new Vector3(arenaCenter.x, 0, arenaCenter.z)) > def.arenaRadius) return;
         SetPos(np);
     }

@@ -92,6 +92,16 @@ public class SaveData
         return n;
     }
 
+    /// <summary>Disponibilidad de Nubaria (objetivo del juego): sube con cada núcleo y llega a 99,99 % al vencer a Lord Downtime.</summary>
+    public float Availability
+    {
+        get
+        {
+            if ((bosses & (1 << 5)) != 0) return 99.99f;
+            return 12f + Count(bosses & 31) * 17f + Mathf.Min(mainStage, 18) * 0.2f;
+        }
+    }
+
     /// <summary>Puntuación para el ranking mundial.</summary>
     public int Score
     {

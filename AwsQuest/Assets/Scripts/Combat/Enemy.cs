@@ -47,6 +47,7 @@ public class Enemy : Unit
         model = Geo.Pivot(transform, "Model", Vector3.zero);
         BuildRig();
         Geo.Label(transform, displayName + "  Nv " + level, new Vector3(0, radius * 2f + 1.3f, 0), 0.07f, new Color(1f, 0.88f, 0.85f));
+        AddBodyCollider(radius * 0.7f, 2f);
         CacheRenderers();
         wanderTarget = home;
     }
@@ -270,6 +271,18 @@ public class Enemy : Unit
     {
         Vector3 p = transform.position + delta;
         if (World.IsDeepWater(p.x, p.z)) return;
+        if (Obstructed(p, radius * 0.6f))
+        {
+            // Intentar deslizarse por el obstáculo en lugar de atravesarlo
+            Vector3 alt = transform.position + new Vector3(delta.x, 0, 0);
+            if (!Obstructed(alt, radius * 0.6f)) p = alt;
+            else
+            {
+                alt = transform.position + new Vector3(0, 0, delta.z);
+                if (Obstructed(alt, radius * 0.6f)) return;
+                p = alt;
+            }
+        }
         p.y = World.Height(p.x, p.z);
         // Separación entre enemigos para que no se amontonen
         foreach (var u in All)

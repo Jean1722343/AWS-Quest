@@ -32,6 +32,7 @@ public static class Icons
             case "heart_bg": Heart(a, 1.0f); Hollow(a, Heart(new float[S * S], 0.7f)); break;
             case "orb": Disc(a, 64, 64, 46); break;
             case "ring": Ring(a, 64, 64, 59, 7); break;
+            case "burst": Poly(a, Star()); break;
             case "arrow": Poly(a, new[] { new Vector2(64, 120), new Vector2(110, 62), new Vector2(80, 62), new Vector2(80, 10), new Vector2(48, 10), new Vector2(48, 62), new Vector2(18, 62) }); break;
             case "diamond": Diamond(a); break;
             default: Disc(a, 64, 64, 40); break;
@@ -173,6 +174,18 @@ public static class Icons
     }
 
     // ------------------------------------------------------------------ Iconos
+
+    static Vector2[] Star()
+    {
+        var pts = new Vector2[16];
+        for (int i = 0; i < 16; i++)
+        {
+            float ang = i * Mathf.PI * 2f / 16f + Mathf.PI / 2f;
+            float r = i % 2 == 0 ? 56f : 24f;
+            pts[i] = new Vector2(64 + Mathf.Cos(ang) * r, 64 + Mathf.Sin(ang) * r);
+        }
+        return pts;
+    }
 
     static void Bucket(float[] a)
     {
