@@ -65,6 +65,9 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 - **Gremios** (Arquitectos de Soluciones, DevOps y Seguridad) con contratos repetibles y rangos que siguen las certificaciones de AWS: Cloud Practitioner, Associate, Professional, Specialty y Hero de la Comunidad.
 - **Prueba de Certificación** con cada maestro: 48 preguntas sobre los servicios, con la explicación de cada respuesta.
 - **Códex**: todos los diagramas desbloqueados, más el de la arquitectura del propio juego.
+- **Minimapa** que gira con la cámara y **mapa del reino** con regiones, torres, jefes y mazmorras.
+- **Tutorial guiado**: consejos que aparecen en el momento justo (primer cofre, primer combate, primer jefe, poca vida...).
+- **Controles táctiles, teclado y mandos de Xbox y PlayStation**.
 - **Multijugador en tiempo real**: ves a otros Codys con su pañuelo de color, sus emotes y sus hazañas.
 - **Ranking mundial** servido por AWS.
 - **Estilo anime**: shaders propios de cel shading con contorno, cielo con nubes animadas, agua, niebla atmosférica y efectos de partículas.
