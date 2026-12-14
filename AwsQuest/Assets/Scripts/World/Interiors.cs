@@ -197,8 +197,11 @@ public static class Interior
                 Box(t, shelf + new Vector3(-0.42f, 0.35f + row * 0.75f + h / 2f, -1.1f + b * 0.32f), new Vector3(0.12f, h, 0.26f),
                     M(Color.HSVToRGB((float)rng.NextDouble(), 0.55f, 0.75f)));
             }
-        Action(t, shelf + new Vector3(-1.4f, 0, 0), "Leer: Guía de arquitectura", 2.4f, () =>
+        Action(t, shelf + new Vector3(-1.4f, 0, 0), "Leer un libro de la librería", 2.4f, () =>
         {
+            // Primero, fragmentos de código que aún no has encontrado; si ya los tienes todos, un consejo
+            int sc = CodeScrolls.NextBookScroll(Game.I.save, house.seed);
+            if (sc >= 0) { Game.I.ReadScroll(sc); return; }
             string tip = Story.Tips[Random.Range(0, Story.Tips.Length)];
             Game.I.ui.Dialogue("Guía de arquitectura", Story.AwsOrange, new[] { tip }, null);
         });

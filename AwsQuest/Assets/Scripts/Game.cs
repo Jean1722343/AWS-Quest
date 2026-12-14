@@ -145,6 +145,8 @@ public class Game : MonoBehaviour
             var n = Npc.Create(def);
             npcs[def.id] = n;
         }
+        for (int i = 0; i < CodeScrolls.All.Length; i++)
+            if (CodeScrolls.All[i].pos != Vector2.zero) ScrollPickup.Create(i);
         for (int i = 0; i < World.Houses.Count; i++)
         {
             var door = new GameObject("Puerta " + i).AddComponent<HouseDoor>();
@@ -1099,6 +1101,22 @@ public class Game : MonoBehaviour
 
     Enemy squid;
     bool diveHinted;
+
+    /// <summary>Lee un fragmento de código de AWS (pergamino o libro) y lo guarda en el Códex.</summary>
+    public void ReadScroll(int index)
+    {
+        bool first = !CodeScrolls.Found(save, index);
+        save.scrolls |= 1 << index;
+        AudioFx.Play("magic", 0.6f);
+        ui.ShowScroll(CodeScrolls.All[index], null);
+        if (first)
+        {
+            GiveXp(30);
+            Toast("Fragmento de código guardado en el Códex (" + CodeScrolls.CountFound(save) + "/" + CodeScrolls.All.Length + ")  ·  +30 XP");
+            ui.Hint(13, "Fragmentos de código", "Los pergaminos brillantes y los libros de las casas guardan código real de AWS. Los encontrados quedan en Menú > Códex con su explicación y su diagrama.");
+        }
+        SaveNow();
+    }
 
     void SpawnSquid()
     {

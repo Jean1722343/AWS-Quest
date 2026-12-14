@@ -1110,6 +1110,35 @@ public class GameUI : MonoBehaviour
 
     // ------------------------------------------------------------------ Diagrama
 
+    /// <summary>Ventana de un fragmento de código: servicio, código resaltado, explicación y su diagrama.</summary>
+    public void ShowScroll(CodeScrolls.Scroll sc, Action done)
+    {
+        if (Autopilot) { if (done != null) done(); return; }
+        var c = OpenModal(sc.title, 1600, 920, false);
+        var tile = UIFactory.Box(c, "Servicio", sc.color);
+        tile.sprite = Icons.RoundedSmall;
+        tile.type = Image.Type.Sliced;
+        UIFactory.SetAnchors(tile.rectTransform, 0.02f, 0.86f, 0.07f, 0.98f);
+        tile.preserveAspect = true;
+        var ic = UIFactory.Box(tile.transform, "Icono", Color.white);
+        ic.sprite = Icons.Get(sc.icon);
+        ic.preserveAspect = true;
+        UIFactory.SetAnchors(ic.rectTransform, 0.15f, 0.15f, 0.85f, 0.85f);
+        Txt(c, sc.service + "  ·  " + sc.language, 28, TextAnchor.MiddleLeft, Gold, 0.09f, 0.86f, 0.9f, 0.98f, true);
+        var code = UIFactory.Box(c, "Codigo", new Color(0.06f, 0.08f, 0.12f, 1f));
+        code.sprite = Icons.RoundedSmall;
+        code.type = Image.Type.Sliced;
+        UIFactory.SetAnchors(code.rectTransform, 0.02f, 0.36f, 0.98f, 0.84f);
+        code.gameObject.AddComponent<Outline>().effectColor = new Color(sc.color.r, sc.color.g, sc.color.b, 0.6f);
+        var ct = Txt(code.transform, CodeScrolls.Highlight(sc.code), 26, TextAnchor.UpperLeft, new Color(0.78f, 0.92f, 1f), 0.03f, 0.04f, 0.97f, 0.96f);
+        ct.supportRichText = true;
+        ct.lineSpacing = 1.1f;
+        Txt(c, sc.explanation, 26, TextAnchor.UpperLeft, Color.white, 0.02f, 0.13f, 0.98f, 0.34f);
+        var diagram = sc.diagram >= 0 ? Story.ServiceDiagrams[sc.diagram] : Story.GameArchitecture;
+        AddButton(c, "Ver diagrama del servicio", new Color(0.25f, 0.45f, 0.85f), 0.2f, 0f, 0.48f, 0.11f, () => ShowDiagram(diagram, done));
+        AddButton(c, "Continuar", Story.AwsOrange, 0.52f, 0f, 0.8f, 0.11f, () => { CloseModal(); if (done != null) done(); });
+    }
+
     public void ShowDiagram(DiagramDef d, Action done)
     {
         if (Autopilot) { if (done != null) done(); return; }
@@ -1417,7 +1446,20 @@ public class GameUI : MonoBehaviour
             if ((s.combos & (1 << i)) != 0) { entries.Add(Story.Combos[i].diagram); labels.Add("Combo: " + Story.Combos[i].diagram.title); }
         entries.Add(Story.GameArchitecture);
         labels.Add("Arquitectura de este juego en AWS");
-        var rows = ScrollList(body, 0, 0, 1, 1, entries.Count, 110);
+        var found = new List<int>();
+        for (int i = 0; i < CodeScrolls.All.Length; i++) if (CodeScrolls.Found(s, i)) found.Add(i);
+        var rows = ScrollList(body, 0, 0, 1, 1, entries.Count + found.Count + 1, 110);
+        {
+            var hr = Row(rows, entries.Count, 110, new Color(1f, 0.6f, 0.1f, 0.12f));
+            Txt(hr, "Fragmentos de código encontrados: " + found.Count + "/" + CodeScrolls.All.Length + "  (pergaminos por el mundo y libros de las casas)", 26, TextAnchor.MiddleLeft, Gold, 0.02f, 0.1f, 0.98f, 0.9f, true);
+        }
+        for (int k = 0; k < found.Count; k++)
+        {
+            var sc = CodeScrolls.All[found[k]];
+            var r = Row(rows, entries.Count + 1 + k, 110, new Color(sc.color.r, sc.color.g, sc.color.b, 0.12f));
+            Txt(r, sc.service + ": " + sc.title, 28, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.1f, 0.7f, 0.9f, true);
+            AddButton(r, "Leer código", new Color(0.3f, 0.3f, 0.4f), 0.72f, 0.12f, 0.98f, 0.88f, () => ShowScroll(sc, () => OpenMenu(4)));
+        }
         for (int i = 0; i < entries.Count; i++)
         {
             var d = entries[i];
