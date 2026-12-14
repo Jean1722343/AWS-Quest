@@ -14,6 +14,16 @@ public class VoiceChat : MonoBehaviour
     /// <summary>Distancia a la que la voz deja de oírse.</summary>
     public const float Range = 45f;
 
+    /// <summary>
+    /// Modo del micrófono. Seguido: se envía todo lo que capta, así la voz suena continua y natural.
+    /// Por voz: solo se envía cuando hablas (corta los silencios; gasta menos datos, pero puede sonar entrecortado).
+    /// </summary>
+    public static bool Continuous
+    {
+        get { return PlayerPrefs.GetInt("voicemode", 1) == 1; }
+        set { PlayerPrefs.SetInt("voicemode", value ? 1 : 0); }
+    }
+
     public bool Talking { get; private set; }
     /// <summary>Volumen del micrófono ahora mismo (0 a 1), para el botón.</summary>
     public float Level { get; private set; }
@@ -71,9 +81,9 @@ public class VoiceChat : MonoBehaviour
         readPos = 0;
         Talking = true;
         lastHeard = Time.unscaledTime;
-        gain = 2f;
+        gain = lastGain = 2f;
         hang = 0;
-        if (Game.I != null) Game.I.Toast("Micrófono abierto: te oyen los jugadores que estén cerca. Toca otra vez para cerrarlo.");
+        if (Game.I != null) Game.I.Toast("Micrófono abierto (" + (Continuous ? "seguido" : "por voz") + "): te oyen los jugadores que estén cerca. Toca otra vez para cerrarlo.");
 #endif
     }
 
@@ -91,7 +101,7 @@ public class VoiceChat : MonoBehaviour
     AudioClip mic;
     string device;
     int readPos;
-    float lastHeard, gain = 2f;
+    float lastHeard, gain = 2f, lastGain = 2f;
     int hang;
     float[] raw;
     readonly float[] chunk = new float[Chunk];
@@ -126,14 +136,18 @@ public class VoiceChat : MonoBehaviour
             }
             // Puerta de ruido: el silencio y el ruido de fondo no se envían. Mientras suena otro jugador por el
             // altavoz hace falta hablar más fuerte para abrirla (si no, le llegaría su propia voz de vuelta).
-            float gate = Net.I.SomeoneSpeaking ? 0.1f : 0.022f;
+            bool echo = Net.I.SomeoneSpeaking;
+            float gate = echo ? 0.1f : 0.022f;
             bool voiced = peak > gate;
             if (voiced) { hang = 2; lastHeard = Time.unscaledTime; }
+            else if (Continuous && !echo) { if (peak > 0.012f) lastHeard = Time.unscaledTime; }   // modo seguido: se envía también el silencio
             else if (hang > 0) hang--;   // medio segundo más tras la voz, para no cortar el final de las palabras
-            else { Level = 0f; continue; }
-            // Ganancia automática: la voz floja se sube y la fuerte no satura
+            else { Level = 0f; lastGain = gain; continue; }
+            // Ganancia automática: la voz floja se sube y la fuerte no satura. Cambia poco a poco dentro del trozo,
+            // para que no se oiga un escalón de volumen entre un cuarto de segundo y el siguiente.
             if (voiced) gain = Mathf.Lerp(gain, Mathf.Clamp(0.7f / peak, 1f, 8f), 0.35f);
-            for (int i = 0; i < Chunk; i++) chunk[i] = Mathf.Clamp(chunk[i] * gain, -1f, 1f);
+            for (int i = 0; i < Chunk; i++) chunk[i] = Mathf.Clamp(chunk[i] * Mathf.Lerp(lastGain, gain, (float)i / Chunk), -1f, 1f);
+            lastGain = gain;
             Level = Mathf.Clamp01(peak * gain);
             // Tampoco se habla al vacío: solo si hay alguien al alcance de la voz
             if (Net.I.NearbyTeammate(Player.I.transform.position, Range) == null) continue;
