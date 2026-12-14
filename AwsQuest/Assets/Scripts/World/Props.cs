@@ -69,21 +69,40 @@ public static class Props
             anim[clip].time = 0f;
             anim.Sample();
         }
-        var smr = go.GetComponentInChildren<SkinnedMeshRenderer>();
-        if (smr == null || smr.bones == null || smr.bones.Length == 0) return;
+        var smrs = go.GetComponentsInChildren<SkinnedMeshRenderer>();
+        if (smrs.Length == 0) return;
+        // Medir la malla ya deformada por el esqueleto (BakeMesh), que es lo que realmente se ve
         System.Func<Bounds> measure = () =>
         {
-            Bounds b = new Bounds(smr.bones[0].position, Vector3.zero);
-            foreach (var t in smr.bones) if (t != null) b.Encapsulate(t.position);
+            bool any = false;
+            Bounds b = new Bounds(go.transform.position, Vector3.zero);
+            var baked = new Mesh();
+            foreach (var smr in smrs)
+            {
+                if (smr.sharedMesh == null) continue;
+                smr.BakeMesh(baked, true);
+                var m = smr.transform.localToWorldMatrix;
+                var vs = baked.vertices;
+                for (int i = 0; i < vs.Length; i += 2)
+                {
+                    Vector3 w = m.MultiplyPoint3x4(vs[i]);
+                    if (!any) { b = new Bounds(w, Vector3.zero); any = true; }
+                    else b.Encapsulate(w);
+                }
+            }
+            Object.Destroy(baked);
             return b;
         };
         var bb = measure();
         if (bb.size.y < 0.0001f) return;
-        go.transform.localScale *= height / (bb.size.y * 1.12f);
+        go.transform.localScale *= height / bb.size.y;
         bb = measure();
-        go.transform.position += new Vector3(ground.x - bb.center.x, ground.y - bb.min.y + height * 0.03f, ground.z - bb.center.z);
-        smr.updateWhenOffscreen = false;
-        smr.localBounds = new Bounds(smr.localBounds.center, smr.localBounds.size * 2f);
+        go.transform.position += new Vector3(ground.x - bb.center.x, ground.y - bb.min.y, ground.z - bb.center.z);
+        foreach (var smr in smrs)
+        {
+            smr.updateWhenOffscreen = false;
+            smr.localBounds = new Bounds(smr.localBounds.center, smr.localBounds.size * 2f);
+        }
     }
 
     public static void FixSkinned(GameObject go)
