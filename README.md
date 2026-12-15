@@ -14,7 +14,9 @@
   <a href="https://d38ml420q761te.cloudfront.net/descargas/AwsQuest.apk"><b>Descargar APK para Android</b></a>
 </p>
 
-![Pantalla de título](docs/capturas/title.png)
+![Cinemática inicial: Nubaria, Lord Downtime y el despertar de Cody](docs/capturas/inicio.gif)
+
+<sub>La cinemática que abre la primera partida.</sub>
 
 ## Qué es
 
@@ -41,7 +43,7 @@ Cada región está dedicada a un servicio, y su jefe es el error que se comete a
 | Ciudadela IAM | AWS IAM | Sombra Raíz | El usuario raíz sin MFA y con todos los permisos |
 | Fortaleza Downtime | Todos | Lord Downtime (3 fases) | La caída total: sin redundancia ni copias de seguridad |
 
-![El reino completo: seis regiones y la fortaleza al fondo](docs/capturas/mundo.png)
+![El reino completo: seis regiones y la fortaleza al fondo](docs/capturas/mundo.gif)
 
 ## Qué tienes que hacer
 
@@ -59,7 +61,7 @@ Con los cinco Núcleos recuperados se abre la Fortaleza Downtime y el combate fi
 | | |
 |---|---|
 | ![La Maestra Ada recibe a Cody](docs/capturas/maestra.png) | ![Misiones: historia principal y secundarias](docs/capturas/misiones.png) |
-| ![Combate contra el Dragón DDoS](docs/capturas/jefe.png) | ![Final: Nubaria vuelve a estar en línea](docs/capturas/final.png) |
+| ![Combate contra el Dragón DDoS](docs/capturas/jefe.gif) | ![Final: Nubaria vuelve a estar en línea](docs/capturas/final.png) |
 
 ## Cómo se aprende jugando
 
@@ -78,19 +80,28 @@ Nada se aprende leyendo un muro de texto: cada concepto aparece primero explicad
 
 | | |
 |---|---|
-| ![Lección animada de Amazon S3](docs/capturas/leccion.png) | ![Prueba de Certificación](docs/capturas/examen.png) |
-| ![Hechizos y combinaciones](docs/capturas/hechizos.png) | ![Pergamino con código real de Lambda](docs/capturas/codigo.png) |
+| ![Lección animada de Amazon S3](docs/capturas/leccion.gif) | ![Prueba de Certificación](docs/capturas/examen.png) |
+| ![Hechizos en combate: una combinación sube a Cody de nivel](docs/capturas/hechizos-juego.gif) | ![Pergamino con código real de Lambda](docs/capturas/codigo.png) |
 | ![Biblioteca: ficha de estudio de Amazon S3](docs/capturas/biblioteca.png) | ![Diagrama de la arquitectura del propio juego](docs/capturas/diagram.png) |
 
-## Qué más tiene
+## Multijugador
 
-- **Multijugador en línea**: cuatro salas, chat de voz por proximidad, duelos en el Coliseo, jefes en equipo y ranking mundial.
-- **Un RPG completo**: niveles, clases, armas y armaduras con nombre de servicio, misiones secundarias, mazmorras, tienda y viaje rápido.
-- **Se juega en todas partes**: navegador (teclado y ratón), Android (táctil) y mandos de Xbox y PlayStation.
+Hay cuatro salas en línea. En la tuya ves a los demás Codys moverse en tiempo real, con su nombre, su nivel y su aspecto, y puedes:
+
+- **Hablar por voz** con quien tengas cerca: la voz se apaga con la distancia.
+- **Pelear jefes en equipo**: si alguien de tu sala lucha contra un jefe, puedes unirte; cada refuerzo lo hace más fuerte.
+- **Compartir enemigos**: todos ven a los mismos enemigos y cobran la recompensa si están cerca.
+- **Retar a duelo** en el Coliseo, apostando créditos, y competir en el **ranking mundial**.
 
 | | |
 |---|---|
-| ![Villa Bucket](docs/capturas/village.png) | ![Salas multijugador](docs/capturas/salas.png) |
+| ![Varios jugadores en la plaza de Villa Bucket](docs/capturas/multijugador.gif) | ![Jefe en equipo: varios jugadores contra el Dragón DDoS](docs/capturas/jefes-equipo.gif) |
+| ![Combate con combos contra los enemigos de la zona](docs/capturas/combate.gif) | ![Salas multijugador](docs/capturas/salas.png) |
+
+## Qué más tiene
+
+- **Un RPG completo**: niveles, clases, armas y armaduras con nombre de servicio, misiones secundarias, mazmorras, tienda y viaje rápido.
+- **Se juega en todas partes**: navegador (teclado y ratón), Android (táctil) y mandos de Xbox y PlayStation.
 
 ## Arquitectura en AWS
 
