@@ -83,6 +83,7 @@ public class VoiceChat : MonoBehaviour
         lastHeard = Time.unscaledTime;
         gain = lastGain = 2f;
         hang = 0;
+        hpIn = hpOut = 0f;
         if (Game.I != null) Game.I.Toast("Micrófono abierto (" + (Continuous ? "seguido" : "por voz") + "): te oyen los jugadores que estén cerca. Toca otra vez para cerrarlo.");
 #endif
     }
@@ -101,7 +102,7 @@ public class VoiceChat : MonoBehaviour
     AudioClip mic;
     string device;
     int readPos;
-    float lastHeard, gain = 2f, lastGain = 2f;
+    float lastHeard, gain = 2f, lastGain = 2f, hpIn, hpOut, noise = 0.004f;
     int hang;
     float[] raw;
     readonly float[] chunk = new float[Chunk];
@@ -130,14 +131,26 @@ public class VoiceChat : MonoBehaviour
             float peak = 0f;
             for (int i = 0; i < Chunk; i++)
             {
-                float v = raw[i * need / Chunk];
+                // Si el micrófono graba a más de 16 kHz se promedian las muestras de cada tramo: antes se cogía una
+                // de cada varias y los agudos se colaban como un siseo metálico (aliasing)
+                int a = (int)((long)i * need / Chunk), b = (int)((long)(i + 1) * need / Chunk);
+                if (b <= a) b = a + 1;
+                float x = 0f;
+                for (int k = a; k < b; k++) x += raw[k];
+                x /= b - a;
+                // Filtro de graves: quita el zumbido y el desplazamiento de continua del micrófono (por debajo de ~90 Hz)
+                float v = x - hpIn + 0.965f * hpOut;
+                hpIn = x;
+                hpOut = v;
                 chunk[i] = v;
                 if (Mathf.Abs(v) > peak) peak = Mathf.Abs(v);
             }
+            // Ruido de fondo del sitio: se aprende de los trozos sin voz y sube el listón de lo que cuenta como voz
+            if (peak < noise * 3f) noise = Mathf.Clamp(Mathf.Lerp(noise, peak, 0.1f), 0.001f, 0.03f);
             // Puerta de ruido: el silencio y el ruido de fondo no se envían. Mientras suena otro jugador por el
             // altavoz hace falta hablar más fuerte para abrirla (si no, le llegaría su propia voz de vuelta).
             bool echo = Net.I.SomeoneSpeaking;
-            float gate = echo ? 0.1f : 0.022f;
+            float gate = Mathf.Max(echo ? 0.1f : 0.022f, noise * 3f);
             bool voiced = peak > gate;
             if (voiced) { hang = 2; lastHeard = Time.unscaledTime; }
             else if (Continuous && !echo) { if (peak > 0.012f) lastHeard = Time.unscaledTime; }   // modo seguido: se envía también el silencio
@@ -145,9 +158,23 @@ public class VoiceChat : MonoBehaviour
             else { Level = 0f; lastGain = gain; continue; }
             // Ganancia automática: la voz floja se sube y la fuerte no satura. Cambia poco a poco dentro del trozo,
             // para que no se oiga un escalón de volumen entre un cuarto de segundo y el siguiente.
-            if (voiced) gain = Mathf.Lerp(gain, Mathf.Clamp(0.7f / peak, 1f, 8f), 0.35f);
-            for (int i = 0; i < Chunk; i++) chunk[i] = Mathf.Clamp(chunk[i] * Mathf.Lerp(lastGain, gain, (float)i / Chunk), -1f, 1f);
-            lastGain = gain;
+            if (voiced)
+            {
+                // Baja rápido si la voz viene fuerte (para no saturar) y sube despacio (para no bombear el ruido entre palabras)
+                float want = Mathf.Clamp(0.6f / peak, 1f, 6f);
+                gain = Mathf.Lerp(gain, want, want < gain ? 0.7f : 0.2f);
+            }
+            // Entre palabras (modo seguido) el fondo se deja bajo en vez de amplificarlo: menos soplido
+            float use = voiced || hang > 0 ? gain : Mathf.Min(gain, 1f) * 0.5f;
+            for (int i = 0; i < Chunk; i++)
+            {
+                float v = chunk[i] * Mathf.Lerp(lastGain, use, (float)i / Chunk);
+                // Limitador suave: los picos se redondean en vez de recortarse (el recorte suena a voz rota)
+                float m = Mathf.Abs(v);
+                if (m > 0.7f) v = Mathf.Sign(v) * (0.7f + 0.3f * (1f - Mathf.Exp(-(m - 0.7f) / 0.3f)));
+                chunk[i] = v;
+            }
+            lastGain = use;
             Level = Mathf.Clamp01(peak * gain);
             // Tampoco se habla al vacío: solo si hay alguien al alcance de la voz
             if (Net.I.NearbyTeammate(Player.I.transform.position, Range) == null) continue;

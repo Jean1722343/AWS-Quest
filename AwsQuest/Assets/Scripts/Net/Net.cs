@@ -316,8 +316,8 @@ public class Net : MonoBehaviour
             while ((outbox.Count > 0 || pendingMove != null) && ws.State == WebSocketState.Open)
             {
                 string next;
-                if (outbox.Count > 0) next = outbox.Dequeue();
-                else { next = pendingMove; pendingMove = null; }
+                if (pendingMove != null) { next = pendingMove; pendingMove = null; }
+                else next = outbox.Dequeue();
                 var bytes = Encoding.UTF8.GetBytes(next);
                 await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
             }
@@ -357,8 +357,8 @@ public class Net : MonoBehaviour
     void Flush()
     {
         if (!connected) return;
-        while (outbox.Count > 0) WsSend(outbox.Dequeue());
         if (pendingMove != null) { WsSend(pendingMove); pendingMove = null; }
+        while (outbox.Count > 0) WsSend(outbox.Dequeue());
     }
 
     void OnDestroy() { if (I == this) I = null; }
@@ -376,6 +376,7 @@ public class RemotePlayer : MonoBehaviour
     Cody rig;
     public void SetSkin(int skin) { if (rig != null) rig.SetSkin(skin); }
     TextMesh tag;
+    GameObject micIcon;
     int anim, emote = -1;
 
     // Interpolación de instantáneas: se guarda lo que llega con su marca de tiempo y se dibuja con un pequeño
@@ -397,6 +398,17 @@ public class RemotePlayer : MonoBehaviour
         rp.tag = Geo.Label(go.transform, name, new Vector3(0, 3.4f, 0), 0.08f, color);
         rp.tag.fontStyle = FontStyle.Bold;
         rp.lastSeen = Time.unscaledTime;
+        // Micrófono que aparece sobre su cabeza mientras habla
+        var mic = new GameObject("Micro");
+        mic.transform.SetParent(go.transform, false);
+        mic.transform.localPosition = new Vector3(0, 4.15f, 0);
+        mic.AddComponent<Billboard>();
+        Geo.Mesh(Geo.Primitive(PrimitiveType.Quad), mic.transform, "Fondo", new Vector3(0, 0, 0.02f), Vector3.one * 0.95f,
+                 Mat.DecalInstance(new Color(0.9f, 0.2f, 0.2f, 0.95f), Icons.Get("orb").texture));
+        Geo.Mesh(Geo.Primitive(PrimitiveType.Quad), mic.transform, "Icono", Vector3.zero, Vector3.one * 0.62f,
+                 Mat.DecalInstance(Color.white, Icons.Get("mic").texture));
+        mic.SetActive(false);
+        rp.micIcon = mic;
         return rp;
     }
 
@@ -493,8 +505,41 @@ public class RemotePlayer : MonoBehaviour
     int voiceIndex;
     double nextVoice;
     float lastVoice = -10f;
-    /// <summary>Colchón de la voz contra los retrasos de la red (segundos).</summary>
-    const double VoiceCushion = 0.3;
+    /// <summary>Colchón de la voz contra los retrasos de la red (segundos): crece si los trozos llegan tarde.</summary>
+    double voiceCushion = 0.3;
+    float lastLate = -100f;
+    readonly float[] carry = new float[3];
+    double resPhase;
+    /// <summary>Veces que la voz se quedó sin datos (un corte audible), para diagnóstico.</summary>
+    public int VoiceGaps { get; private set; }
+
+    /// <summary>
+    /// Pasa un trozo a la frecuencia de la salida de audio con interpolación cúbica, usando las últimas muestras del
+    /// trozo anterior: así la unión entre trozos es continua. Antes cada trozo se remuestreaba por separado y cada
+    /// cuarto de segundo se oía un pequeño chasquido.
+    /// </summary>
+    float[] Resample(float[] src, int srcRate, int dstRate)
+    {
+        int n = src.Length;
+        double step = (double)srcRate / dstRate;
+        var dst = new float[(int)((n - resPhase) / step) + 2];
+        int count = 0;
+        double p = resPhase;
+        while (p < n && count < dst.Length)
+        {
+            double q = p - 2.0;
+            int i = (int)System.Math.Floor(q);
+            float f = (float)(q - i);
+            float x0 = i - 1 >= 0 ? src[i - 1] : carry[i + 2], x1 = i >= 0 ? src[i] : carry[i + 3],
+                  x2 = i + 1 >= 0 ? src[i + 1] : carry[i + 4], x3 = i + 2 >= 0 ? src[i + 2] : carry[i + 5];
+            dst[count++] = x1 + 0.5f * f * (x2 - x0 + f * (2f * x0 - 5f * x1 + 4f * x2 - x3 + f * (3f * (x1 - x2) + x3 - x0)));
+            p += step;
+        }
+        resPhase = p - n;
+        for (int k = 0; k < 3; k++) carry[k] = src[n - 3 + k];
+        if (count != dst.Length) System.Array.Resize(ref dst, count);
+        return dst;
+    }
 
     public bool Speaking { get { return Time.unscaledTime - lastVoice < 0.7f; } }
     /// <summary>Trozos de voz programados desde que empezó la partida (diagnóstico).</summary>
@@ -511,12 +556,13 @@ public class RemotePlayer : MonoBehaviour
         try { bytes = System.Convert.FromBase64String(data); }
         catch (System.FormatException) { return; }
         if (bytes.Length < 200 || bytes.Length > 9000) return;
-        int rate = bytes.Length >= 3000 ? VoiceChat.Rate : 8000;   // los juegos antiguos envían a 8 kHz
+        int srcRate = bytes.Length >= 3000 ? VoiceChat.Rate : 8000;   // los juegos antiguos envían a 8 kHz
+        int rate = AudioSettings.outputSampleRate > 8000 ? AudioSettings.outputSampleRate : 48000;
         var samples = VoiceChat.Decode(bytes);
         if (voices == null)
         {
-            voices = new AudioSource[6];
-            voiceClips = new AudioClip[6];
+            voices = new AudioSource[10];
+            voiceClips = new AudioClip[10];
             for (int k = 0; k < voices.Length; k++)
             {
                 var v = gameObject.AddComponent<AudioSource>();
@@ -532,7 +578,21 @@ public class RemotePlayer : MonoBehaviour
         }
         double now = AudioSettings.dspTime;
         // Empieza a hablar (o hubo un corte), o se acumuló demasiado retraso: se vuelve a colocar con su colchón
-        if (nextVoice < now + 0.04 || nextVoice > now + 1.0) nextVoice = now + VoiceCushion;
+        bool restart = nextVoice < now + 0.03 || nextVoice > now + voiceCushion + 1.0;
+        if (restart)
+        {
+            // Si seguía hablando y aun así se acabaron los datos, la red va con retraso: más colchón la próxima vez
+            if (Time.unscaledTime - lastVoice < 0.8f) { voiceCushion = System.Math.Min(0.8, voiceCushion + 0.12); lastLate = Time.unscaledTime; VoiceGaps++; }
+            nextVoice = now + voiceCushion;
+            carry[0] = carry[1] = carry[2] = 0f;
+            resPhase = 0.0;
+            // Entrada suave: sin chasquido al empezar a mitad de una onda
+            int fade = Mathf.Min(samples.Length, srcRate / 100);
+            for (int k = 0; k < fade; k++) samples[k] *= (float)k / fade;
+        }
+        else if (Time.unscaledTime - lastLate > 25f && voiceCushion > 0.3) { voiceCushion = System.Math.Max(0.3, voiceCushion - 0.1); lastLate = Time.unscaledTime; }
+        samples = Resample(samples, srcRate, rate);
+        if (samples.Length == 0) return;
         int i = voiceIndex;
         voiceIndex = (voiceIndex + 1) % voices.Length;
         var clip = voiceClips[i];
@@ -552,7 +612,13 @@ public class RemotePlayer : MonoBehaviour
 
     void Update()
     {
-        if (tag != null) tag.color = Speaking ? new Color(1f, 0.95f, 0.3f) : Tint;
+        bool speaking = Speaking;
+        if (tag != null) tag.color = speaking ? new Color(1f, 0.95f, 0.3f) : Tint;
+        if (micIcon != null)
+        {
+            if (micIcon.activeSelf != speaking) micIcon.SetActive(speaking);
+            if (speaking) micIcon.transform.localScale = Vector3.one * (1f + 0.12f * Mathf.Sin(Time.unscaledTime * 9f));
+        }
         Interpolate();
     }
 
@@ -561,8 +627,9 @@ public class RemotePlayer : MonoBehaviour
         if (buffer.Count == 0) return;
         float dt = Mathf.Max(Time.unscaledDeltaTime, 0.0001f);
         // Colchón: un envío (0,1 s) más lo que se retrasa la red, cambiando poco a poco para que no se note
-        float wantDelay = Mathf.Clamp(0.13f + lateness * 1.25f, 0.15f, 0.7f);
-        delay = Mathf.MoveTowards(delay, wantDelay, dt * 0.12f);
+        float wantDelay = Mathf.Clamp(0.13f + lateness * 1.25f, 0.15f, 0.9f);
+        // El colchón crece rápido cuando la red empeora (para no quedarse sin datos) y se encoge despacio
+        delay = Mathf.MoveTowards(delay, wantDelay, dt * (wantDelay > delay ? 0.8f : 0.08f));
         double rt = Time.unscaledTimeAsDouble + offset - delay;   // instante que se dibuja, en el reloj del remitente
         while (buffer.Count > 2 && buffer[1].t <= rt) buffer.RemoveAt(0);
 
@@ -593,6 +660,12 @@ public class RemotePlayer : MonoBehaviour
             pos = Vector3.Lerp(a.p, b.p, k);
             rot = Mathf.LerpAngle(a.r, b.r, k);
         }
+        // Lo que se dibuja persigue a esa posición con un tope de velocidad: cuando llega un grupo de mensajes
+        // atrasados, el otro Cody corre hasta su sitio en vez de aparecer de golpe unos metros más allá.
+        // Solo salta de verdad si la distancia es de viaje rápido o reaparición.
+        Vector3 gap = pos - lastDrawn;
+        float gapLen = gap.magnitude;
+        if (gapLen > 0.01f && gapLen < 14f) pos = lastDrawn + gap * Mathf.Min(1f, Mathf.Max(15f, gapLen * 7f) * dt / gapLen);
         Vector3 step = pos - lastDrawn;
         step.y = 0f;
         float speed = step.magnitude / dt;

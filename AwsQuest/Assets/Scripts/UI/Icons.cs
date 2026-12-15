@@ -31,6 +31,12 @@ public static class Icons
             case "heart": Heart(a, 1f); break;
             case "heart_bg": Heart(a, 1.0f); Hollow(a, Heart(new float[S * S], 0.7f)); break;
             case "orb": Disc(a, 64, 64, 46); break;
+            case "mic":
+                Ring(a, 64, 66, 27, 8);
+                Erase(a, (x, y) => 66f - y);                       // del aro solo queda la mitad de abajo: el soporte
+                Box(a, 51, 62, 77, 98); Disc(a, 64, 98, 13); Disc(a, 64, 62, 13);   // la cápsula
+                Line(a, 64, 39, 64, 22, 8); Line(a, 44, 20, 84, 20, 8);            // el pie
+                break;
             case "ring": Ring(a, 64, 64, 59, 7); break;
             case "burst": Poly(a, Star()); break;
             case "arrow": Poly(a, new[] { new Vector2(64, 120), new Vector2(110, 62), new Vector2(80, 62), new Vector2(80, 10), new Vector2(48, 10), new Vector2(48, 62), new Vector2(18, 62) }); break;
