@@ -40,9 +40,9 @@
     // El botón derecho del ratón gira la cámara: que no abra el menú del navegador
     canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
     var config = {
-      dataUrl: "Build/3ec3086e1d44f5d77ceefd4e87b9e9d4.data.br",
-      frameworkUrl: "Build/36648fb4f06607a0d2a275ed6f6379a3.framework.js.br",
-      codeUrl: "Build/c34cf708025fad6b9ee3d2900c57ee8e.wasm.br",
+      dataUrl: "Build/9c2682b8de3c66b513187e532e6e4689.data.br",
+      frameworkUrl: "Build/c414f92c7486898e72663648ba2baee5.framework.js.br",
+      codeUrl: "Build/78b22fe6f2396a87d43c470408682ef4.wasm.br",
       streamingAssetsUrl: "StreamingAssets",
       companyName: "AWSQuest",
       productName: "AWS Quest",
@@ -50,7 +50,7 @@
     };
     if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) config.devicePixelRatio = Math.min(window.devicePixelRatio, 1.5);
     var script = document.createElement("script");
-    script.src = "Build/6fe1c8c597c0bf7b1bb62ff49b4bc9bd.loader.js";
+    script.src = "Build/69b6aaf483f12887ce45958756d90e56.loader.js";
     script.onload = function () {
       createUnityInstance(canvas, config, function (progress) {
         document.querySelector("#fill").style.width = (100 * progress) + "%";
