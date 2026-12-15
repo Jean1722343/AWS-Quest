@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>RPG de acción en mundo abierto para celular donde aprendes los servicios de AWS lanzándolos como hechizos.</b><br>
-  Proyecto para el hackathon de Código Facilito · Unity 6 · Android, web y mandos de Xbox y PlayStation
+  Proyecto para el Hackathon «AWS desde Cero» de Código Facilito y AWS · Unity 6 · Web (teclado y ratón), Android y mandos de Xbox y PlayStation
 </p>
 
 <p align="center">
@@ -15,6 +15,46 @@
 </p>
 
 ![Pantalla de título](docs/capturas/title.png)
+
+## Resumen para el jurado
+
+| Entregable | Dónde está |
+|---|---|
+| **Demo en línea** (página web funcional, sin instalar nada) | https://d38ml420q761te.cloudfront.net · se juega con teclado y ratón; pulsa **H** para ver los controles |
+| **App para Android** | https://d38ml420q761te.cloudfront.net/descargas/AwsQuest.apk |
+| **Repositorio público + README** | Este repositorio: código del juego en [`AwsQuest/`](AwsQuest) y de la nube en [`backend/`](backend) |
+| **Infraestructura como código** | [`backend/template.yaml`](backend/template.yaml) (AWS CloudFormation) y [`backend/deploy.py`](backend/deploy.py) |
+
+### El problema y la solución (impacto tecnológico)
+
+Aprender AWS desde cero es difícil porque es abstracto: decenas de servicios con nombres parecidos, documentación larga y ninguna forma de «ver» qué hace cada uno hasta que algo se rompe en producción. Quien empieza suele memorizar definiciones para un examen sin entender **cuándo** usar cada servicio ni **qué pasa** cuando se usa mal.
+
+**AWS Quest convierte ese temario en un juego**: cada servicio es un hechizo que se lanza, cada combinación de hechizos es una arquitectura real con su diagrama, y cada jefe es un error de arquitectura que hay que vencer (datos sin ciclo de vida, una sola instancia al 100 % de CPU, un `Scan` de tabla completa, un DDoS sin CDN, el usuario raíz sin MFA y la caída total sin redundancia).
+
+| A quién le sirve | Cómo lo usa |
+|---|---|
+| **Estudiantes** que preparan AWS Cloud Practitioner | Historia de 22 capítulos con lecciones animadas sobre diagramas, 48 preguntas de certificación explicadas y una Biblioteca con 22 fichas de servicios y tarjetas de repaso |
+| **Bootcamps y docentes** | Cuatro salas multijugador con chat de voz por proximidad: la clase entra a la misma sala, derrota jefes en equipo y compite en el ranking mundial |
+| **Empresas** (incorporación de personal técnico y no técnico) | Media hora de juego deja claros los conceptos de almacenamiento, cómputo, bases de datos, CDN, permisos y alta disponibilidad, sin abrir una cuenta de AWS ni arriesgar una factura |
+| **Comunidad** | Duelos en el Coliseo, incidente global cooperativo y enemigos y jefes compartidos en tiempo real |
+
+Lo que el jugador se lleva aprendido: para qué sirven S3, Lambda, EC2, DynamoDB, CloudFront e IAM; ocho patrones de arquitectura (web global, API sin servidores, alta disponibilidad, perímetro seguro...); fragmentos reales de AWS CLI, boto3, políticas IAM y CloudFormation; y, en el apartado «Así se hizo este juego», la arquitectura real del propio proyecto.
+
+### Por qué es mejor que las alternativas (innovación)
+
+| Frente a... | Ventaja técnica de AWS Quest |
+|---|---|
+| Cursos en vídeo y documentación | Se aprende haciendo: la pregunta de cada lección se responde tocando el propio diagrama de arquitectura, y el error se ve (un jefe) en vez de leerse |
+| Juegos multijugador con servidores dedicados | **No hay ningún servidor encendido.** El tiempo real funciona con API Gateway WebSocket + Lambda + DynamoDB: cuesta prácticamente cero sin jugadores y escala solo. Los enemigos y los jefes compartidos se resuelven sin servidor de juego: un jugador los simula (el dueño) y los demás ven marionetas sincronizadas, con herencia automática si el dueño se va |
+| Chats de voz con servicios aparte | La voz por proximidad viaja comprimida por el mismo WebSocket del juego y se oye en 3D: no hay otro servicio que desplegar ni mantener |
+| Juegos 3D de cientos de megas | El mundo, los personajes, la interfaz, la música y los efectos se generan por código: la versión web pesa unos 45 MB comprimida y el APK 49 MB, y se sirven desde el borde con CloudFront y Brotli |
+| Proyectos difíciles de reproducir | Toda la nube está en una plantilla de CloudFormation y se despliega con un comando desde AWS CloudShell; borrarla es otro comando |
+
+Rendimiento y consumo: 10 posiciones por segundo por jugador solo cuando hay compañía (un latido cada 3 s a solas), movimiento remoto suavizado por interpolación con marcas de tiempo, lista de conexiones en caché en la Lambda para no leer DynamoDB en cada mensaje, y TTL en las conexiones para que la tabla se limpie sola.
+
+### Servicios de AWS utilizados
+
+Siete servicios, todos sin servidores: **Amazon S3**, **Amazon CloudFront**, **Amazon API Gateway** (HTTP y WebSocket), **AWS Lambda**, **Amazon DynamoDB**, **AWS IAM** y **AWS CloudFormation**. El diagrama, los flujos y el costo están en [Arquitectura en AWS](#arquitectura-en-aws). Además, el propio juego enseña otros 15 servicios en su Biblioteca (EBS, Route 53, VPC, WAF, Kinesis, Glacier, Bedrock, Auto Scaling, Multi-AZ...).
 
 ## La historia
 
@@ -41,8 +81,10 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 - **Aspectos de Cody**: ocho colores para elegir en Ajustes; los demás jugadores te ven con el tuyo.
 - **Diálogos con retrato en vivo**: junto al texto se ve la cara de quien habla, tomada del propio personaje del mundo.
 - **Biblioteca de AWS**: 22 fichas de servicios para estudiar, con tarjetas de repaso que dan experiencia y créditos, y «Así se hizo este juego», que explica la arquitectura real del proyecto.
-- **Chat de voz por proximidad**: habla con los Codys que tengas cerca; al alejarte, la voz se va perdiendo. El micrófono puede ir «Seguido» (audio continuo) o «Por voz» (solo se envía cuando hablas).
+- **Chat de voz por proximidad**: habla con los Codys que tengas cerca; al alejarte, la voz se va perdiendo. El micrófono puede ir «Seguido» (audio continuo) o «Por voz» (solo se envía cuando hablas), y sobre la cabeza de quien habla aparece un micrófono (y su nombre en pantalla).
 - **Coliseo de duelos**: reta a otro jugador de tu sala y apuesta créditos; quien pierde le paga al ganador.
+- **Jefes en equipo**: si alguien de tu sala pelea con un jefe, lo ves en su arena y puedes unirte, tengas el nivel que tengas y aunque ya lo hubieras derrotado. Cada refuerzo sube la dificultad (+80 % de vida y +25 % de daño), los ataques del jefe caen en el mismo sitio para todos y, al derrotarlo, quien lo empezó avanza su historia y los refuerzos cobran su recompensa.
+- **Teclado y ratón**: en computadora y en la versión web cada botón muestra su tecla, el joystick táctil se oculta, el clic izquierdo ataca, el botón derecho gira la cámara y la tecla H enseña todos los controles; el entrenamiento se explica con teclas.
 - **Chat rápido y señales**: seis frases que ven los jugadores de tu sala; «¡Vengan aquí!» y «¡Necesito ayuda!» marcan tu posición en su mapa.
 - **Lord Downtime, un jefe final que no se queda quieto**: persigue a Cody a zancadas con pisadas que hacen temblar la cámara, lo rodea, encadena tajos de espada, embiste y cae encima de un salto aplastante.
 - **Cinemática final**: la tormenta se disipa sobre el castillo, los Núcleos de Servicio se reencienden uno a uno, la disponibilidad vuelve al 99,99 %, la Villa Bucket lo celebra con fuegos artificiales y Cody regresa a la plaza del pueblo.
@@ -147,27 +189,31 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 
 ## Controles
 
-| Acción | Celular | Mando Xbox / PlayStation | Teclado |
+| Acción | Celular | Mando Xbox / PlayStation | Teclado y ratón |
 |---|---|---|---|
-| Moverse | Joystick izquierdo | Stick izquierdo | WASD |
+| Moverse | Joystick izquierdo | Stick izquierdo | WASD o flechas |
 | Cámara | Arrastrar en la mitad derecha; pellizcar con dos dedos para acercar o alejar | Stick derecho | Clic derecho + ratón; rueda para el zoom |
 | Saltar (en el agua: bucear / subir) | Flecha blanca | A / ✕ | Espacio |
 | Correr | Rayo amarillo (gasta capacidad) | Mantener B / ○ | Shift |
-| Atacar (combo) | Atacar (espada) | X / □ | J o clic |
+| Atacar (combo) | Atacar (espada) | X / □ | J o clic izquierdo |
 | Patada (en el aire: patada voladora) | Patada (bota) | Y / △ (si no hay nada con qué interactuar) | F |
-| Rodar | Rodar | B / ○ | K |
+| Rodar | Rodar | B / ○ | K o C |
+| Definitiva | Estrella morada | Pulsar un stick | R |
 | Disparar Objetos S3 | S3 | Cruceta derecha | L |
-| Interactuar | Botón naranja contextual | Y / △ | E |
+| Interactuar y pasar diálogos | Botón naranja contextual; tocar el diálogo | Y / △ | E (diálogos: también Espacio o Enter) |
 | Hechizos λ, EC2, DDB, CF, IAM | Botones de colores | RB, RT, LB, LT y cruceta arriba (R1, R2, L1, L2 en PlayStation) | 1 a 5 |
 | Curarse (Snapshot EBS) | EBS | Cruceta abajo | Q |
-| Emotes | Emotes | Cruceta izquierda, Select | — |
-| Menú | Menú | Start / Options | Tab |
+| Emotes y chat rápido | Emotes | Cruceta izquierda, Select | T |
+| Micrófono | Micrófono | — | V |
+| Mapa · Equipo | Menú | Menú | M · I |
+| Menú y cerrar ventanas | Menú | Start / Options | Tab o Esc |
+| Ver todos los controles | Ajustes > Teclado y ratón | — | H o F1 |
 
-Al usar un mando, los controles táctiles se ocultan y los menús se navegan con la cruceta.
+Al usar un mando, los controles táctiles se ocultan y los menús se navegan con la cruceta. Con teclado y ratón, cada botón de la pantalla muestra su tecla y también se puede pulsar con el ratón.
 
 ## Arquitectura en AWS
 
-El juego usa seis servicios de AWS, todos sin servidores y definidos en una sola plantilla de CloudFormation ([`backend/template.yaml`](backend/template.yaml)), en la región `us-east-1`.
+El juego usa siete servicios de AWS, todos sin servidores y definidos en una sola plantilla de CloudFormation ([`backend/template.yaml`](backend/template.yaml)), en la región `us-east-1`.
 
 ```mermaid
 flowchart LR
@@ -280,6 +326,8 @@ AwsQuest/Assets/
 │   ├── Net/Net.cs           Multijugador (WebSocket nativo en celular y puente JavaScript en la web)
 │   ├── Net/Duel.cs          Duelos del Coliseo entre jugadores, con apuesta de créditos
 │   ├── Net/EnemySync.cs     Enemigos compartidos entre los jugadores de una sala
+│   ├── Net/BossSync.cs      Jefes en equipo: el dueño simula al jefe y los refuerzos lo ven y lo golpean
+│   ├── Net/VoiceChat.cs     Chat de voz por proximidad (captura, filtrado y compresión)
 │   ├── LeaderboardUI.cs     Ranking mundial
 │   └── AudioFx.cs           Música y efectos sintetizados, y voces
 ├── Resources/Shaders/       Cel shading con contorno, cielo, agua, partículas y áreas de ataque
@@ -297,6 +345,8 @@ backend/
 - **Partida completa automatizada** en Unity: recorre los 21 capítulos (incluidos los 7 pasos del entrenamiento), derrota a los 6 jefes, completa las 6 misiones secundarias, una mazmorra y un contrato de gremio, y prueba la tienda, las combinaciones, el Taller de Arquitectura, entrar y salir de las casas, el Amuleto Multi-AZ, la caída y reaparición de Cody y el guardado y el calamar que solo se derrota buceando (54 comprobaciones). Las salas del multijugador tienen su propia prueba local y una prueba real contra AWS con dos clientes WebSocket.
 - **Capturas automáticas** de título, pueblo, combate, jefe, lago, montañas, emotes, menús, diagramas, examen y gremio.
 - **Enemigos compartidos y cámara**: un jugador simulado (Node, contra el servidor real) toma el control de un enemigo, lo mueve, ataca a Cody, recibe sus golpes y lo declara muerto, mientras la prueba mide que la cámara no gira ni se desplaza al pegar y saltar.
+- **Jefes en equipo**: un jugador simulado hace primero de dueño de un jefe (el juego lo ve, se une, recibe sus ataques, lo golpea y cobra al caer) y después de refuerzo del jefe del juego (sube su vida y le llega el daño).
+- **Duelos**: un rival simulado acepta un reto y pierde, y después reta él con el menú del juego abierto.
 - **Backend**: pruebas locales de las dos Lambdas (validación de datos, mejor puntuación, difusión y conexiones caídas), plantilla validada con `cfn-lint` y prueba real contra AWS con dos clientes WebSocket.
 
 ## Créditos
