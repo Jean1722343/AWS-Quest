@@ -61,9 +61,12 @@ public static class UIFactory
 
     public static void EnsureEventSystem()
     {
-        if (EventSystem.current != null) return;
+        // En un celular el dedo siempre se mueve unos píxeles al tocar. Con el umbral por defecto (10 px) ese toque
+        // contaba como un arrastre de la lista y el botón no hacía nada («a veces no deja comprar»): ahora son unos 2,5 mm.
+        int drag = Mathf.Max(12, Mathf.RoundToInt(Screen.dpi > 50f ? Screen.dpi * 0.1f : Mathf.Min(Screen.width, Screen.height) * 0.03f));
+        if (EventSystem.current != null) { EventSystem.current.pixelDragThreshold = drag; return; }
         var es = new GameObject("EventSystem");
-        es.AddComponent<EventSystem>();
+        es.AddComponent<EventSystem>().pixelDragThreshold = drag;
 #if ENABLE_INPUT_SYSTEM
         var module = es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
         module.AssignDefaultActions();
