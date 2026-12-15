@@ -79,13 +79,13 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 - **Historia de origen cinemática**: el reino flotante visto desde lejos, los cinco Núcleos de Servicio, Lord Downtime surgiendo del abismo y sus generales, narrada con voz.
 - **Lecciones animadas**: cada servicio se explica flecha a flecha sobre su diagrama y termina con una pregunta que se responde tocando el nodo correcto; un rótulo lo indica, las cajas laten y al segundo fallo aparece una pista.
 - **«¿Qué hago ahora?»**: al tocar el panel de misión se abre una guía con los pasos concretos de la misión que sigues, y si pasas un rato sin acercarte al objetivo, un aviso te recuerda hacia dónde ir.
-- **Aspectos de Cody**: ocho colores para elegir en Ajustes; los demás jugadores te ven con el tuyo.
+- **Aspectos de Cody**: ocho colores para elegir en la pantalla de título (debajo del propio Cody) o en Ajustes; viene elegido el clásico y los demás jugadores te ven con el tuyo.
 - **Diálogos con retrato en vivo**: junto al texto se ve la cara de quien habla, tomada del propio personaje del mundo.
 - **Biblioteca de AWS**: 22 fichas de servicios para estudiar, con tarjetas de repaso que dan experiencia y créditos, y «Así se hizo este juego», que explica la arquitectura real del proyecto.
 - **Chat de voz por proximidad**: habla con los Codys que tengas cerca; al alejarte, la voz se va perdiendo. El micrófono puede ir «Seguido» (audio continuo) o «Por voz» (solo se envía cuando hablas), y sobre la cabeza de quien habla aparece un micrófono (y su nombre en pantalla).
 - **Coliseo de duelos**: reta a otro jugador de tu sala y apuesta créditos; quien pierde le paga al ganador.
 - **Jefes en equipo**: si alguien de tu sala pelea con un jefe, lo ves en su arena y puedes unirte, tengas el nivel que tengas y aunque ya lo hubieras derrotado. Cada refuerzo sube la dificultad (+80 % de vida y +25 % de daño), los ataques del jefe caen en el mismo sitio para todos y, al derrotarlo, quien lo empezó avanza su historia y los refuerzos cobran su recompensa.
-- **Teclado y ratón**: en computadora y en la versión web cada botón muestra su tecla, el joystick táctil se oculta, cada clic izquierdo es un ataque, el botón derecho gira la cámara, la rueda acerca o aleja y la tecla H enseña todos los controles; el entrenamiento se explica con teclas.
+- **Teclado y ratón**: en computadora y en la versión web cada botón muestra su tecla, el joystick táctil se oculta, cada clic izquierdo es un ataque (y si se mantiene, Cody sigue golpeando), las flechas o el botón derecho giran la cámara, la rueda acerca o aleja, una tarjeta en pantalla recuerda las teclas y la tecla H enseña todos los controles; el entrenamiento se explica con teclas.
 - **Chat rápido y señales**: seis frases que ven los jugadores de tu sala; «¡Vengan aquí!» y «¡Necesito ayuda!» marcan tu posición en su mapa.
 - **Lord Downtime, un jefe final que no se queda quieto**: persigue a Cody a zancadas con pisadas que hacen temblar la cámara, lo rodea, encadena tajos de espada, embiste y cae encima de un salto aplastante.
 - **Cinemática final**: la tormenta se disipa sobre el castillo, los Núcleos de Servicio se reencienden uno a uno, la disponibilidad vuelve al 99,99 %, la Villa Bucket lo celebra con fuegos artificiales y Cody regresa a la plaza del pueblo.
@@ -184,7 +184,7 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 | **Exploración** | Mapa con niebla, torres Route 53 de viaje rápido, casas con interior, nado y buceo, día y noche | DNS como «guía» para llegar a donde quieres |
 | **Multijugador** | Cuatro salas; ves a otros jugadores con su arma y su armadura, sus bailes y sus hazañas; chat rápido con señales en el mapa, lista de jugadores con «Ir con…», botín de jefe y curación compartidos; la dificultad sube con los jugadores de la sala; incidente global cooperativo. Los enemigos del mundo son compartidos: cada uno lo simula un jugador y los demás lo ven moverse, atacar y morir igual; los golpes de todos le restan vida y la recompensa es para todos los cercanos. El movimiento de los demás se dibuja con interpolación de instantáneas (cada posición lleva su marca de tiempo y se reproduce con un pequeño colchón que se adapta a la red) y la hora del día sale del reloj mundial, así que es la misma para todos | WebSockets con API Gateway, Lambda y DynamoDB |
 | **Coliseo** | Al este de Villa Bucket. Dos jugadores de la misma sala acuerdan una apuesta de 25, 50 o 100 créditos; cada uno la pone al empezar y el ganador se lleva las dos. Los dos luchan con 100 puntos de vida y cada golpe quita lo mismo sea cual sea el nivel; rodar esquiva. Gana quien deja al rival sin vida o quien tenga más a los 2 minutos; salir de la arena o desconectarse es rendirse | Eventos con código sobre la misma WebSocket API, sin servidor de juego dedicado |
-| **Chat de voz por proximidad** | Pulsa el micrófono y habla: los jugadores cercanos te oyen en 3D y la voz se apaga con la distancia (nítida a menos de 6 m, inaudible a partir de 45 m). En la versión web se escucha; para hablar hace falta la app de Android | Audio en tiempo real sobre la WebSocket API: 16 kHz, ley μ, trozos de 250 ms que se programan uno tras otro con un colchón de 0,3 s contra los cortes; puerta de ruido, ganancia automática y protección contra el eco |
+| **Chat de voz por proximidad** | Pulsa el micrófono y habla: los jugadores cercanos te oyen en 3D y la voz se apaga con la distancia (nítida a menos de 6 m, inaudible a partir de 45 m). Funciona igual en la app de Android y en la versión web (el navegador pide permiso para el micrófono) | Audio en tiempo real sobre la WebSocket API: 16 kHz, ley μ, trozos de 250 ms que se programan uno tras otro con un colchón de 0,3 s contra los cortes; puerta de ruido, ganancia automática y protección contra el eco |
 | **Biblioteca de AWS** | 22 fichas de estudio (qué es, cuándo usarlo, claves, ejemplo, facturación y pista de examen) con repaso de verdadero o falso, y el apartado «Así se hizo este juego» con cinco diagramas | Cómputo, almacenamiento, bases de datos, redes, seguridad, integración, operación e IA |
 | **Niveles de amenaza** | Normal, Incidente y Caos: enemigos más fuertes a cambio de más botín | — |
 | **Voces** | Todos los diálogos tienen voz y Cody dice una frase en cada baile: 136 clips con 18 voces distintas | — |
@@ -193,11 +193,11 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 
 | Acción | Celular | Mando Xbox / PlayStation | Teclado y ratón |
 |---|---|---|---|
-| Moverse | Joystick izquierdo | Stick izquierdo | WASD o flechas |
-| Cámara | Arrastrar en la mitad derecha; pellizcar con dos dedos para acercar o alejar | Stick derecho | Clic derecho + ratón; rueda para el zoom |
+| Moverse | Joystick izquierdo | Stick izquierdo | W A S D |
+| Cámara | Arrastrar en la mitad derecha; pellizcar con dos dedos para acercar o alejar | Stick derecho | Flechas del teclado, o clic derecho + ratón; rueda para el zoom |
 | Saltar (en el agua: bucear / subir) | Flecha blanca | A / ✕ | Espacio |
 | Correr | Rayo amarillo (gasta capacidad) | Mantener B / ○ | Shift |
-| Atacar (combo) | Atacar (espada) | X / □ | Clic izquierdo en cualquier parte de la pantalla, o J |
+| Atacar (combo) | Atacar (espada) | X / □ | Clic izquierdo en cualquier parte de la pantalla (mantenlo para encadenar golpes), o J |
 | Patada (en el aire: patada voladora) | Patada (bota) | Y / △ (si no hay nada con qué interactuar) | F |
 | Rodar | Rodar | B / ○ | K o C |
 | Definitiva | Estrella morada | Pulsar un stick | R |
