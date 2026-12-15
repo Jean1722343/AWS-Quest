@@ -11,7 +11,8 @@
 
 <p align="center">
   <a href="https://d38ml420q761te.cloudfront.net"><b>Jugar en el navegador</b></a> ·
-  <a href="https://d38ml420q761te.cloudfront.net/descargas/AwsQuest.apk"><b>Descargar APK para Android</b></a>
+  <a href="https://d38ml420q761te.cloudfront.net/descargas/AwsQuest.apk"><b>Descargar APK para Android</b></a> ·
+  <a href="https://drive.google.com/file/d/1FGGLsqUYPsIqojrmLQuvEQ26hB-tEokG/view?usp=sharing"><b>Ver el vídeo de presentación (4:59)</b></a>
 </p>
 
 ![Cinemática inicial: Nubaria, Lord Downtime y el despertar de Cody](docs/capturas/inicio.gif)
