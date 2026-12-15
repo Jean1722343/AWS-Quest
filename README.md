@@ -85,7 +85,7 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 - **Chat de voz por proximidad**: habla con los Codys que tengas cerca; al alejarte, la voz se va perdiendo. El micrófono puede ir «Seguido» (audio continuo) o «Por voz» (solo se envía cuando hablas), y sobre la cabeza de quien habla aparece un micrófono (y su nombre en pantalla).
 - **Coliseo de duelos**: reta a otro jugador de tu sala y apuesta créditos; quien pierde le paga al ganador.
 - **Jefes en equipo**: si alguien de tu sala pelea con un jefe, lo ves en su arena y puedes unirte, tengas el nivel que tengas y aunque ya lo hubieras derrotado. Cada refuerzo sube la dificultad (+80 % de vida y +25 % de daño), los ataques del jefe caen en el mismo sitio para todos y, al derrotarlo, quien lo empezó avanza su historia y los refuerzos cobran su recompensa.
-- **Teclado y ratón**: en computadora y en la versión web cada botón muestra su tecla, el joystick táctil se oculta, cada clic izquierdo es un ataque (y si se mantiene, Cody sigue golpeando), las flechas o el botón derecho giran la cámara, la rueda acerca o aleja, una tarjeta en pantalla recuerda las teclas y la tecla H enseña todos los controles; el entrenamiento se explica con teclas.
+- **Teclado y ratón**: en computadora y en la versión web cada botón muestra su tecla, el joystick táctil se oculta, un clic sobre el juego captura el ratón y la cámara lo sigue como en los juegos de PC (Esc lo suelta; también valen las flechas), cada clic izquierdo es un golpe (y si se mantiene, Cody sigue golpeando), el clic derecho es la patada, la rueda acerca o aleja, una tarjeta en pantalla recuerda las teclas y la tecla H enseña todos los controles; el entrenamiento se explica con teclas.
 - **Chat rápido y señales**: seis frases que ven los jugadores de tu sala; «¡Vengan aquí!» y «¡Necesito ayuda!» marcan tu posición en su mapa.
 - **Lord Downtime, un jefe final que no se queda quieto**: persigue a Cody a zancadas con pisadas que hacen temblar la cámara, lo rodea, encadena tajos de espada, embiste y cae encima de un salto aplastante.
 - **Cinemática final**: la tormenta se disipa sobre el castillo, los Núcleos de Servicio se reencienden uno a uno, la disponibilidad vuelve al 99,99 %, la Villa Bucket lo celebra con fuegos artificiales y Cody regresa a la plaza del pueblo.
@@ -194,11 +194,11 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 | Acción | Celular | Mando Xbox / PlayStation | Teclado y ratón |
 |---|---|---|---|
 | Moverse | Joystick izquierdo | Stick izquierdo | W A S D |
-| Cámara | Arrastrar en la mitad derecha; pellizcar con dos dedos para acercar o alejar | Stick derecho | Flechas del teclado, o clic derecho + ratón; rueda para el zoom |
+| Cámara | Arrastrar en la mitad derecha; pellizcar con dos dedos para acercar o alejar | Stick derecho | Mover el ratón (un clic en el juego lo captura y Esc lo suelta) o flechas del teclado; rueda para el zoom |
 | Saltar (en el agua: bucear / subir) | Flecha blanca | A / ✕ | Espacio |
 | Correr | Rayo amarillo (gasta capacidad) | Mantener B / ○ | Shift |
 | Atacar (combo) | Atacar (espada) | X / □ | Clic izquierdo en cualquier parte de la pantalla (mantenlo para encadenar golpes), o J |
-| Patada (en el aire: patada voladora) | Patada (bota) | Y / △ (si no hay nada con qué interactuar) | F |
+| Patada (en el aire: patada voladora) | Patada (bota) | Y / △ (si no hay nada con qué interactuar) | Clic derecho, o F |
 | Rodar | Rodar | B / ○ | K o C |
 | Definitiva | Estrella morada | Pulsar un stick | R |
 | Disparar Objetos S3 | S3 | Cruceta derecha | L |
