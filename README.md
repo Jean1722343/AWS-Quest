@@ -20,6 +20,7 @@
 
 | Entregable | Dónde está |
 |---|---|
+| **Reto elegido** | **Videojuegos**: un videojuego original y jugable de principio a fin (prólogo, 20 capítulos, seis jefes, epílogo y créditos), con lógica, gráficos y mecánicas propias |
 | **Demo en línea** (página web funcional, sin instalar nada) | https://d38ml420q761te.cloudfront.net · se juega con teclado y ratón; pulsa **H** para ver los controles |
 | **App para Android** | https://d38ml420q761te.cloudfront.net/descargas/AwsQuest.apk |
 | **Repositorio público + README** | Este repositorio: código del juego en [`AwsQuest/`](AwsQuest) y de la nube en [`backend/`](backend) |
