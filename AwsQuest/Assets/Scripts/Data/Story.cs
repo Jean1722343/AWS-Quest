@@ -157,6 +157,29 @@ public static class Story
     };
 
     /// <summary>Pista de cada paso del entrenamiento: aparece si el jugador tarda en completarlo.</summary>
+    /// <summary>Los mismos pasos explicados para teclado y ratón (computadora y versión web).</summary>
+    public static readonly string[] TutorialStepsPc =
+    {
+        "Muévete con las teclas W, A, S, D (o con las flechas).",
+        "Mantén pulsado el botón derecho del ratón y muévelo hacia un lado. La rueda acerca y aleja la cámara.",
+        "Pulsa la barra espaciadora. Con Shift corres, aunque gasta capacidad.",
+        "Pulsa J (o haz clic izquierdo) tres veces seguidas: el tercer golpe es un giro de cola. Prueba también la patada con F y mézclalas: golpe, golpe, patada = ¡Ráfaga Lambda!",
+        "Pulsa K: eres invulnerable un instante. Úsalo cuando un enemigo brille.",
+        "En Amazon S3 cada archivo es un objeto que se guarda en un bucket con una petición PUT. Pulsa L mirando al bucket.",
+        "El bug te quitó vida. Un Snapshot EBS es una copia de seguridad de un disco: pulsa Q para restaurarte.",
+    };
+
+    public static readonly string[] TutorialHintsPc =
+    {
+        "Mantén pulsada la tecla W para avanzar; A y D van hacia los lados y S hacia atrás. El rayo de luz dorado marca el sitio.",
+        "Haz clic con el botón derecho en cualquier parte del juego y, sin soltarlo, mueve el ratón hacia un lado.",
+        "Es la barra espaciadora del teclado.",
+        "Acércate al muñeco de prácticas y pulsa J tres veces seguidas, sin pausas largas entre golpes.",
+        "Es la tecla K (también vale la C).",
+        "Colócate mirando al cubo azul y pulsa la tecla L tres veces.",
+        "Es la tecla Q.",
+    };
+
     public static readonly string[] TutorialHints =
     {
         "Pon el dedo en el círculo de abajo a la izquierda y arrástralo hacia donde quieras ir. El rayo de luz dorado marca el sitio.",

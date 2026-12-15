@@ -41,7 +41,12 @@ public class CameraDrag : MonoBehaviour, IDragHandler, IPointerDownHandler, IPoi
     readonly System.Collections.Generic.Dictionary<int, Vector2> origin = new System.Collections.Generic.Dictionary<int, Vector2>();
     readonly System.Collections.Generic.HashSet<int> moving = new System.Collections.Generic.HashSet<int>();
 
-    public void OnPointerDown(PointerEventData e) { fingers[e.pointerId] = e.position; origin[e.pointerId] = e.position; moving.Remove(e.pointerId); }
+    public void OnPointerDown(PointerEventData e)
+    {
+        fingers[e.pointerId] = e.position; origin[e.pointerId] = e.position; moving.Remove(e.pointerId);
+        // Con ratón, un clic izquierdo sobre el juego es un ataque
+        if (Game.Desktop && e.button == PointerEventData.InputButton.Left && Game.I != null && Game.I.player != null && !Game.I.Paused) Game.I.player.Attack();
+    }
     public void OnPointerUp(PointerEventData e) { fingers.Remove(e.pointerId); origin.Remove(e.pointerId); moving.Remove(e.pointerId); }
     void OnDisable() { fingers.Clear(); origin.Clear(); moving.Clear(); }
 
@@ -63,6 +68,7 @@ public class CameraDrag : MonoBehaviour, IDragHandler, IPointerDownHandler, IPoi
     public void OnDrag(PointerEventData e)
     {
         if (Game.I == null || Game.I.cam == null) return;
+        if (e.button != PointerEventData.InputButton.Left) return;   // el botón derecho del ratón ya gira la cámara por su cuenta
         float scale = 1080f / Mathf.Max(1, Screen.height);
         if (!Deliberate(e)) { fingers[e.pointerId] = e.position; return; }
         if (fingers.Count >= 2 && fingers.ContainsKey(e.pointerId))

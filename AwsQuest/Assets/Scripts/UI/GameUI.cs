@@ -174,9 +174,24 @@ public class GameUI : MonoBehaviour
             b.GetComponent<Image>().raycastTarget = true;
         }
         // Micrófono: chat de voz por proximidad con los jugadores cercanos
-        micButton = IconButton(hudRoot.transform, "stream", new Vector2(1, 1), new Vector2(-30 - topIcons.Length * 104, -30), 86, new Color(0.05f, 0.07f, 0.12f, 0.45f),
+        micButton = IconButton(hudRoot.transform, "mic", new Vector2(1, 1), new Vector2(-30 - topIcons.Length * 104, -30), 86, new Color(0.05f, 0.07f, 0.12f, 0.45f),
                                () => { if (VoiceChat.I != null) VoiceChat.I.Toggle(); }).GetComponent<Image>();
         micButton.raycastTarget = true;
+        // Quién está hablando ahora (además del micrófono que le sale encima de la cabeza)
+        speakRoot = UIFactory.Box(hudRoot.transform, "Hablando", new Color(0.03f, 0.05f, 0.1f, 0.62f));
+        speakRoot.sprite = Icons.Rounded;
+        speakRoot.type = Image.Type.Sliced;
+        speakRoot.raycastTarget = false;
+        UIFactory.Place(speakRoot.rectTransform, new Vector2(1, 1), new Vector2(-24, -204), new Vector2(470, 50));
+        var speakIcon = UIFactory.Box(speakRoot.transform, "Micro", new Color(1f, 0.85f, 0.3f));
+        speakIcon.sprite = Icons.Get("mic");
+        speakIcon.raycastTarget = false;
+        UIFactory.Place(speakIcon.rectTransform, new Vector2(0, 0.5f), new Vector2(10, 0), new Vector2(38, 38));
+        speakIcon.gameObject.AddComponent<TapPulse>().amount = 0.12f;
+        speakText = Txt(speakRoot.transform, "", 24, TextAnchor.MiddleLeft, Color.white, 0.13f, 0f, 0.98f, 1f, true);
+        speakText.raycastTarget = false;
+        speakText.resizeTextForBestFit = true; speakText.resizeTextMinSize = 15; speakText.resizeTextMaxSize = 24;
+        speakRoot.gameObject.SetActive(false);
         creditsText = Txt(hudRoot.transform, "", 30, TextAnchor.MiddleRight, Gold, 0.62f, 0.8f, 0.985f, 0.855f, true);
         creditsText.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
         BuildEmotePanel();
@@ -339,6 +354,13 @@ public class GameUI : MonoBehaviour
         interactBtn.gameObject.SetActive(false);
         ControlLayout.Register(interactBtn.image.rectTransform, "interact");
         ControlLayout.ApplyOpacity(controlsGroup);
+        // Teclado y ratón: cada botón enseña su tecla y el joystick táctil se oculta
+        stickGroup = stick.gameObject.AddComponent<CanvasGroup>();
+        foreach (var kv in ControlKeys)
+        {
+            var target = ControlLayout.Find(kv.Key);
+            if (target != null && kv.Key != "interact") keyBadges.Add(KeyBadge(target, kv.Value));
+        }
 
         // Ayuda de controles con mando
         padHint = Txt(hudRoot.transform, "Mando: A saltar · X atacar · B rodar (mantén: correr) · Y interactuar · RB RT LB LT y cruceta arriba/derecha: hechizos · abajo: curar · izquierda: saludar · Start: menú",
@@ -427,6 +449,69 @@ public class GameUI : MonoBehaviour
         t.raycastTarget = false;
         t.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.85f);
     }
+
+    /// <summary>Tecla de cada botón de la pantalla, para jugar con teclado.</summary>
+    public static readonly Dictionary<string, string> ControlKeys = new Dictionary<string, string>
+    {
+        { "attack", "J" }, { "dodge", "K" }, { "jump", "Espacio" }, { "kick", "F" }, { "sprint", "Shift" }, { "potion", "Q" }, { "ultimate", "R" },
+        { "spell0", "L" }, { "spell1", "1" }, { "spell2", "2" }, { "spell3", "3" }, { "spell4", "4" }, { "spell5", "5" }, { "interact", "E" }, { "joystick", "W A S D" },
+    };
+    readonly List<GameObject> keyBadges = new List<GameObject>();
+    CanvasGroup stickGroup;
+    bool keysShown;
+
+    GameObject KeyBadge(Transform parent, string key)
+    {
+        var bg = UIFactory.Box(parent, "Tecla", new Color(0.02f, 0.03f, 0.06f, 0.92f));
+        bg.sprite = Icons.RoundedSmall;
+        bg.type = Image.Type.Sliced;
+        bg.raycastTarget = false;
+        var rt = bg.rectTransform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(0, -4);
+        rt.sizeDelta = new Vector2(key.Length > 1 ? 24 + key.Length * 13 : 38, 34);
+        bg.gameObject.AddComponent<Outline>().effectColor = new Color(1, 1, 1, 0.55f);
+        var t = UIFactory.Label(bg.transform, key, 22, TextAnchor.MiddleCenter, Color.white);
+        t.fontStyle = FontStyle.Bold;
+        t.raycastTarget = false;
+        bg.gameObject.SetActive(false);
+        return bg.gameObject;
+    }
+
+    /// <summary>Ventana con todos los controles de teclado y ratón (tecla H o F1).</summary>
+    public void ShowControls()
+    {
+        var c = OpenModal("Controles de teclado y ratón", 1500, 880);
+        string[,] rows =
+        {
+            { "W  A  S  D  o flechas", "Moverse" }, { "Ratón: botón derecho + mover", "Girar la cámara" },
+            { "Rueda del ratón", "Acercar o alejar la cámara" }, { "Clic izquierdo  o  J", "Atacar (combo de 3 golpes)" },
+            { "F", "Patada (se combina con los golpes)" }, { "Espacio", "Saltar" },
+            { "K  o  C", "Rodar: invulnerable un instante" }, { "Shift (mantener)", "Correr" },
+            { "L", "Lanzar Objetos S3" }, { "1  2  3  4  5", "Hechizos: Lambda, EC2, DynamoDB, CloudFront, IAM" },
+            { "R", "Definitiva (cuando está cargada)" }, { "Q", "Curarse con un Snapshot EBS" },
+            { "E", "Hablar, abrir, interactuar" }, { "Espacio  ·  Enter  ·  E", "Pasar los diálogos" },
+            { "Tab  o  Esc", "Menú y cerrar ventanas" }, { "M   ·   I", "Mapa   ·   Equipo" },
+            { "V   ·   T", "Micrófono   ·   Emotes y chat rápido" }, { "H  o  F1", "Esta ayuda" },
+        };
+        int n = rows.GetLength(0), half = (n + 1) / 2;
+        for (int i = 0; i < n; i++)
+        {
+            int col = i / half, row = i % half;
+            float x0 = col * 0.5f + 0.005f, y1 = 1f - row * (0.88f / half), y0 = y1 - 0.88f / half + 0.012f;
+            var bg = UIFactory.Area(c, "Fila", new Color(1f, 1f, 1f, 0.06f), x0, y0, x0 + 0.49f, y1);
+            bg.sprite = Icons.Rounded;
+            bg.type = Image.Type.Sliced;
+            var key = Txt(bg.transform, rows[i, 0], 25, TextAnchor.MiddleCenter, Gold, 0.01f, 0f, 0.44f, 1f, true);
+            key.resizeTextForBestFit = true; key.resizeTextMinSize = 14; key.resizeTextMaxSize = 25;
+            var what = Txt(bg.transform, rows[i, 1], 24, TextAnchor.MiddleLeft, Color.white, 0.46f, 0f, 0.99f, 1f);
+            what.resizeTextForBestFit = true; what.resizeTextMinSize = 14; what.resizeTextMaxSize = 24;
+        }
+        Txt(c, "También puedes hacer clic en cualquier botón de la pantalla, y conectar un mando de Xbox o PlayStation.", 23, TextAnchor.MiddleCenter,
+            new Color(0.8f, 0.86f, 1f), 0.01f, 0f, 0.99f, 0.1f);
+    }
+
 
     GameObject ActionButton(string icon, Color c, Vector2 anchor, Vector2 pos, float size, Action onPress)
     {
@@ -538,6 +623,17 @@ public class GameUI : MonoBehaviour
         hpFrame.effectColor = hp01 < 0.3f ? Color.Lerp(new Color(1f, 0.2f, 0.15f, 1f), new Color(1f, 0.85f, 0.5f, 0.6f), 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 9f))
                                          : new Color(1f, 0.85f, 0.5f, 0.6f);
         xpRing.fillAmount = Mathf.Clamp01((float)s.xp / SaveData.XpToNext(s.level));
+        if (speakRoot != null && Time.unscaledTime >= speakCheck)
+        {
+            speakCheck = Time.unscaledTime + 0.2f;
+            string names = "";
+            if (VoiceChat.I != null && VoiceChat.I.Talking && VoiceChat.I.Level > 0.12f) names = "Tú";
+            if (Net.I != null)
+                foreach (var rp in Net.I.Players)
+                    if (rp != null && rp.Speaking) names += (names.Length > 0 ? ", " : "") + rp.PlayerName;
+            if (speakRoot.gameObject.activeSelf != (names.Length > 0)) speakRoot.gameObject.SetActive(names.Length > 0);
+            if (names.Length > 0) speakText.text = "Hablando: " + names;
+        }
         if (micButton != null && VoiceChat.I != null)
         {
             bool talk = VoiceChat.I.Talking;
@@ -607,6 +703,13 @@ public class GameUI : MonoBehaviour
         if (hintPanel.activeSelf && Time.unscaledTime > hintUntil) hintPanel.SetActive(false);
         UpdateTutorialHighlight();
         controls.SetActive((!game.Paused || ControlLayout.Editing) && !game.PadActive);
+        bool desk = Game.Desktop && !ControlLayout.Editing;
+        if (desk != keysShown)
+        {
+            keysShown = desk;
+            foreach (var k in keyBadges) if (k != null) k.SetActive(desk);
+            if (stickGroup != null) { stickGroup.alpha = desk ? 0f : 1f; stickGroup.blocksRaycasts = !desk; }
+        }
         padHint.gameObject.SetActive(game.PadActive && !game.Paused);
         if (sprintButton != null) sprintButton.transform.localScale = Vector3.one * (game.player.sprinting ? 1.12f + Mathf.Sin(Time.unscaledTime * 10f) * 0.04f : 1f);
         SelectForGamepad();
@@ -678,7 +781,7 @@ public class GameUI : MonoBehaviour
         CurrentInteract = it;
         bool show = it != null;
         if (interactBtn.gameObject.activeSelf != show) interactBtn.gameObject.SetActive(show);
-        if (show) interactLabel.text = it.Label;
+        if (show) interactLabel.text = Game.Desktop ? "[E]  " + it.Label : it.Label;
     }
 
     public void HurtFlash() { hurtAlpha = 0.55f; }
@@ -932,6 +1035,8 @@ public class GameUI : MonoBehaviour
         if (tutSkip != null) tutSkip.SetActive(false);
         tutButton = string.IsNullOrEmpty(button) ? null : button;
         tutHighlight.gameObject.SetActive(tutButton != null);
+        string tutKey;
+        tutHand.text = Game.Desktop && tutButton != null && ControlKeys.TryGetValue(tutButton, out tutKey) ? "PULSA  " + tutKey.ToUpperInvariant() : "TOCA AQUÍ";
         var f = tutPanel.GetComponent<Fader>();
         tutPanel.transform.localScale = Vector3.one * 1.08f;
     }
@@ -942,7 +1047,7 @@ public class GameUI : MonoBehaviour
             tutPanel.transform.localScale = Vector3.Lerp(tutPanel.transform.localScale, Vector3.one, Time.unscaledDeltaTime * 8f);
         if (tutButton == null || tutHighlight == null) return;
         var target = ControlLayout.Find(tutButton);
-        if (target == null || !target.gameObject.activeInHierarchy) { tutHighlight.gameObject.SetActive(false); return; }
+        if (target == null || !target.gameObject.activeInHierarchy || (Game.Desktop && tutButton == "joystick")) { tutHighlight.gameObject.SetActive(false); return; }
         tutHighlight.gameObject.SetActive(true);
         tutHighlight.position = target.TransformPoint(target.rect.center);   // centro real del botón (los botones tienen el pivote en una esquina)
         float size = Mathf.Max(target.rect.width, target.rect.height) * target.lossyScale.x / tutHighlight.parent.lossyScale.x;
@@ -1014,19 +1119,21 @@ public class GameUI : MonoBehaviour
     /// <summary>Aviso de combinación con su diagrama de arquitectura.</summary>
     public void ShowCombo(ComboDef c, bool first)
     {
-        var root = UIFactory.Box(overlay.transform, "Combo", PanelSolid);
-        UIFactory.Place(root.rectTransform, new Vector2(1, 0.5f), new Vector2(-30, 120), new Vector2(760, 420));
-        var title = Txt(root.transform, "¡COMBO! " + c.name, 38, TextAnchor.MiddleCenter, Gold, 0.03f, 0.84f, 0.97f, 0.98f, true);
-        title.gameObject.AddComponent<Outline>().effectColor = new Color(0.3f, 0.15f, 0f);
-        Txt(root.transform, c.description + (first ? "\n¡Nuevo diagrama en el Códex!" : ""), 22, TextAnchor.MiddleCenter, Color.white, 0.04f, 0.63f, 0.96f, 0.84f);
-        var area = UIFactory.Rect(root.transform, "Diagram");
-        area.anchorMin = area.anchorMax = new Vector2(0.5f, 0.02f);
-        area.pivot = new Vector2(0.5f, 0f);
-        area.sizeDelta = new Vector2(740, 250);
-        area.localScale = Vector3.one * 0.95f;
-        DiagramUI.Draw(area, c.diagram.nodes.Length > 4 ? Shrink(c.diagram) : c.diagram, 740, 250);
+        // Antes era un panel de 760 × 420 con el diagrama, en mitad de la pantalla y varios segundos: tapaba el combate.
+        // Ahora es una tira pequeña arriba a la derecha; el diagrama se consulta con calma en Menú > Hechizos.
+        var old = overlay.transform.Find("Combo");
+        if (old != null) Destroy(old.gameObject);
+        var root = UIFactory.Box(overlay.transform, "Combo", new Color(0.03f, 0.05f, 0.1f, 0.7f));
+        root.sprite = Icons.Rounded;
+        root.type = Image.Type.Sliced;
+        root.raycastTarget = false;
+        UIFactory.Place(root.rectTransform, new Vector2(1, 1), new Vector2(-24, -262), new Vector2(first ? 560 : 470, first ? 86 : 52));
+        var title = Txt(root.transform, "¡Combo!  " + c.name, 25, TextAnchor.MiddleCenter, Gold, 0.02f, first ? 0.46f : 0f, 0.98f, 1f, true);
+        title.raycastTarget = false;
+        title.resizeTextForBestFit = true; title.resizeTextMinSize = 16; title.resizeTextMaxSize = 25;
+        if (first) Txt(root.transform, "Diagrama nuevo en Menú > Hechizos", 20, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.85f), 0.02f, 0.04f, 0.98f, 0.5f).raycastTarget = false;
         var f = root.gameObject.AddComponent<Fader>();
-        f.life = first ? 5.5f : 3.2f;
+        f.life = first ? 2.8f : 1.5f;
     }
 
     static DiagramDef Shrink(DiagramDef d) { return d; }
@@ -1821,18 +1928,37 @@ public class GameUI : MonoBehaviour
 
     // ------------------------------------------------------------------ Tienda, viaje y gremio
 
-    public void OpenShop()
+    public void OpenShop() { OpenShop(null, true); }
+
+    /// <summary>Tienda: cada botón dice si se puede comprar y, si no, por qué; y abajo queda escrito lo último que pasó.</summary>
+    void OpenShop(string note, bool good)
     {
-        var c = OpenModal("Tienda de Don Billing   ·   ¢ " + game.save.credits);
-        var rows = ScrollList(c, 0f, 0f, 1f, 1f, Story.Shop.Length, 130);
+        var s = game.save;
+        var c = OpenModal("Tienda de Don Billing   ·   ¢ " + s.credits);
+        var rows = ScrollList(c, 0f, 0.1f, 1f, 1f, Story.Shop.Length, 130);
         for (int i = 0; i < Story.Shop.Length; i++)
         {
             var item = Story.Shop[i];
             var r = Row(rows, i, 130, new Color(1, 1, 1, 0.06f));
+            string have = item.id == "snapshot" ? "  ·  tienes " + s.potions : item.id == "ammo" ? "  ·  tienes " + s.ammo : "";
             Txt(r, item.name, 34, TextAnchor.MiddleLeft, Color.white, 0.02f, 0.5f, 0.7f, 0.95f, true);
-            Txt(r, item.description, 26, TextAnchor.MiddleLeft, new Color(0.8f, 0.85f, 0.95f), 0.02f, 0.05f, 0.7f, 0.5f);
-            AddButton(r, "Comprar  ¢" + item.price, Story.AwsOrange, 0.72f, 0.15f, 0.98f, 0.85f, () => { if (game.Buy(item)) OpenShop(); });
+            Txt(r, item.description + have, 26, TextAnchor.MiddleLeft, new Color(0.8f, 0.85f, 0.95f), 0.02f, 0.05f, 0.7f, 0.5f);
+            string block = game.BuyBlock(item);
+            if (block == null)
+                AddButton(r, "Comprar  ¢" + item.price, Story.AwsOrange, 0.72f, 0.15f, 0.98f, 0.85f, () =>
+                {
+                    bool ok = game.Buy(item);
+                    OpenShop(ok ? "Comprado: " + item.name + ". Te quedan ¢" + game.save.credits + "." : "No se pudo comprar " + item.name + ".", ok);
+                });
+            else
+                AddButton(r, block + "\n¢" + item.price, new Color(0.27f, 0.29f, 0.36f), 0.72f, 0.15f, 0.98f, 0.85f, () =>
+                {
+                    AudioFx.Play("error");
+                    OpenShop(item.name + ": " + block.ToLowerInvariant() + ".", false);
+                }, 24);
         }
+        Txt(c, note ?? "Toca «Comprar». Los créditos se ganan derrotando enemigos, abriendo cofres y con las misiones.", 26, TextAnchor.MiddleCenter,
+            note == null ? new Color(0.8f, 0.85f, 0.95f) : good ? new Color(0.55f, 1f, 0.6f) : new Color(1f, 0.6f, 0.45f), 0.01f, 0f, 0.99f, 0.09f, note != null);
     }
 
     public void OpenTravel()
@@ -2660,6 +2786,9 @@ public class GameUI : MonoBehaviour
         Txt(bx, "En equipo: +25 % de XP, botín compartido de jefes y Snapshot EBS que cura a los que estén cerca.", 17, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.65f), 0.04f, 0.01f, 0.96f, 0.13f);
     }
 
+    Image speakRoot;
+    Text speakText;
+    float speakCheck;
     RectTransform settingsRows;
     float settingsScroll;
 
@@ -2764,10 +2893,15 @@ public class GameUI : MonoBehaviour
         Txt(ctl, "Controles táctiles", 28, TextAnchor.MiddleLeft, Color.white, 0.082f, 0.5f, 0.5f, 0.96f, true);
         Txt(ctl, "Mueve y cambia de tamaño el joystick y los botones a tu gusto.", 21, TextAnchor.MiddleLeft, new Color(0.8f, 0.86f, 1f, 0.85f), 0.082f, 0.06f, 0.6f, 0.52f);
         AddButton(ctl, "Personalizar", Story.AwsOrange, 0.74f, 0.2f, 0.982f, 0.8f, EditControls, 24);
-        var help = MissionBlock(rows, ref y, 200, new Color(1f, 1f, 1f, 0.04f));
+        var keysRow = MissionBlock(rows, ref y, 108, new Color(1f, 1f, 1f, 0.06f));
+        IconTile(keysRow, "api", red, 0.012f, 0.14f, 0.066f, 0.86f);
+        Txt(keysRow, "Teclado y ratón", 28, TextAnchor.MiddleLeft, Color.white, 0.082f, 0.5f, 0.5f, 0.96f, true);
+        Txt(keysRow, "En computadora y en la versión web: lista de todas las teclas (también con H).", 21, TextAnchor.MiddleLeft, new Color(0.8f, 0.86f, 1f, 0.85f), 0.082f, 0.06f, 0.7f, 0.52f);
+        AddButton(keysRow, "Ver controles", new Color(0.25f, 0.45f, 0.85f), 0.74f, 0.2f, 0.982f, 0.8f, ShowControls, 24);
+        var help = MissionBlock(rows, ref y, 230, new Color(1f, 1f, 1f, 0.04f));
         var helpText = Txt(help, "<b>Táctil:</b> joystick a la izquierda; arrastra por la derecha para girar la cámara y pellizca con dos dedos para acercarla. " +
                       "Espada: combo de 3 golpes · Bota: patada · Flechas azules: rodar (invulnerable) · Cubo: Objetos S3 · λ, EC2, DDB, CF e IAM: hechizos.\n" +
-                      "<b>Teclado:</b> WASD mover, J atacar, F patada, Espacio saltar, K rodar, Shift correr, L disparar, 1-5 hechizos, Q curar, E interactuar, Tab menú.\n" +
+                      "<b>Teclado y ratón:</b> WASD mover, botón derecho del ratón girar la cámara y rueda acercarla, clic izquierdo o J atacar, F patada, Espacio saltar, K rodar, Shift correr, L disparar, 1-5 hechizos, R definitiva, Q curar, E interactuar, M mapa, Tab o Esc menú, H todos los controles.\n" +
                       "<b>Mando:</b> A saltar · X atacar · B rodar (mantener: correr) · Y interactuar · Start menú.",
             22, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.015f, 0.06f, 0.985f, 0.94f);
         helpText.supportRichText = true;

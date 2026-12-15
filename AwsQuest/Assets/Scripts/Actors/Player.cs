@@ -352,7 +352,7 @@ public class Player : MonoBehaviour
         AudioFx.Play("slam", 0.7f);
         Game.I.HitStop(0.09f);
         ChargeUltimate(10f);
-        VFX.Number(transform.position + Vector3.up * 3.4f, name, new Color(1f, 0.85f, 0.3f), 0.16f);
+        VFX.Number(transform.position + Vector3.up * 3.8f, name, new Color(1f, 0.85f, 0.3f), 0.085f);
     }
 
     System.Collections.IEnumerator Echo(float dmg, float reach)

@@ -701,7 +701,8 @@ public class Game : MonoBehaviour
             introStarted = true;
             {
                 StartStage();
-                ui.Hint(0, "Moverse", "Usa el joystick de la izquierda para caminar y arrastra el dedo en la mitad derecha para girar la cámara. Sigue la flecha dorada de la misión y el punto dorado del minimapa.");
+                if (Desktop) ui.Hint(0, "Teclado y ratón", "Muévete con W, A, S, D. Mantén el botón derecho del ratón para girar la cámara y usa la rueda para acercarla. Clic izquierdo o J para atacar, Espacio para saltar y E para hablar. Pulsa H para ver todos los controles.");
+                else ui.Hint(0, "Moverse", "Usa el joystick de la izquierda para caminar y arrastra el dedo en la mitad derecha para girar la cámara. Sigue la flecha dorada de la misión y el punto dorado del minimapa.");
             }
         }
         else if (save.mainStage == 0) StartStage();
@@ -856,7 +857,22 @@ public class Game : MonoBehaviour
 #endif
         player.moveInput = Paused ? Vector2.zero : Vector2.ClampMagnitude(move, 1f);
 #if ENABLE_LEGACY_INPUT_MANAGER
-        if (Paused) return;
+        // Los diálogos se pasan con Espacio, Enter o E; las ventanas se cierran con Esc o Tab
+        if (ui.DialogueActive)
+        {
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.E)) ui.AdvanceDialogue();
+            return;
+        }
+        if (Paused)
+        {
+            if ((Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Tab)) && ui.ModalOpen && ui.ModalClosable) ui.CloseModal();
+            return;
+        }
+        if (Input.GetKeyDown(KeyCode.M)) { ui.OpenMenu(1); return; }
+        if (Input.GetKeyDown(KeyCode.I)) { ui.OpenMenu(2); return; }
+        if (Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.F1)) { ui.ShowControls(); return; }
+        if (Input.GetKeyDown(KeyCode.V) && VoiceChat.I != null) VoiceChat.I.Toggle();
+        if (Input.GetKeyDown(KeyCode.T)) ui.ToggleEmotes();
         if (Input.GetKeyDown(KeyCode.J) || MouseOk && Input.GetMouseButtonDown(0) && !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()) player.Attack();
         if (Input.GetKeyDown(KeyCode.Space)) player.Jump();
         if (Input.GetKeyDown(KeyCode.K) || Input.GetKeyDown(KeyCode.C)) player.Dodge();
@@ -909,7 +925,7 @@ public class Game : MonoBehaviour
             CompleteStage();
             return;
         }
-        ui.TutorialPanel(Story.TutorialSteps[s, 0], Story.TutorialSteps[s, 1], Story.TutorialSteps[s, 2], s, total);
+        ui.TutorialPanel(Story.TutorialSteps[s, 0], Desktop ? Story.TutorialStepsPc[s] : Story.TutorialSteps[s, 1], Story.TutorialSteps[s, 2], s, total);
         if (!AudioFx.Voice("tuto" + s + "_0")) AudioFx.Play("idea", 0.5f);
         Vector3 c = World.Ground(Story.TrainingGround);
         switch (s)
@@ -956,7 +972,7 @@ public class Game : MonoBehaviour
             if (save.potions < 1) save.potions = 1;
         }
         if (tutStep == 5 && save.ammo < 3) save.ammo = 6;
-        ui.TutorialHelp(tutTimer, tutStep < Story.TutorialHints.Length ? Story.TutorialHints[tutStep] : null);
+        ui.TutorialHelp(tutTimer, tutStep >= Story.TutorialHints.Length ? null : Desktop ? Story.TutorialHintsPc[tutStep] : Story.TutorialHints[tutStep]);
         bool done = false;
         Vector3 pp = player.transform.position;
         switch (tutStep)
@@ -1007,7 +1023,7 @@ public class Game : MonoBehaviour
             if (region >= 0 && lastRegion != -2) ui.RegionBanner(Story.Regions[region].name, Story.Regions[region].subtitle);
             lastRegion = region;
         }
-        if (boss == null || !boss.engaged)
+        if ((boss == null || !boss.engaged || boss.Puppet) && !(BossSync.I != null && BossSync.I.Joined))
         {
             bool inVillage = Vector2.Distance(new Vector2(pp.x, pp.z), new Vector2(0, -100)) < 35f
                              || Vector2.Distance(new Vector2(pp.x, pp.z), new Vector2(-102, -42)) < 25f
@@ -1091,6 +1107,9 @@ public class Game : MonoBehaviour
         int level = FpsLevel;
         Application.targetFrameRate = level == 0 ? 30 : level == 1 ? 60 : Mathf.Clamp(hz <= 0 ? 60 : hz, 60, 120);
     }
+
+    /// <summary>Se juega con teclado y ratón: computadora o versión web sin pantalla táctil en uso.</summary>
+    public static bool Desktop { get { return !Application.isMobilePlatform && Time.unscaledTime - lastTouch > 1f; } }
 
     static float lastTouch = -10f;
     /// <summary>Hay un ratón de verdad en uso (no dedos en una pantalla táctil).</summary>
@@ -1856,8 +1875,40 @@ public class Game : MonoBehaviour
         ui.Dialogue(b.def.name, b.def.color + new Color(0.3f, 0.2f, 0.3f), b.def.intro, null, "jefe_" + b.def.id);
     }
 
+    /// <summary>Entras en la arena donde otro jugador pelea con un jefe: te unes como refuerzo.</summary>
+    public void OnBossJoined(Boss b, string owner)
+    {
+        cam.focus = b.transform;
+        ui.ShowBoss(b);
+        AudioFx.Music(b.def.id == "lord" ? "final" : "boss");
+        AudioFx.Play("roar");
+        ui.BigText("¡Refuerzos!", "Te unes a la lucha de " + owner + " contra " + b.def.name + "\nCon más jugadores, el jefe tiene más vida y pega más fuerte");
+    }
+
+    public void OnBossLeft()
+    {
+        cam.focus = null;
+        ui.HideBoss();
+        AudioFx.Music("explore");
+    }
+
+    /// <summary>Cayó el jefe de otro jugador mientras le ayudabas: recompensa de refuerzo.</summary>
+    public void OnBossHelped(BossDef def, string owner)
+    {
+        cam.focus = null;
+        ui.HideBoss();
+        AudioFx.Victory();
+        int credits = 80 + save.level * 10, xp = 60 + save.level * 8;
+        GiveCredits(credits);
+        GiveXp(xp);
+        ui.BigText("¡JEFE DERROTADO EN EQUIPO!", "Ayudaste a " + owner + " contra " + def.name + "\n+" + credits + " créditos  ·  +" + xp + " de experiencia");
+        AudioFx.Music("explore");
+        SaveNow();
+    }
+
     public void OnBossReset(Boss b)
     {
+        if (BossSync.I != null) BossSync.I.OwnerEnd(b, false);
         cam.focus = null;
         ui.HideBoss();
         AudioFx.Music("explore");
@@ -1882,7 +1933,11 @@ public class Game : MonoBehaviour
         if (bossWeapon != null) GiveWeapon(bossWeapon);
         ui.BigText("¡JEFE DERROTADO!", b.def.name + "\nCartas: " + Crafting.GiveCards(save, 3, new System.Random()) +
                    (bossWeapon != null ? "\nArma: " + bossWeapon.name + " (" + bossWeapon.rarity + ")" : ""));
-        if (Net.I != null) Net.I.SendCode(10, b.def.name);
+        if (!b.Puppet)
+        {
+            if (BossSync.I != null) BossSync.I.OwnerEnd(b, true);
+            if (Net.I != null) Net.I.SendCode(10, b.def.name);
+        }
         ui.Dialogue(b.def.name, b.def.color + new Color(0.3f, 0.2f, 0.3f), b.def.defeat, () =>
         {
             if (Quest.kind == QuestKind.Boss && Quest.arg == b.def.id) CompleteStage();
@@ -2005,6 +2060,7 @@ public class Game : MonoBehaviour
         string who = from != null ? from.PlayerName : "Un arquitecto";
         if (code >= Duel.Challenge && code <= Duel.TimeUp) { if (Duel.I != null) Duel.I.OnEvent(from, code, msg); return; }
         if (code == EnemySync.States || code == EnemySync.Damage) { if (EnemySync.I != null) EnemySync.I.OnEvent(from, code, msg); return; }
+        if (code >= BossSync.State && code <= BossSync.End) { if (BossSync.I != null) BossSync.I.OnEvent(from, code, msg); return; }
         if (code >= 1 && code <= ChatLines.Length)
         {
             string line = ChatLines[code - 1];
@@ -2036,25 +2092,31 @@ public class Game : MonoBehaviour
 
     public void OpenShop() { ui.OpenShop(); }
 
+    /// <summary>Por qué no se puede comprar algo ahora mismo (o null si se puede): la tienda lo muestra en el propio botón.</summary>
+    public string BuyBlock(Story.ShopItem item)
+    {
+        if (item.id == "multiaz" && save.armors.Contains("multiaz")) return "Ya lo tienes";
+        if (item.id == "charge" && !save.armors.Contains("multiaz")) return "Necesitas el amuleto";
+        if (item.id == "charge" && save.multiAzCharged) return "Ya está cargado";
+        if (save.credits < item.price) return "Te faltan ¢" + (item.price - save.credits);
+        return null;
+    }
+
     public bool Buy(Story.ShopItem item)
     {
-        if (save.credits < item.price) { AudioFx.Play("error"); Toast("No tienes suficientes créditos AWS."); return false; }
+        string block = BuyBlock(item);
+        if (block != null) { AudioFx.Play("error"); Toast(item.name + ": " + block.ToLowerInvariant() + "."); return false; }
         switch (item.id)
         {
             case "snapshot": save.potions++; break;
             case "ammo": save.ammo += 15; break;
             case "capacity": save.capacityBonus += 20f; player.cap = player.MaxCap; break;
             case "multiaz":
-                if (save.armors.Contains("multiaz")) { Toast("Ya tienes el Amuleto Multi-AZ."); return false; }
                 save.armors.Add("multiaz");
                 player.rig.SetArmor(save.armors);
                 save.multiAzCharged = true;
                 break;
-            case "charge":
-                if (!save.armors.Contains("multiaz")) { Toast("Primero necesitas el Amuleto Multi-AZ."); return false; }
-                if (save.multiAzCharged) { Toast("Tu amuleto ya está cargado."); return false; }
-                save.multiAzCharged = true;
-                break;
+            case "charge": save.multiAzCharged = true; break;
         }
         save.credits -= item.price;
         AudioFx.Play("coin");
