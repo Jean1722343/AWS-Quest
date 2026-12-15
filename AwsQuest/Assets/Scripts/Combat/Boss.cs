@@ -41,6 +41,8 @@ public class Boss : Unit
         level = playerLevel;
         maxHp = hp = def.hp * 2.1f * Game.PartyScale * Game.ThreatScale;          // dificultad aumentada (y por jugadores en la sala)
         damage = def.damage * 1.5f * Mathf.Sqrt(Game.PartyScale * Game.ThreatScale);
+        baseMaxHp = maxHp;
+        baseDamage = damage;
         arenaCenter = World.Ground(def.arena);
         model = Geo.Pivot(transform, "Model", Vector3.zero);
         switch (def.id)
@@ -298,6 +300,7 @@ public class Boss : Unit
         AnimateIdle();
 
         Vector3 pp = player.transform.position;
+        if (Puppet) { PuppetUpdate(player, pp, dt); return; }
         float playerFromArena = Vector3.Distance(new Vector3(pp.x, 0, pp.z), new Vector3(arenaCenter.x, 0, arenaCenter.z));
         if (!engaged)
         {
@@ -310,19 +313,7 @@ public class Boss : Unit
         }
         if (!player.Alive || playerFromArena > def.arenaRadius + 18f)
         {
-            engaged = false;
-            hp = maxHp;
-            phase = 1;
-            charging = leaping = false;
-            busy = rooted = 0f;
-            // Vuelve a su estado inicial: sin la velocidad ni el tamaño ganados con la furia
-            StopAllCoroutines();
-            speed = baseSpeed;
-            transform.localScale = baseScale;
-            model.localScale = Vector3.one;
-            attackTimer = 2.5f;
-            transform.position = arenaCenter;
-            if (monster != null) monster.Moving(false);
+            ResetFight();
             Game.I.OnBossReset(this);
             return;
         }
@@ -366,7 +357,11 @@ public class Boss : Unit
         attackTimer -= dt;
         if (attackTimer <= 0f)
         {
-            DoAttack(PickPattern(dist), pp);
+            // Con refuerzos en la arena, a veces el ataque va a por uno de ellos; las marionetas lo repiten allí
+            Vector3 tp = BossSync.I != null ? BossSync.I.PickTarget(this, pp) : pp;
+            var pattern = PickPattern(tp == pp ? dist : Vector3.Distance(new Vector3(tp.x, transform.position.y, tp.z), transform.position));
+            DoAttack(pattern, tp);
+            if (BossSync.I != null) BossSync.I.OwnerAttack(this, (int)pattern, tp);
             float pace = phase == 3 ? 0.55f : phase == 2 ? 0.75f : 1f;
             attackTimer = (2.2f + Random.value * 1.2f) * pace;
         }
@@ -745,6 +740,13 @@ public class Boss : Unit
     protected override void OnHit(float amount)
     {
         AudioFx.Play("hit", 0.7f);
+        if (Puppet)
+        {
+            // Jefe de otro jugador: aquí no muere; el golpe viaja a su dueño, que es quien lleva la cuenta de la vida
+            hp = Mathf.Max(hp, 1f);
+            if (BossSync.I != null) BossSync.I.Hurt(this, amount / maxHp);
+            return;
+        }
         if (def.id != "lord")
         {
             // Todos los jefes tienen dos fases de furia: atacan más rápido, lanzan más proyectiles y piden refuerzos
@@ -797,8 +799,148 @@ public class Boss : Unit
         Game.I.OnBossPhase(this, lines);
     }
 
+    // ------------------------------------------------------------------ Jefes en equipo (multijugador)
+
+    /// <summary>Lo simula otro jugador: aquí solo copia lo que su dueño envía.</summary>
+    public bool Puppet { get; private set; }
+    /// <summary>Creado solo para ayudar a otro jugador (no es el jefe de tu misión).</summary>
+    public bool Reinforcement;
+    public float LastNet;
+    public int Helpers { get; private set; }
+    public float BaseMaxHp { get { return baseMaxHp; } }
+    float baseMaxHp, baseDamage, netRot;
+    Vector3 netPos;
+    bool hasNet;
+
+    /// <summary>Vuelve a su estado inicial: vida completa, sin la velocidad ni el tamaño ganados con la furia.</summary>
+    void ResetFight()
+    {
+        engaged = false;
+        SetHelpers(0);
+        hp = maxHp;
+        phase = 1;
+        charging = leaping = false;
+        busy = rooted = 0f;
+        StopAllCoroutines();
+        speed = baseSpeed;
+        transform.localScale = baseScale;
+        model.localScale = Vector3.one;
+        attackTimer = 2.5f;
+        transform.position = arenaCenter;
+        if (monster != null) monster.Moving(false);
+    }
+
+    /// <summary>Cada jugador que se une a la pelea sube la dificultad: +80 % de vida y +25 % de daño.</summary>
+    public void SetHelpers(int n)
+    {
+        if (n == Helpers || baseMaxHp <= 0f) return;
+        float frac = Mathf.Clamp01(hp / maxHp);
+        Helpers = n;
+        maxHp = baseMaxHp * (1f + 0.8f * n);
+        hp = Mathf.Max(1f, maxHp * frac);
+        damage = baseDamage * (1f + 0.25f * n);
+    }
+
+    public void BecomePuppet()
+    {
+        if (Puppet) return;
+        ResetFight();
+        Puppet = true;
+        engaged = true;   // sus ataques retardados solo caen mientras «pelea»
+        hasNet = false;
+        LastNet = Time.unscaledTime;
+    }
+
+    /// <summary>Deja de ser una marioneta: vuelve a ser tu jefe, esperando en su arena.</summary>
+    public void ReleasePuppet()
+    {
+        if (!Puppet) return;
+        Puppet = false;
+        ResetFight();
+    }
+
+    public void NetState(float frac, Vector3 pos, float rot, int ph, int helpers)
+    {
+        LastNet = Time.unscaledTime;
+        Helpers = helpers;
+        damage = baseDamage * (1f + 0.25f * helpers);
+        hp = Mathf.Max(1f, maxHp * Mathf.Clamp01(frac));
+        netPos = pos;
+        netRot = rot;
+        if (!hasNet)
+        {
+            hasNet = true;
+            SetPos(pos);
+            transform.rotation = Quaternion.Euler(0, rot, 0);
+        }
+        while (phase < ph && phase < 3) NetPhase(phase + 1);
+    }
+
+    void NetPhase(int p)
+    {
+        phase = p;
+        Color c = def.id == "lord" ? (p == 3 ? new Color(1f, 0.15f, 0.1f) : new Color(0.6f, 0.1f, 0.6f)) : (p == 3 ? new Color(1f, 0.2f, 0.1f) : new Color(1f, 0.55f, 0.1f));
+        VFX.Pillar(transform.position, c, 16f);
+        VFX.Ring(transform.position, c, 18f, 0.8f);
+        AudioFx.Play("roar", 0.8f);
+        if (monster != null) monster.Emote("victory");
+        if (def.id != "lord") transform.localScale *= 1.12f;
+        else if (aura != null) aura.GetComponent<Renderer>().sharedMaterial = Mat.FX(new Color(c.r, c.g, c.b, 0.45f));
+    }
+
+    /// <summary>El dueño lanzó un ataque: se repite aquí en el mismo sitio, y si te pilla dentro, te hace daño.</summary>
+    public void NetAttack(int pattern, Vector3 target)
+    {
+        if (!Puppet || !Alive || pattern < 0 || pattern > (int)Pattern.Leap) return;
+        var p = (Pattern)pattern;
+        // Los esbirros y los saltos de sitio los decide el dueño: aquí solo se ve el gesto
+        if (p == Pattern.Summon || p == Pattern.Teleport) { if (monster != null) monster.Attack(); return; }
+        DoAttack(p, target);
+    }
+
+    void PuppetUpdate(Player player, Vector3 pp, float dt)
+    {
+        if (Game.I.Paused) return;
+        if (charging)
+        {
+            chargeTime -= dt;
+            Vector3 np = transform.position + chargeDir * 22f * dt;
+            if (Obstructed(np, radius * 0.5f)) chargeTime = 0f;
+            else if (Vector3.Distance(new Vector3(np.x, 0, np.z), new Vector3(arenaCenter.x, 0, arenaCenter.z)) < def.arenaRadius + 4f) SetPos(np);
+            if (Vector3.Distance(transform.position, pp) < radius + 1.2f) player.Hurt(damage * 1.2f, transform.position);
+            if (monster != null) monster.Moving(true);
+            if (chargeTime <= 0f) charging = false;
+            return;
+        }
+        if (leaping || !hasNet) return;
+        Vector3 to = netPos - transform.position;
+        to.y = 0f;
+        float d = to.magnitude;
+        bool moved = d > 0.3f;
+        if (d > 25f) SetPos(netPos);
+        else if (d > 0.05f) SetPos(transform.position + to * Mathf.Min(1f, Mathf.Max(6f, d * 5f) * dt / d));
+        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0, netRot, 0), 1f - Mathf.Exp(-dt * 8f));
+        if (monster != null) monster.Moving(moved);
+        Footsteps(moved, dt);
+    }
+
+    /// <summary>El jefe cayó en la partida de su dueño: cae aquí también.</summary>
+    public void NetDie()
+    {
+        engaged = false;
+        hp = 0f;
+        StopAllCoroutines();
+        VFX.Burst(Center, def.color + new Color(0.4f, 0.4f, 0.4f), 80, 14f, 1f, 1.4f, 0.4f);
+        VFX.Pillar(transform.position, new Color(1f, 0.85f, 0.4f), 25f);
+        VFX.Ring(transform.position, new Color(1f, 0.9f, 0.5f), 30f, 1.2f);
+        CameraRig.Shake(1f);
+        AudioFx.Play("boss_down", 1f);
+        Destroy(gameObject);
+    }
+
     protected override void Die()
     {
+        if (Puppet) { hp = 1f; return; }
         engaged = false;
         StopAllCoroutines();
         VFX.Burst(Center, def.color + new Color(0.4f, 0.4f, 0.4f), 80, 14f, 1f, 1.4f, 0.4f);
