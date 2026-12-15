@@ -158,6 +158,15 @@ backend/     Nube: plantilla de CloudFormation, las dos Lambdas y el script de d
 docs/        Capturas y diagrama de arquitectura
 ```
 
+## Equipo
+
+AWS Quest fue creado para el Hackathon «AWS desde Cero» por:
+
+- Jean Paul Gallegos Cruz
+- Adiel Salvatierra Jiménez
+- Cristian Antonio López Nolasco
+- Braulio Felipe Diaz
+
 ## Créditos
 
 - Cody es la mascota de Código Facilito; aparece aquí como homenaje para su hackathon.
