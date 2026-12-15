@@ -160,10 +160,10 @@ public static class Story
     /// <summary>Los mismos pasos explicados para teclado y ratón (computadora y versión web).</summary>
     public static readonly string[] TutorialStepsPc =
     {
-        "Muévete con las teclas W, A, S, D (o con las flechas).",
-        "Mantén pulsado el botón derecho del ratón y muévelo hacia un lado. La rueda acerca y aleja la cámara.",
+        "Muévete con las teclas W, A, S, D.",
+        "Gira la cámara con las flechas del teclado (o mantén pulsado el botón derecho del ratón y muévelo). La rueda acerca y aleja la cámara.",
         "Pulsa la barra espaciadora. Con Shift corres, aunque gasta capacidad.",
-        "Pulsa J (o haz clic izquierdo) tres veces seguidas: el tercer golpe es un giro de cola. Prueba también la patada con F y mézclalas: golpe, golpe, patada = ¡Ráfaga Lambda!",
+        "Haz clic izquierdo tres veces seguidas (o déjalo pulsado; también vale la tecla J): el tercer golpe es un giro de cola. Prueba también la patada con F y mézclalas: golpe, golpe, patada = ¡Ráfaga Lambda!",
         "Pulsa K: eres invulnerable un instante. Úsalo cuando un enemigo brille.",
         "En Amazon S3 cada archivo es un objeto que se guarda en un bucket con una petición PUT. Pulsa L mirando al bucket.",
         "El bug te quitó vida. Un Snapshot EBS es una copia de seguridad de un disco: pulsa Q para restaurarte.",
@@ -172,9 +172,9 @@ public static class Story
     public static readonly string[] TutorialHintsPc =
     {
         "Mantén pulsada la tecla W para avanzar; A y D van hacia los lados y S hacia atrás. El rayo de luz dorado marca el sitio.",
-        "Haz clic con el botón derecho en cualquier parte del juego y, sin soltarlo, mueve el ratón hacia un lado.",
+        "Pulsa la flecha izquierda o la derecha del teclado. También puedes hacer clic con el botón derecho y, sin soltarlo, mover el ratón.",
         "Es la barra espaciadora del teclado.",
-        "Acércate al muñeco de prácticas y pulsa J tres veces seguidas, sin pausas largas entre golpes.",
+        "Acércate al muñeco de prácticas y haz clic tres veces seguidas (o deja pulsado el botón izquierdo del ratón).",
         "Es la tecla K (también vale la C).",
         "Colócate mirando al cubo azul y pulsa la tecla L tres veces.",
         "Es la tecla Q.",
@@ -200,7 +200,7 @@ public static class Story
             chatter = new[] { "¡Paga solo por lo que usas! Bueno... en mi tienda pagas por lo que compras." } },
         new NpcDef { id = "tess", name = "Tess", title = "Exploradora", pos = new Vector2(16, -112), color = new Color(0.2f, 0.7f, 0.7f), hat = 1,
             chatter = new[] { "Dicen que en el Lago de Datos hay registros de hace mil peticiones." } },
-        new NpcDef { id = "well", name = "Arquitecta Well", title = "Arquitecta de soluciones", pos = new Vector2(-13.5f, -98.5f), color = new Color(0.95f, 0.45f, 0.6f), hat = 2,
+        new NpcDef { id = "well", name = "Arquitecta Well", title = "Arquitecta de soluciones", pos = new Vector2(9f, -100f), color = new Color(0.95f, 0.45f, 0.6f), hat = 2,
             chatter = new[] { "Seis pilares: excelencia operativa, seguridad, fiabilidad, eficiencia, costos y sostenibilidad." } },
         new NpcDef { id = "lamby", name = "Lamby", title = "Maga Serverless", pos = new Vector2(-94, -38), color = LambdaColor, hat = 1,
             chatter = new[] { "¿Servidores? ¿Qué servidores? Yo solo escribo funciones." } },

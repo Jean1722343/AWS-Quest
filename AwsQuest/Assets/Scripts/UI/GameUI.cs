@@ -192,6 +192,27 @@ public class GameUI : MonoBehaviour
         speakText.raycastTarget = false;
         speakText.resizeTextForBestFit = true; speakText.resizeTextMinSize = 15; speakText.resizeTextMaxSize = 24;
         speakRoot.gameObject.SetActive(false);
+        // Chuleta de teclado y ratón: ocupa el hueco del joystick táctil cuando se juega en computadora
+        var keyCard = UIFactory.Box(hudRoot.transform, "Chuleta", new Color(0.03f, 0.05f, 0.1f, 0.58f));
+        keyCard.sprite = Icons.Rounded;
+        keyCard.type = Image.Type.Sliced;
+        keyCard.raycastTarget = false;
+        UIFactory.Place(keyCard.rectTransform, new Vector2(0, 0), new Vector2(22, 22), new Vector2(440, 292));
+        Txt(keyCard.transform, "Teclado y ratón", 24, TextAnchor.MiddleLeft, Gold, 0.055f, 0.855f, 0.97f, 0.985f, true).raycastTarget = false;
+        var keyLines = Txt(keyCard.transform,
+            "<color=#FFD24A><b>W A S D</b></color>  moverte\n" +
+            "<color=#FFD24A><b>Clic</b></color>  atacar (mantenlo para seguir)\n" +
+            "<color=#FFD24A><b>Flechas</b></color> o <color=#FFD24A><b>clic derecho</b></color>  cámara\n" +
+            "<color=#FFD24A><b>Espacio</b></color>  saltar    <color=#FFD24A><b>Shift</b></color>  correr\n" +
+            "<color=#FFD24A><b>E</b></color>  hablar    <color=#FFD24A><b>K</b></color>  rodar    <color=#FFD24A><b>F</b></color>  patada\n" +
+            "<color=#FFD24A><b>1-5</b></color>  hechizos    <color=#FFD24A><b>Q</b></color>  curarte\n" +
+            "<color=#FFD24A><b>H</b></color>  todos los controles",
+            22, TextAnchor.UpperLeft, Color.white, 0.055f, 0.03f, 0.985f, 0.85f);
+        keyLines.raycastTarget = false;
+        keyLines.lineSpacing = 1.12f;
+        keyLines.horizontalOverflow = HorizontalWrapMode.Overflow;
+        pcHelp = keyCard.gameObject;
+        pcHelp.SetActive(false);
         creditsText = Txt(hudRoot.transform, "", 30, TextAnchor.MiddleRight, Gold, 0.62f, 0.8f, 0.985f, 0.855f, true);
         creditsText.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
         BuildEmotePanel();
@@ -458,6 +479,7 @@ public class GameUI : MonoBehaviour
     };
     readonly List<GameObject> keyBadges = new List<GameObject>();
     CanvasGroup stickGroup;
+    GameObject pcHelp;
     bool keysShown;
 
     GameObject KeyBadge(Transform parent, string key)
@@ -485,8 +507,8 @@ public class GameUI : MonoBehaviour
         var c = OpenModal("Controles de teclado y ratón", 1500, 880);
         string[,] rows =
         {
-            { "W  A  S  D  o flechas", "Moverse" }, { "Ratón: botón derecho + mover", "Girar la cámara" },
-            { "Rueda del ratón", "Acercar o alejar la cámara" }, { "Clic izquierdo  o  J", "Atacar (combo de 3 golpes)" },
+            { "W  A  S  D", "Moverse" }, { "Flechas  o  botón derecho + ratón", "Girar la cámara" },
+            { "Rueda del ratón", "Acercar o alejar la cámara" }, { "Clic izquierdo  o  J", "Atacar: cada clic un golpe; mantenlo para encadenar" },
             { "F", "Patada (se combina con los golpes)" }, { "Espacio", "Saltar" },
             { "K  o  C", "Rodar: invulnerable un instante" }, { "Shift (mantener)", "Correr" },
             { "L", "Lanzar Objetos S3" }, { "1  2  3  4  5", "Hechizos: Lambda, EC2, DynamoDB, CloudFront, IAM" },
@@ -709,6 +731,11 @@ public class GameUI : MonoBehaviour
             keysShown = desk;
             foreach (var k in keyBadges) if (k != null) k.SetActive(desk);
             if (stickGroup != null) { stickGroup.alpha = desk ? 0f : 1f; stickGroup.blocksRaycasts = !desk; }
+        }
+        if (pcHelp != null)
+        {
+            bool card = desk && !game.Paused && !game.PadActive && !DialogueActive;
+            if (pcHelp.activeSelf != card) pcHelp.SetActive(card);
         }
         padHint.gameObject.SetActive(game.PadActive && !game.Paused);
         if (sprintButton != null) sprintButton.transform.localScale = Vector3.one * (game.player.sprinting ? 1.12f + Mathf.Sin(Time.unscaledTime * 10f) * 0.04f : 1f);
@@ -2901,7 +2928,7 @@ public class GameUI : MonoBehaviour
         var help = MissionBlock(rows, ref y, 230, new Color(1f, 1f, 1f, 0.04f));
         var helpText = Txt(help, "<b>Táctil:</b> joystick a la izquierda; arrastra por la derecha para girar la cámara y pellizca con dos dedos para acercarla. " +
                       "Espada: combo de 3 golpes · Bota: patada · Flechas azules: rodar (invulnerable) · Cubo: Objetos S3 · λ, EC2, DDB, CF e IAM: hechizos.\n" +
-                      "<b>Teclado y ratón:</b> WASD mover, botón derecho del ratón girar la cámara y rueda acercarla, clic izquierdo o J atacar, F patada, Espacio saltar, K rodar, Shift correr, L disparar, 1-5 hechizos, R definitiva, Q curar, E interactuar, M mapa, Tab o Esc menú, H todos los controles.\n" +
+                      "<b>Teclado y ratón:</b> WASD mover, flechas o botón derecho del ratón girar la cámara y rueda acercarla, clic izquierdo (se puede mantener) o J atacar, F patada, Espacio saltar, K rodar, Shift correr, L disparar, 1-5 hechizos, R definitiva, Q curar, E interactuar, M mapa, Tab o Esc menú, H todos los controles.\n" +
                       "<b>Mando:</b> A saltar · X atacar · B rodar (mantener: correr) · Y interactuar · Start menú.",
             22, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.015f, 0.06f, 0.985f, 0.94f);
         helpText.supportRichText = true;
@@ -2963,6 +2990,35 @@ public class GameUI : MonoBehaviour
         GlassButton(panel.rectTransform, "Ranking mundial", false, 0.055f, y, 0.36f, y + 0.085f, () => OpenMenu(5));
         y -= 0.1f;
         GlassButton(panel.rectTransform, "Ajustes", false, 0.055f, y, 0.36f, y + 0.085f, () => OpenMenu(6));
+        // Aspecto de Cody, a la vista desde el primer momento: se elige debajo del propio Cody y cambia al instante.
+        // El primero (Clásico) es el de siempre y es el que viene elegido.
+        var skinBox = UIFactory.Area(panel.rectTransform, "Aspectos", new Color(0.03f, 0.05f, 0.1f, 0.6f), 0.635f, 0.02f, 0.985f, 0.15f);
+        skinBox.sprite = Icons.Rounded;
+        skinBox.type = Image.Type.Sliced;
+        var skinName = Txt(skinBox.transform, "Aspecto de Cody: " + Cody.Skins[Cody.Selected].name, 24, TextAnchor.MiddleCenter, Color.white, 0.03f, 0.66f, 0.97f, 0.98f, true);
+        int ns = Cody.Skins.Length;
+        var marks = new Outline[ns];
+        for (int i = 0; i < ns; i++)
+        {
+            int idx = i;
+            var def = Cody.Skins[i];
+            float x0 = 0.025f + i * (0.95f / ns), x1 = x0 + 0.95f / ns - 0.018f;
+            var b = AddButton(skinBox.rectTransform, "", def.skin, x0, 0.1f, x1, 0.62f, () =>
+            {
+                Cody.Selected = idx;
+                foreach (var c in FindObjectsByType<Cody>(FindObjectsSortMode.None)) if (c.GetComponentInParent<RemotePlayer>() == null) c.SetSkin(idx);
+                skinName.text = "Aspecto de Cody: " + def.name;
+                for (int k = 0; k < ns; k++) marks[k].enabled = k == idx;
+            }, 20);
+            var belly = UIFactory.Area(b.transform, "Panza", def.belly, 0.25f, 0.12f, 0.75f, 0.55f);
+            belly.sprite = Icons.RoundedSmall;
+            belly.type = Image.Type.Sliced;
+            belly.raycastTarget = false;
+            marks[i] = b.gameObject.AddComponent<Outline>();
+            marks[i].effectColor = Gold;
+            marks[i].effectDistance = new Vector2(4, -4);
+            marks[i].enabled = i == Cody.Selected;
+        }
         Txt(panel.transform, "Hackathon de Código Facilito  ·  AWS: CloudFront, S3, API Gateway, Lambda y DynamoDB  ·  v2.0", 22, TextAnchor.MiddleLeft,
             new Color(1, 1, 1, 0.65f), 0.055f, 0.02f, 0.9f, 0.07f).gameObject.AddComponent<Shadow>();
         AudioFx.Music("explore");
