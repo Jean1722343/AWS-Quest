@@ -18,32 +18,79 @@
 
 ## Qué es
 
-Aprender AWS desde cero es difícil porque es abstracto: muchos servicios, mucha documentación y nada que se pueda «ver». AWS Quest convierte ese temario en un juego.
+Aprender AWS desde cero es difícil porque es abstracto: muchos servicios, mucha documentación y nada que se pueda «ver». AWS Quest convierte ese temario en un juego: los servicios son hechizos, las arquitecturas son combinaciones y los errores típicos de la nube son los jefes.
 
-Cody, el cocodrilo de Código Facilito, recorre el reino de Nubaria para volver a ponerlo en línea. Cada región enseña un servicio real y cada jefe es un error clásico de arquitectura:
+## La historia
 
-| Región | Servicio | Jefe: el error que representa |
-|---|---|---|
-| Villa Bucket | Amazon S3 | Datos que nadie borró por no tener ciclo de vida |
-| Bosque de Cómputo | AWS Lambda y Amazon EC2 | Una sola instancia al 100 % de CPU, sin Auto Scaling |
-| Lago de Datos | Amazon DynamoDB | Leer la tabla entera en vez de usar claves e índices |
-| Picos del Borde | Amazon CloudFront | Un ataque DDoS sin CDN que lo absorba |
-| Ciudadela IAM | AWS IAM | El usuario raíz sin MFA y con todos los permisos |
-| Fortaleza Downtime | Todos | La caída total: sin redundancia ni copias de seguridad |
+En el reino flotante de **Nubaria**, cinco Núcleos de Servicio mantenían la nube en línea. Hasta que **Lord Downtime, Señor de la Gran Caída**, los apagó uno a uno y la disponibilidad del reino se desplomó al 12 %.
 
-## Qué tiene
+En la Villa Bucket despierta **Cody**, un cocodrilo capaz de canalizar el poder de los servicios de AWS. Su misión es recorrer las seis regiones, recuperar los Núcleos y devolver la disponibilidad al 99,99 %.
 
-- **Historia completa**: prólogo, 20 capítulos, seis jefes y final.
-- **Lecciones animadas** sobre diagramas de arquitectura y 48 preguntas tipo certificación, con su explicación.
-- **Hechizos y combinaciones**: lanzar dos servicios seguidos forma una arquitectura real (por ejemplo, evento de S3 → Lambda) y muestra su diagrama.
-- **Código real**: 14 pergaminos con AWS CLI, boto3, políticas IAM y CloudFormation.
-- **Multijugador en línea**: cuatro salas, chat de voz por proximidad, duelos, jefes en equipo y ranking mundial.
+| | |
+|---|---|
+| ![Nubaria, el reino sobre las nubes](docs/capturas/cinematica.png) | ![Lord Downtime apaga los Núcleos](docs/capturas/lord.png) |
+
+Cada región está dedicada a un servicio, y su jefe es el error que se comete al usarlo mal:
+
+| Región | Servicio | Jefe | El error que representa |
+|---|---|---|---|
+| Villa Bucket | Amazon S3 | Gólem de Datos Huérfanos | Archivos que nadie borró por no tener ciclo de vida |
+| Bosque de Cómputo | AWS Lambda y Amazon EC2 | Hidra Sobrecargada | Una sola instancia al 100 % de CPU, sin Auto Scaling |
+| Lago de Datos | Amazon DynamoDB | Leviatán de la Consulta Lenta | Leer la tabla entera en vez de usar claves e índices |
+| Picos del Borde | Amazon CloudFront | Dragón DDoS | Un millón de peticiones por segundo sin CDN |
+| Ciudadela IAM | AWS IAM | Sombra Raíz | El usuario raíz sin MFA y con todos los permisos |
+| Fortaleza Downtime | Todos | Lord Downtime (3 fases) | La caída total: sin redundancia ni copias de seguridad |
+
+![El reino completo: seis regiones y la fortaleza al fondo](docs/capturas/mundo.png)
+
+## Qué tienes que hacer
+
+La partida empieza con un entrenamiento de siete pasos con la Maestra Ada (moverte, girar la cámara, saltar, golpear, rodar y usar tus primeros objetos). Después, en cada región se repite el mismo ciclo:
+
+1. **Viaja a la región** siguiendo la flecha de la misión y el mapa.
+2. **Habla con su maestro**, que te da la lección del servicio.
+3. **Supera la Prueba de Certificación** (hay que acertar 2 de 3 preguntas).
+4. **Recibe el hechizo** de ese servicio y úsalo contra los enemigos de la zona.
+5. **Derrota al jefe** de la región.
+6. **Recupera el Núcleo**: la disponibilidad de Nubaria sube y se abre la región siguiente.
+
+Con los cinco Núcleos recuperados se abre la Fortaleza Downtime y el combate final. Si te pierdes, el panel de misión tiene un botón «¿Qué hago?» con los pasos concretos.
+
+| | |
+|---|---|
+| ![La Maestra Ada recibe a Cody](docs/capturas/maestra.png) | ![Misiones: historia principal y secundarias](docs/capturas/misiones.png) |
+| ![Combate contra el Dragón DDoS](docs/capturas/jefe.png) | ![Final: Nubaria vuelve a estar en línea](docs/capturas/final.png) |
+
+## Cómo se aprende jugando
+
+Nada se aprende leyendo un muro de texto: cada concepto aparece primero explicado, después preguntado y por último usado en combate.
+
+| En el juego | Qué aprendes |
+|---|---|
+| **Lecciones animadas**: el maestro explica el servicio paso a paso sobre su diagrama, con los datos recorriendo las flechas | Cómo funciona el servicio por dentro y cómo se conecta con los demás |
+| **Pruebas de Certificación**: 48 preguntas de opción múltiple, cada una con su explicación | El tipo de pregunta del examen AWS Cloud Practitioner |
+| **Hechizos**: seis, uno por servicio (por ejemplo, el Rayo Lambda es instantáneo y la Política de Denegación de IAM es un escudo) | Para qué sirve cada servicio, porque el efecto del hechizo imita lo que hace |
+| **Combinaciones**: dos hechizos seguidos desatan un efecto y muestran su diagrama (S3 → Lambda, DynamoDB Streams, CloudFront + S3, rol de IAM para EC2, Auto Scaling) | Arquitecturas reales y cuándo conviene cada una |
+| **Jefes**: cada uno es un error de arquitectura con patrones de ataque propios | Qué pasa cuando un servicio se usa mal y cómo se evita |
+| **Pergaminos de código**: 14 fragmentos coleccionables con su explicación | AWS CLI, Python con boto3, políticas IAM y CloudFormation de verdad |
+| **Biblioteca y Códex**: 22 fichas de servicios con repaso de verdadero o falso, y todos los diagramas desbloqueados | Repasar a tu ritmo: qué es, cuándo usarlo, cómo se cobra y pistas de examen |
+| **«Así se hizo este juego»**: la arquitectura del propio proyecto, explicada dentro del juego | Un caso real de aplicación sin servidores, de principio a fin |
+
+| | |
+|---|---|
+| ![Lección animada de Amazon S3](docs/capturas/leccion.png) | ![Prueba de Certificación](docs/capturas/examen.png) |
+| ![Hechizos y combinaciones](docs/capturas/hechizos.png) | ![Pergamino con código real de Lambda](docs/capturas/codigo.png) |
+| ![Biblioteca: ficha de estudio de Amazon S3](docs/capturas/biblioteca.png) | ![Diagrama de la arquitectura del propio juego](docs/capturas/diagram.png) |
+
+## Qué más tiene
+
+- **Multijugador en línea**: cuatro salas, chat de voz por proximidad, duelos en el Coliseo, jefes en equipo y ranking mundial.
+- **Un RPG completo**: niveles, clases, armas y armaduras con nombre de servicio, misiones secundarias, mazmorras, tienda y viaje rápido.
 - **Se juega en todas partes**: navegador (teclado y ratón), Android (táctil) y mandos de Xbox y PlayStation.
 
 | | |
 |---|---|
-| ![Villa Bucket](docs/capturas/village.png) | ![Combate](docs/capturas/combate.png) |
-| ![Diagrama de arquitectura](docs/capturas/diagram.png) | ![Salas multijugador](docs/capturas/salas.png) |
+| ![Villa Bucket](docs/capturas/village.png) | ![Salas multijugador](docs/capturas/salas.png) |
 
 ## Arquitectura en AWS
 
