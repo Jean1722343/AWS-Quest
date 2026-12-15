@@ -81,5 +81,55 @@ mergeInto(LibraryManager.library, {
     try { if (S.stream) S.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
     try { if (S.ctx) S.ctx.close(); } catch (e) {}
     S.proc = S.src = S.stream = S.ctx = S.mute = null;
+  },
+
+  // Captura del ratón para girar la cámara. Nunca lanza errores: si el navegador la rechaza, el juego sigue con el ratón libre.
+  MouseLockRequest: function () {
+    var S = window.awsQuestLock || (window.awsQuestLock = { dx: 0, dy: 0, pending: 0, ready: false, canvas: null });
+    if (!S.canvas) S.canvas = (typeof Module !== "undefined" && Module.canvas) || document.querySelector("#unity-canvas") || document.querySelector("canvas");
+    if (!S.canvas) return;
+    if (!S.ready) {
+      S.ready = true;
+      S.tryLock = function () {
+        try {
+          if (document.pointerLockElement === S.canvas || !S.canvas.requestPointerLock) return;
+          var p = S.canvas.requestPointerLock();
+          if (p && p.catch) p.catch(function () {});
+        } catch (e) {}
+      };
+      document.addEventListener("mousemove", function (e) {
+        if (document.pointerLockElement === S.canvas) { S.dx += e.movementX || 0; S.dy += e.movementY || 0; }
+      });
+      document.addEventListener("pointerlockchange", function () {
+        if (document.pointerLockElement === S.canvas) S.pending = 0;
+        else { S.dx = 0; S.dy = 0; }
+      });
+      document.addEventListener("pointerlockerror", function () {});
+      // Algunos navegadores solo conceden la captura dentro del propio clic: se reintenta al soltar el botón
+      S.canvas.addEventListener("mouseup", function () {
+        if (S.pending && Date.now() < S.pending) S.tryLock(); else S.pending = 0;
+      });
+    }
+    S.pending = Date.now() + 1500;
+    S.tryLock();
+  },
+  MouseLockExit: function () {
+    var S = window.awsQuestLock;
+    if (S) S.pending = 0;
+    try { if (S && S.canvas && document.pointerLockElement === S.canvas && document.exitPointerLock) document.exitPointerLock(); } catch (e) {}
+  },
+  MouseLockState: function () {
+    var S = window.awsQuestLock;
+    return (S && S.canvas && document.pointerLockElement === S.canvas) ? 1 : 0;
+  },
+  MouseLockDX: function () {
+    var S = window.awsQuestLock;
+    if (!S) return 0;
+    var v = S.dx; S.dx = 0; return v;
+  },
+  MouseLockDY: function () {
+    var S = window.awsQuestLock;
+    if (!S) return 0;
+    var v = S.dy; S.dy = 0; return v;
   }
 });

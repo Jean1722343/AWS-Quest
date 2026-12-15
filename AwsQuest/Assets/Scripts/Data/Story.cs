@@ -161,9 +161,9 @@ public static class Story
     public static readonly string[] TutorialStepsPc =
     {
         "Muévete con las teclas W, A, S, D.",
-        "Gira la cámara con las flechas del teclado (o mantén pulsado el botón derecho del ratón y muévelo). La rueda acerca y aleja la cámara.",
+        "Haz clic una vez sobre el juego y mueve el ratón: la cámara lo sigue (Esc suelta el ratón). También valen las flechas del teclado, y la rueda acerca y aleja.",
         "Pulsa la barra espaciadora. Con Shift corres, aunque gasta capacidad.",
-        "Haz clic izquierdo tres veces seguidas (o déjalo pulsado; también vale la tecla J): el tercer golpe es un giro de cola. Prueba también la patada con F y mézclalas: golpe, golpe, patada = ¡Ráfaga Lambda!",
+        "Haz clic izquierdo tres veces seguidas (o déjalo pulsado; también vale la tecla J): el tercer golpe es un giro de cola. Prueba también la patada con el clic derecho (o la tecla F) y mézclalas: golpe, golpe, patada = ¡Ráfaga Lambda!",
         "Pulsa K: eres invulnerable un instante. Úsalo cuando un enemigo brille.",
         "En Amazon S3 cada archivo es un objeto que se guarda en un bucket con una petición PUT. Pulsa L mirando al bucket.",
         "El bug te quitó vida. Un Snapshot EBS es una copia de seguridad de un disco: pulsa Q para restaurarte.",
@@ -172,7 +172,7 @@ public static class Story
     public static readonly string[] TutorialHintsPc =
     {
         "Mantén pulsada la tecla W para avanzar; A y D van hacia los lados y S hacia atrás. El rayo de luz dorado marca el sitio.",
-        "Pulsa la flecha izquierda o la derecha del teclado. También puedes hacer clic con el botón derecho y, sin soltarlo, mover el ratón.",
+        "Haz clic una vez sobre el juego y mueve el ratón hacia un lado. Si lo prefieres, usa las flechas izquierda y derecha del teclado.",
         "Es la barra espaciadora del teclado.",
         "Acércate al muñeco de prácticas y haz clic tres veces seguidas (o deja pulsado el botón izquierdo del ratón).",
         "Es la tecla K (también vale la C).",

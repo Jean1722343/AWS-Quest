@@ -107,7 +107,15 @@ public class CameraRig : MonoBehaviour
 #if ENABLE_LEGACY_INPUT_MANAGER
         // Solo con un ratón de verdad: en pantallas táctiles, dos dedos (moverte y pulsar un botón a la vez)
         // contaban como «clic derecho» y la cámara giraba sin control
-        if (Game.MouseOk && Input.GetMouseButton(1))
+        if (Game.MouseOk && Game.MouseLook)
+        {
+            // Ratón capturado: la cámara sigue al ratón todo el rato, como en los juegos de PC
+            Vector2 md = Game.MouseDelta;
+            yawGoal += Mathf.Clamp(md.x * 2.2f, -40f, 40f);
+            pitchGoal = Mathf.Clamp(pitchGoal - Mathf.Clamp(md.y * 1.5f, -25f, 25f), 5f, 60f);
+            autoTimer = 2.5f;
+        }
+        else if (Game.MouseOk && Input.GetMouseButton(1))
         {
             yawGoal += Input.GetAxis("Mouse X") * 4f;
             pitchGoal = Mathf.Clamp(pitchGoal - Input.GetAxis("Mouse Y") * 3f, 5f, 60f);

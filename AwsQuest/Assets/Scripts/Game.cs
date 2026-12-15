@@ -701,7 +701,7 @@ public class Game : MonoBehaviour
             introStarted = true;
             {
                 StartStage();
-                if (Desktop) ui.Hint(0, "Teclado y ratón", "Muévete con W, A, S, D y gira la cámara con las flechas (o con el botón derecho del ratón). Cada clic es un ataque: déjalo pulsado para encadenar golpes. Espacio salta y E habla. Abajo a la izquierda tienes las teclas; con H las ves todas.");
+                if (Desktop) ui.Hint(0, "Teclado y ratón", "Muévete con W, A, S, D. Haz clic en el juego y el ratón moverá la cámara (Esc lo suelta). Clic izquierdo golpea, clic derecho patea, Espacio salta y E habla. Con H ves todas las teclas.");
                 else ui.Hint(0, "Moverse", "Usa el joystick de la izquierda para caminar y arrastra el dedo en la mitad derecha para girar la cámara. Sigue la flecha dorada de la misión y el punto dorado del minimapa.");
             }
         }
@@ -858,6 +858,8 @@ public class Game : MonoBehaviour
 #endif
         player.moveInput = Paused ? Vector2.zero : Vector2.ClampMagnitude(move, 1f);
 #if ENABLE_LEGACY_INPUT_MANAGER
+        // Con una ventana o un diálogo abiertos (o jugando con mando o con los dedos) el ratón queda libre para pulsar botones
+        if (Paused || PadActive || !MouseOk) ReleaseMouse();
         // Los diálogos se pasan con Espacio, Enter o E; las ventanas se cierran con Esc o Tab
         if (ui.DialogueActive)
         {
@@ -877,11 +879,22 @@ public class Game : MonoBehaviour
         // Cada clic es un golpe; si se deja pulsado sin arrastrar, Cody sigue encadenando el combo
         if (MouseOk)
         {
-            if (Input.GetMouseButtonDown(0)) { clickAttack = ClickOnGame(); clickFrom = Input.mousePosition; }
+            bool locked = MouseLook;
+            if (Input.GetMouseButtonDown(0))
+            {
+                clickAttack = locked || ClickOnGame();
+                clickFrom = Input.mousePosition;
+                // El primer clic sobre el juego captura el ratón: desde ahí mover el ratón mueve la cámara (Esc lo suelta)
+                if (clickAttack && !locked && !PadActive) CaptureMouse();
+            }
             if (!Input.GetMouseButton(0)) clickAttack = false;
+            // Clic derecho: patada. Con el ratón suelto el botón derecho también gira la cámara arrastrando,
+            // así que ahí solo cuenta como patada si no se arrastró
+            if (Input.GetMouseButtonDown(1)) { rightOnGame = locked || ClickOnGame(); rightFrom = Input.mousePosition; if (locked) player.Kick(); }
+            if (Input.GetMouseButtonUp(1) && rightOnGame && !locked && ((Vector2)Input.mousePosition - rightFrom).sqrMagnitude < 14f * 14f) player.Kick();
         }
         else clickAttack = false;
-        bool swing = clickAttack && (Input.GetMouseButtonDown(0) || ((Vector2)Input.mousePosition - clickFrom).sqrMagnitude < 40f * 40f);
+        bool swing = clickAttack && (Input.GetMouseButtonDown(0) || MouseLook || ((Vector2)Input.mousePosition - clickFrom).sqrMagnitude < 40f * 40f);
         if (Input.GetKeyDown(KeyCode.J) || swing) player.Attack();
         if (Input.GetKeyDown(KeyCode.Space)) player.Jump();
         if (Input.GetKeyDown(KeyCode.K) || Input.GetKeyDown(KeyCode.C)) player.Dodge();
@@ -893,6 +906,7 @@ public class Game : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Q)) player.UsePotion();
         if (Input.GetKeyDown(KeyCode.R)) player.Ultimate();
         if (Input.GetKeyDown(KeyCode.E) && ui.CurrentInteract != null) ui.CurrentInteract.Use();
+        if (Input.GetKeyDown(KeyCode.Escape) && MouseLook) { ReleaseMouse(); return; }   // Esc: primero suelta el ratón
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Tab)) ui.OpenMenu(0);
 #endif
     }
@@ -1118,8 +1132,48 @@ public class Game : MonoBehaviour
     }
 
     /// <summary>Se juega con teclado y ratón: computadora o versión web sin pantalla táctil en uso.</summary>
-    bool clickAttack;
-    Vector2 clickFrom;
+    bool clickAttack, rightOnGame;
+    Vector2 clickFrom, rightFrom;
+
+    /// <summary>El ratón está capturado y mueve la cámara, como en los juegos de PC. Lo captura un clic sobre el juego y lo suelta Esc.</summary>
+#if UNITY_WEBGL && !UNITY_EDITOR
+    // En el navegador la captura va por código propio: la de Unity enseña un aviso de error si el navegador la rechaza
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern void MouseLockRequest();
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern void MouseLockExit();
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern int MouseLockState();
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern float MouseLockDX();
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern float MouseLockDY();
+    static int webFrame = -1;
+    static bool webLocked;
+    static Vector2 webDelta;
+
+    static void PollWeb()
+    {
+        if (webFrame == Time.frameCount) return;
+        webFrame = Time.frameCount;
+        webLocked = MouseLockState() != 0;
+        // Mismas unidades que los ejes "Mouse X" y "Mouse Y" de Unity: décimas de píxel, con Y hacia arriba
+        webDelta = webLocked ? new Vector2(MouseLockDX(), -MouseLockDY()) * 0.1f : Vector2.zero;
+    }
+
+    public static bool MouseLook { get { PollWeb(); return webLocked; } }
+    /// <summary>Movimiento del ratón capturado en este fotograma.</summary>
+    public static Vector2 MouseDelta { get { PollWeb(); return webDelta; } }
+    static void CaptureMouse() { MouseLockRequest(); }
+    static void ReleaseMouse() { MouseLockExit(); }
+#else
+    public static bool MouseLook { get { return Cursor.lockState == CursorLockMode.Locked; } }
+    /// <summary>Movimiento del ratón capturado en este fotograma.</summary>
+    public static Vector2 MouseDelta { get { return new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")); } }
+    static void CaptureMouse() { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
+
+    static void ReleaseMouse()
+    {
+        if (Cursor.lockState == CursorLockMode.None) return;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+#endif
     static readonly System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult> clickHits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
 
     /// <summary>

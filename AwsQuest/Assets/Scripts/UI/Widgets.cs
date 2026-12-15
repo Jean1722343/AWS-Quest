@@ -66,7 +66,7 @@ public class CameraDrag : MonoBehaviour, IDragHandler, IPointerDownHandler, IPoi
     public void OnDrag(PointerEventData e)
     {
         if (Game.I == null || Game.I.cam == null) return;
-        if (e.button != PointerEventData.InputButton.Left) return;   // el botón derecho del ratón ya gira la cámara por su cuenta
+        if (e.button != PointerEventData.InputButton.Left || Game.MouseLook) return;   // el botón derecho y el ratón capturado ya giran la cámara por su cuenta
         float scale = 1080f / Mathf.Max(1, Screen.height);
         if (!Deliberate(e)) { fingers[e.pointerId] = e.position; return; }
         if (fingers.Count >= 2 && fingers.ContainsKey(e.pointerId))

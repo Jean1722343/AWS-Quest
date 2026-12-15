@@ -198,14 +198,16 @@ public class GameUI : MonoBehaviour
         keyCard.type = Image.Type.Sliced;
         keyCard.raycastTarget = false;
         UIFactory.Place(keyCard.rectTransform, new Vector2(0, 0), new Vector2(22, 22), new Vector2(440, 292));
-        Txt(keyCard.transform, "Teclado y ratón", 24, TextAnchor.MiddleLeft, Gold, 0.055f, 0.855f, 0.97f, 0.985f, true).raycastTarget = false;
+        pcHelpTitle = Txt(keyCard.transform, "Teclado y ratón", 21, TextAnchor.MiddleLeft, Gold, 0.055f, 0.855f, 0.97f, 0.985f, true);
+        pcHelpTitle.raycastTarget = false;
+        pcHelpTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
         var keyLines = Txt(keyCard.transform,
             "<color=#FFD24A><b>W A S D</b></color>  moverte\n" +
-            "<color=#FFD24A><b>Clic</b></color>  atacar (mantenlo para seguir)\n" +
-            "<color=#FFD24A><b>Flechas</b></color> o <color=#FFD24A><b>clic derecho</b></color>  cámara\n" +
+            "<color=#FFD24A><b>Ratón</b></color>  mueve la cámara\n" +
+            "<color=#FFD24A><b>Clic izq.</b></color>  golpe    <color=#FFD24A><b>Clic der.</b></color>  patada\n" +
             "<color=#FFD24A><b>Espacio</b></color>  saltar    <color=#FFD24A><b>Shift</b></color>  correr\n" +
-            "<color=#FFD24A><b>E</b></color>  hablar    <color=#FFD24A><b>K</b></color>  rodar    <color=#FFD24A><b>F</b></color>  patada\n" +
-            "<color=#FFD24A><b>1-5</b></color>  hechizos    <color=#FFD24A><b>Q</b></color>  curarte\n" +
+            "<color=#FFD24A><b>E</b></color>  hablar    <color=#FFD24A><b>K</b></color>  rodar    <color=#FFD24A><b>Q</b></color>  curarte\n" +
+            "<color=#FFD24A><b>1-5</b></color>  hechizos    <color=#FFD24A><b>Esc</b></color>  soltar ratón\n" +
             "<color=#FFD24A><b>H</b></color>  todos los controles",
             22, TextAnchor.UpperLeft, Color.white, 0.055f, 0.03f, 0.985f, 0.85f);
         keyLines.raycastTarget = false;
@@ -480,6 +482,8 @@ public class GameUI : MonoBehaviour
     readonly List<GameObject> keyBadges = new List<GameObject>();
     CanvasGroup stickGroup;
     GameObject pcHelp;
+    Text pcHelpTitle;
+    bool pcHelpLook;
     bool keysShown;
 
     GameObject KeyBadge(Transform parent, string key)
@@ -507,14 +511,14 @@ public class GameUI : MonoBehaviour
         var c = OpenModal("Controles de teclado y ratón", 1500, 880);
         string[,] rows =
         {
-            { "W  A  S  D", "Moverse" }, { "Flechas  o  botón derecho + ratón", "Girar la cámara" },
+            { "W  A  S  D", "Moverse" }, { "Mover el ratón  (o flechas)", "Girar la cámara: un clic en el juego captura el ratón" },
             { "Rueda del ratón", "Acercar o alejar la cámara" }, { "Clic izquierdo  o  J", "Atacar: cada clic un golpe; mantenlo para encadenar" },
-            { "F", "Patada (se combina con los golpes)" }, { "Espacio", "Saltar" },
+            { "Clic derecho  o  F", "Patada (se combina con los golpes)" }, { "Espacio", "Saltar" },
             { "K  o  C", "Rodar: invulnerable un instante" }, { "Shift (mantener)", "Correr" },
             { "L", "Lanzar Objetos S3" }, { "1  2  3  4  5", "Hechizos: Lambda, EC2, DynamoDB, CloudFront, IAM" },
             { "R", "Definitiva (cuando está cargada)" }, { "Q", "Curarse con un Snapshot EBS" },
             { "E", "Hablar, abrir, interactuar" }, { "Espacio  ·  Enter  ·  E", "Pasar los diálogos" },
-            { "Tab  o  Esc", "Menú y cerrar ventanas" }, { "M   ·   I", "Mapa   ·   Equipo" },
+            { "Tab   ·   Esc", "Menú   ·   Soltar el ratón y cerrar ventanas" }, { "M   ·   I", "Mapa   ·   Equipo" },
             { "V   ·   T", "Micrófono   ·   Emotes y chat rápido" }, { "H  o  F1", "Esta ayuda" },
         };
         int n = rows.GetLength(0), half = (n + 1) / 2;
@@ -736,6 +740,13 @@ public class GameUI : MonoBehaviour
         {
             bool card = desk && !game.Paused && !game.PadActive && !DialogueActive;
             if (pcHelp.activeSelf != card) pcHelp.SetActive(card);
+            // El título avisa de cómo capturar o soltar el ratón
+            bool look = Game.MouseLook;
+            if (card && (look != pcHelpLook || pcHelpTitle.text.Length < 16))
+            {
+                pcHelpLook = look;
+                pcHelpTitle.text = look ? "Ratón capturado · Esc lo suelta" : "Haz clic: el ratón mueve la cámara";
+            }
         }
         padHint.gameObject.SetActive(game.PadActive && !game.Paused);
         if (sprintButton != null) sprintButton.transform.localScale = Vector3.one * (game.player.sprinting ? 1.12f + Mathf.Sin(Time.unscaledTime * 10f) * 0.04f : 1f);
@@ -2928,7 +2939,7 @@ public class GameUI : MonoBehaviour
         var help = MissionBlock(rows, ref y, 230, new Color(1f, 1f, 1f, 0.04f));
         var helpText = Txt(help, "<b>Táctil:</b> joystick a la izquierda; arrastra por la derecha para girar la cámara y pellizca con dos dedos para acercarla. " +
                       "Espada: combo de 3 golpes · Bota: patada · Flechas azules: rodar (invulnerable) · Cubo: Objetos S3 · λ, EC2, DDB, CF e IAM: hechizos.\n" +
-                      "<b>Teclado y ratón:</b> WASD mover, flechas o botón derecho del ratón girar la cámara y rueda acercarla, clic izquierdo (se puede mantener) o J atacar, F patada, Espacio saltar, K rodar, Shift correr, L disparar, 1-5 hechizos, R definitiva, Q curar, E interactuar, M mapa, Tab o Esc menú, H todos los controles.\n" +
+                      "<b>Teclado y ratón:</b> WASD mover, un clic en el juego captura el ratón y moverlo gira la cámara (Esc lo suelta; también valen las flechas), rueda acercarla, clic izquierdo (se puede mantener) o J atacar, clic derecho o F patada, Espacio saltar, K rodar, Shift correr, L disparar, 1-5 hechizos, R definitiva, Q curar, E interactuar, M mapa, Tab o Esc menú, H todos los controles.\n" +
                       "<b>Mando:</b> A saltar · X atacar · B rodar (mantener: correr) · Y interactuar · Start menú.",
             22, TextAnchor.UpperLeft, new Color(0.85f, 0.9f, 1f), 0.015f, 0.06f, 0.985f, 0.94f);
         helpText.supportRichText = true;
