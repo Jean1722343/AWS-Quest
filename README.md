@@ -85,7 +85,7 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 - **Chat de voz por proximidad**: habla con los Codys que tengas cerca; al alejarte, la voz se va perdiendo. El micrófono puede ir «Seguido» (audio continuo) o «Por voz» (solo se envía cuando hablas), y sobre la cabeza de quien habla aparece un micrófono (y su nombre en pantalla).
 - **Coliseo de duelos**: reta a otro jugador de tu sala y apuesta créditos; quien pierde le paga al ganador.
 - **Jefes en equipo**: si alguien de tu sala pelea con un jefe, lo ves en su arena y puedes unirte, tengas el nivel que tengas y aunque ya lo hubieras derrotado. Cada refuerzo sube la dificultad (+80 % de vida y +25 % de daño), los ataques del jefe caen en el mismo sitio para todos y, al derrotarlo, quien lo empezó avanza su historia y los refuerzos cobran su recompensa.
-- **Teclado y ratón**: en computadora y en la versión web cada botón muestra su tecla, el joystick táctil se oculta, el clic izquierdo ataca, el botón derecho gira la cámara y la tecla H enseña todos los controles; el entrenamiento se explica con teclas.
+- **Teclado y ratón**: en computadora y en la versión web cada botón muestra su tecla, el joystick táctil se oculta, cada clic izquierdo es un ataque, el botón derecho gira la cámara, la rueda acerca o aleja y la tecla H enseña todos los controles; el entrenamiento se explica con teclas.
 - **Chat rápido y señales**: seis frases que ven los jugadores de tu sala; «¡Vengan aquí!» y «¡Necesito ayuda!» marcan tu posición en su mapa.
 - **Lord Downtime, un jefe final que no se queda quieto**: persigue a Cody a zancadas con pisadas que hacen temblar la cámara, lo rodea, encadena tajos de espada, embiste y cae encima de un salto aplastante.
 - **Cinemática final**: la tormenta se disipa sobre el castillo, los Núcleos de Servicio se reencienden uno a uno, la disponibilidad vuelve al 99,99 %, la Villa Bucket lo celebra con fuegos artificiales y Cody regresa a la plaza del pueblo.
@@ -154,7 +154,7 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 
 | | |
 |---|---|
-| ![Villa Bucket y controles](docs/capturas/village.png) | ![Cody](docs/capturas/cody.png) |
+| ![Villa Bucket: cada botón muestra su tecla](docs/capturas/village.png) | ![Cody](docs/capturas/cody.png) |
 | ![Cinemática: el reino flotante](docs/capturas/cinematica.png) | ![Lord Downtime surge del abismo](docs/capturas/lord.png) |
 | ![Combate con monstruos](docs/capturas/combate.png) | ![Interior de una casa](docs/capturas/interior.png) |
 | ![Selección de clase con radar de estadísticas](docs/capturas/clases.png) | ![Misiones](docs/capturas/misiones.png) |
@@ -165,7 +165,8 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 | ![Castillo de Lord Downtime](docs/capturas/castillo.png) | ![Lord Downtime persigue a Cody](docs/capturas/jefe-final.png) |
 | ![Bailes y chat rápido](docs/capturas/chat.png) | ![Salas multijugador y jugadores de tu sala](docs/capturas/salas.png) |
 | ![Duelo en el Coliseo con marcador y apuesta](docs/capturas/coliseo.png) | ![Coliseo: a quién retar y por cuánto](docs/capturas/coliseo-retos.png) |
-| ![Cinemática final: Nubaria vuelve a estar en línea](docs/capturas/final.png) | |
+| ![Jefes en equipo: te unes a la lucha de otro jugador](docs/capturas/jefes-equipo.png) | ![Controles de teclado y ratón](docs/capturas/controles.png) |
+| ![Tienda de Don Billing](docs/capturas/tienda.png) | ![Cinemática final: Nubaria vuelve a estar en línea](docs/capturas/final.png) |
 
 ## Mecánicas
 
@@ -196,7 +197,7 @@ La historia tiene 20 capítulos, prólogo, epílogo y voces con IA en las escena
 | Cámara | Arrastrar en la mitad derecha; pellizcar con dos dedos para acercar o alejar | Stick derecho | Clic derecho + ratón; rueda para el zoom |
 | Saltar (en el agua: bucear / subir) | Flecha blanca | A / ✕ | Espacio |
 | Correr | Rayo amarillo (gasta capacidad) | Mantener B / ○ | Shift |
-| Atacar (combo) | Atacar (espada) | X / □ | J o clic izquierdo |
+| Atacar (combo) | Atacar (espada) | X / □ | Clic izquierdo en cualquier parte de la pantalla, o J |
 | Patada (en el aire: patada voladora) | Patada (bota) | Y / △ (si no hay nada con qué interactuar) | F |
 | Rodar | Rodar | B / ○ | K o C |
 | Definitiva | Estrella morada | Pulsar un stick | R |
@@ -216,44 +217,9 @@ Al usar un mando, los controles táctiles se ocultan y los menús se navegan con
 
 El juego usa siete servicios de AWS, todos sin servidores y definidos en una sola plantilla de CloudFormation ([`backend/template.yaml`](backend/template.yaml)), en la región `us-east-1`.
 
-```mermaid
-flowchart LR
-    subgraph Jugador
-        J[Celular Android<br/>o navegador]
-    end
-    subgraph AWS["AWS Cloud · us-east-1"]
-        subgraph Entrega["Entrega del juego"]
-            CF[Amazon CloudFront<br/>HTTPS · HTTP/3 · Brotli]
-            S3[(Amazon S3<br/>bucket privado:<br/>juego web y APK)]
-        end
-        subgraph Ranking["Ranking mundial"]
-            HTTP[API Gateway<br/>HTTP API]
-            LR[AWS Lambda<br/>leaderboard.py]
-            DR[(DynamoDB<br/>puntuaciones + GSI byScore)]
-        end
-        subgraph Multi["Multijugador en tiempo real"]
-            WS[API Gateway<br/>WebSocket API]
-            LM[AWS Lambda<br/>multiplayer.py]
-            DC[(DynamoDB<br/>conexiones, salas y<br/>contador global · TTL)]
-        end
-        IAM[AWS IAM<br/>roles de mínimo privilegio]
-        CFN[AWS CloudFormation<br/>pila aws-quest]
-    end
-    J -- "1. descarga el juego (HTTPS)" --> CF
-    CF -- "2. Origin Access Control" --> S3
-    J -- "3. GET/POST /scores" --> HTTP
-    HTTP --> LR
-    LR --> DR
-    J -- "4. WSS: move, join, kill, event" --> WS
-    WS --> LM
-    LM --> DC
-    LM -- "5. postToConnection<br/>a los jugadores de la sala" --> WS
-    IAM -.-> LR
-    IAM -.-> LM
-    CFN -.-> Entrega
-    CFN -.-> Ranking
-    CFN -.-> Multi
-```
+![Arquitectura de AWS Quest en AWS: CloudFront y S3 entregan el juego; API Gateway, Lambda y DynamoDB dan el ranking y el multijugador; IAM y CloudFormation lo aseguran y lo despliegan](docs/arquitectura/arquitectura-aws.png)
+
+<sub>Diagrama con la notación de los diagramas de arquitectura de AWS (nube, región, grupos y pasos numerados). Fuente editable: [`docs/arquitectura/arquitectura-aws.svg`](docs/arquitectura/arquitectura-aws.svg).</sub>
 
 | Servicio | Para qué se usa en el juego |
 |---|---|
