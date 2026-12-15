@@ -114,6 +114,18 @@ public class CameraRig : MonoBehaviour
             autoTimer = 2.5f;
         }
         if (Game.MouseOk && Mathf.Abs(Input.mouseScrollDelta.y) > 0.01f) Zoom(Input.mouseScrollDelta.y);
+        // Las flechas del teclado giran la cámara: se juega entero sin soltar el teclado (y sin ratón en un portátil)
+        if (Game.Desktop && Game.I != null && !Game.I.Paused)
+        {
+            float ax = (Input.GetKey(KeyCode.RightArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
+            float ay = (Input.GetKey(KeyCode.UpArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.DownArrow) ? 1f : 0f);
+            if (ax != 0f || ay != 0f)
+            {
+                yawGoal += ax * 130f * Time.unscaledDeltaTime;
+                pitchGoal = Mathf.Clamp(pitchGoal - ay * 55f * Time.unscaledDeltaTime, 5f, 60f);
+                autoTimer = 2.5f;
+            }
+        }
 #endif
         autoTimer -= dt;
         quiet -= dt;

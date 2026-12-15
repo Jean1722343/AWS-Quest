@@ -31,11 +31,14 @@
     <p>Un RPG de mundo abierto para aprender los servicios de AWS. Servido por Amazon CloudFront y S3; multijugador con API Gateway, Lambda y DynamoDB.</p>
     <div id="bar"><div id="fill"></div></div>
     <div id="status">Cargando...</div>
+    <p id="keys">En computadora: WASD para moverte, clic para atacar, botón derecho para girar la cámara y H para ver todos los controles.</p>
     <a id="apk" href="descargas/AwsQuest.apk">Descargar para Android (APK)</a>
   </div>
   <div id="rotate">Gira el celular para jugar en horizontal</div>
   <script>
     var canvas = document.querySelector("#unity-canvas");
+    // El botón derecho del ratón gira la cámara: que no abra el menú del navegador
+    canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
     var config = {
       dataUrl: "Build/{{{ DATA_FILENAME }}}",
       frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",

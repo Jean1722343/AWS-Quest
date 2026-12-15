@@ -44,8 +44,6 @@ public class CameraDrag : MonoBehaviour, IDragHandler, IPointerDownHandler, IPoi
     public void OnPointerDown(PointerEventData e)
     {
         fingers[e.pointerId] = e.position; origin[e.pointerId] = e.position; moving.Remove(e.pointerId);
-        // Con ratón, un clic izquierdo sobre el juego es un ataque
-        if (Game.Desktop && e.button == PointerEventData.InputButton.Left && Game.I != null && Game.I.player != null && !Game.I.Paused) Game.I.player.Attack();
     }
     public void OnPointerUp(PointerEventData e) { fingers.Remove(e.pointerId); origin.Remove(e.pointerId); moving.Remove(e.pointerId); }
     void OnDisable() { fingers.Clear(); origin.Clear(); moving.Clear(); }

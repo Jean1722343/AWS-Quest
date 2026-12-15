@@ -701,7 +701,7 @@ public class Game : MonoBehaviour
             introStarted = true;
             {
                 StartStage();
-                if (Desktop) ui.Hint(0, "Teclado y ratón", "Muévete con W, A, S, D. Mantén el botón derecho del ratón para girar la cámara y usa la rueda para acercarla. Clic izquierdo o J para atacar, Espacio para saltar y E para hablar. Pulsa H para ver todos los controles.");
+                if (Desktop) ui.Hint(0, "Teclado y ratón", "Muévete con W, A, S, D y gira la cámara con las flechas (o con el botón derecho del ratón). Cada clic es un ataque: déjalo pulsado para encadenar golpes. Espacio salta y E habla. Abajo a la izquierda tienes las teclas; con H las ves todas.");
                 else ui.Hint(0, "Moverse", "Usa el joystick de la izquierda para caminar y arrastra el dedo en la mitad derecha para girar la cámara. Sigue la flecha dorada de la misión y el punto dorado del minimapa.");
             }
         }
@@ -853,7 +853,8 @@ public class Game : MonoBehaviour
     {
         Vector2 move = ui.JoystickValue + ReadGamepad() + TestMove;
 #if ENABLE_LEGACY_INPUT_MANAGER
-        move += new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+        // W, A, S, D mueven a Cody; las flechas quedan para girar la cámara (ver CameraRig)
+        move += new Vector2((Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f), (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f));
 #endif
         player.moveInput = Paused ? Vector2.zero : Vector2.ClampMagnitude(move, 1f);
 #if ENABLE_LEGACY_INPUT_MANAGER
@@ -873,7 +874,15 @@ public class Game : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.F1)) { ui.ShowControls(); return; }
         if (Input.GetKeyDown(KeyCode.V) && VoiceChat.I != null) VoiceChat.I.Toggle();
         if (Input.GetKeyDown(KeyCode.T)) ui.ToggleEmotes();
-        if (Input.GetKeyDown(KeyCode.J) || MouseOk && Input.GetMouseButtonDown(0) && !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()) player.Attack();
+        // Cada clic es un golpe; si se deja pulsado sin arrastrar, Cody sigue encadenando el combo
+        if (MouseOk)
+        {
+            if (Input.GetMouseButtonDown(0)) { clickAttack = ClickOnGame(); clickFrom = Input.mousePosition; }
+            if (!Input.GetMouseButton(0)) clickAttack = false;
+        }
+        else clickAttack = false;
+        bool swing = clickAttack && (Input.GetMouseButtonDown(0) || ((Vector2)Input.mousePosition - clickFrom).sqrMagnitude < 40f * 40f);
+        if (Input.GetKeyDown(KeyCode.J) || swing) player.Attack();
         if (Input.GetKeyDown(KeyCode.Space)) player.Jump();
         if (Input.GetKeyDown(KeyCode.K) || Input.GetKeyDown(KeyCode.C)) player.Dodge();
         if (Input.GetKeyDown(KeyCode.LeftShift)) player.sprinting = player.cap > 5f;
@@ -1109,6 +1118,29 @@ public class Game : MonoBehaviour
     }
 
     /// <summary>Se juega con teclado y ratón: computadora o versión web sin pantalla táctil en uso.</summary>
+    bool clickAttack;
+    Vector2 clickFrom;
+    static readonly System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult> clickHits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+
+    /// <summary>
+    /// Con ratón, cualquier clic izquierdo es un ataque, caiga donde caiga de la pantalla, salvo que
+    /// acierte en un botón u otro control de la interfaz (que entonces hace lo suyo).
+    /// </summary>
+    static bool ClickOnGame()
+    {
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        if (es == null) return true;
+        var ped = new UnityEngine.EventSystems.PointerEventData(es) { position = Input.mousePosition };
+        clickHits.Clear();
+        es.RaycastAll(ped, clickHits);
+        if (clickHits.Count == 0) return true;
+        var go = clickHits[0].gameObject;
+        if (go.GetComponentInParent<CameraDrag>() != null) return true;
+        return UnityEngine.EventSystems.ExecuteEvents.GetEventHandler<UnityEngine.EventSystems.IPointerClickHandler>(go) == null
+            && UnityEngine.EventSystems.ExecuteEvents.GetEventHandler<UnityEngine.EventSystems.IPointerDownHandler>(go) == null
+            && UnityEngine.EventSystems.ExecuteEvents.GetEventHandler<UnityEngine.EventSystems.IDragHandler>(go) == null;
+    }
+
     public static bool Desktop { get { return !Application.isMobilePlatform && Time.unscaledTime - lastTouch > 1f; } }
 
     static float lastTouch = -10f;
